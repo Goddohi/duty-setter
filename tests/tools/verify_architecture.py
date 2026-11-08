@@ -1,0 +1,12 @@
+from pathlib import Path
+import xml.etree.ElementTree as E
+root=Path(__file__).resolve().parents[2]
+allowed={'Domain':set(),'Engine':{'Domain'},'Storage':{'Domain'},'Output':{'Domain'},'App':{'Domain','Engine','Storage','Output'}}
+for name, refs in allowed.items():
+ p=root/f'src/DutySetter.{name}/DutySetter.{name}.csproj'; tree=E.parse(p)
+ actual={Path(n.attrib['Include']).stem.removeprefix('DutySetter.') for n in tree.findall('.//ProjectReference')}
+ assert actual==refs,(name,actual)
+ if name in ('Domain','Engine'):
+  assert tree.find('.//AdditionalFiles') is not None
+  assert any(n.attrib['Include']=='Microsoft.CodeAnalysis.BannedApiAnalyzers' and n.attrib.get('PrivateAssets')=='all' for n in tree.findall('.//PackageReference'))
+print('PASS architecture reference allow-list and pure-project analyzers')
