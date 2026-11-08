@@ -1,14 +1,17 @@
-# duty-setter 작업 계획 (4차, 사용자 추가 요구 반영)
+# duty-setter 작업 계획 (5차, QA 매트릭스 반영)
 
-- 상태: `pending approval`
-- 작성일: 2026-11-08, 4차 수정 2026-11-09 / 반복: 4 (3차는 Architect SOUND, Critic APPROVED. 4차 추가분은 Critic APPROVED, Architect 재검토는 거치지 않음)
+- 상태: `approved — Step 1 완료 (WPF 브랜치 7ff9be8, 246aa42), Step 2 대기`
+- 작성일: 2026-11-08, 5차 수정 2026-11-09 / 반복: 5 (3차는 Architect SOUND, Critic APPROVED. 4차 추가분은 Critic APPROVED, Architect 재검토는 거치지 않음. 5차 추가분은 Architect·Critic 재검토를 거치지 않음)
+- 설계 입력: `QA/docs/qa/customization-matrix.md`(결정 확정본, 이하 "QA 매트릭스"). 시험 ID `T01–T52`, 설정 ID `S01–S46`, 확정값 `U01–U14`는 이 문서를 가리킨다. **시험의 입력·기대값은 그 문서가 원본이고, 이 계획에 옮겨 적지 않는다.**
 - 요구사항 출처: `.omc/specs/deep-interview-duty-setter.md`
 - 대상 브랜치: `develop` (현재 저장소에는 `AGENTS.md`만 있음)
 - 모드: RALPLAN-DR short
 
-**이 PC에서 확인한 환경:** .NET SDK `9.0.308`, `10.0.101` / WindowsDesktop 런타임 `10.0.1` / `dotnet new wpf` 템플릿 있음 / Python `3.14.4`, pip 있음(`openpyxl` 미설치) / Windows 11 Home, i5-13400F, 16코어 논리, 16 GB / `C:\Windows\Fonts\malgun.ttf`(13.5 MB, `EmbeddingRights=Editable`), `malgunbd.ttf` 있음 / 프린터 `Samsung CLX-6240 Series PS`, `Samsung CLX-6200 Series PS`, `Microsoft Print to PDF`, `Hancom PDF` 등록 / **Excel, LibreOffice, Inno Setup 없음**.
+**이 PC에서 확인한 환경:** .NET SDK `9.0.308`, `10.0.101` / WindowsDesktop 런타임 `10.0.1` / `dotnet new wpf` 템플릿 있음 / Python `3.14.4`, pip 있음(`openpyxl` 미설치) / Windows 11 Home, i5-13400F, 16코어 논리, 16 GB / `C:\Windows\Fonts\malgun.ttf`(13.5 MB, `EmbeddingRights=Editable`), `malgunbd.ttf` 있음 / 프린터 `Samsung CLX-6240 Series PS`, `Samsung CLX-6200 Series PS`, `Microsoft Print to PDF`, `Hancom PDF` 등록 / **Excel, LibreOffice 없음**. Inno Setup 6.7.3은 Step 1에서 사용자 단위로 설치했다.
 
-이 문서의 경로는 `AGENTS.md`와 `.omc/` 외에는 모두 **생성 예정(to-be-created)** 이다. 승인 전에는 구현하지 않는다.
+**Step 1 결과(원본: `WPF` 브랜치 `docs/step1-results.md`):** 구현과 설치본 출력 검증은 완료했다(빌드 경고 0, 아키텍처·금지 API 검사 PASS, 한글 PDF/XPS/xlsx 독립 검사 PASS, Dispatcher 최대 간격 45.52 ms, 취소 0.95 ms). 이 값은 임시 CPU probe 측정이며 실제 생성 엔진 성능이 아니다. **설치 폴더 실측 약 156 MiB(163,580,322 bytes, 450개 파일), 설치 exe 약 46.81 MiB**로 60–100 MB 추정보다 크다. **미해결 — 모듈 격리 실패:** 설치 폴더와 Windows 밖의 `C:/Program Files/RaonSecure/NxWeb/TENXWGuard64_148.dll`이 프로세스에 로드되어 엄격한 네이티브 모듈 격리 검사가 실패했다(관리 어셈블리와 .NET 런타임은 모두 설치 폴더 안). `--allow-host-modules`의 종료 코드 0은 합격이 아니다. 깨끗한 PC에서 다시 확인한다(7.3절 `GATE-MODULE`). 미확인: 깨끗한 PC, 실제 Excel, 물리 프린터, 제품 DPI.
+
+이 문서의 소스 경로는 `WPF` 브랜치의 저장소 루트 기준이다. Step 1이 만든 골격은 4절에 **[있음]** 으로 표시하고, 나머지는 **[생성 예정]** 이다. 실행은 승인되었고 Step 2부터 진행한다.
 
 ---
 
@@ -23,56 +26,65 @@
 | 생성 후 검토·수정 | 달력에서 칸 수정, 위반 즉시 경고, 경고가 있어도 확정, 확정본이 이월 기준 | 11–13 |
 | 양식 출력 | 달력형(기본)·사람×날짜 표, 제목·색상 변경, 인쇄·엑셀·PDF, 한글 정상, 한 달 전체 출력 | 14–16 |
 | 날짜 종류·다음 날 보호 | 평일·토요일·일요일·공휴일별 근무 여부와 순번, 통합 공휴일 목록, 금지 근무 순서와 최소 휴식 시간 | 17–20 |
+| 첫 버전 추가 기능(사용자 결정) | 특정 날짜 근무/휴무 예외(날짜 종류 설정보다 우선), 입사·퇴사 기간(양 끝 포함, 기간 밖은 순번 제외), 휴가 차례 두 방식(`차례 잃음` 기본, `복귀 후 바로 그 사람 차례`), 같이/분리 근무 | 21–24 |
 
 설계 원칙: 근무 방식은 프로그램이 정하지 않고 사용자가 설정에서 고른다.
 
-**실제 사용 구성:** 지금은 사용자 본인의 직장에서 쓴다. 하루 단위 사람 순번으로, 평일 순번과 토요일 순번이 따로 돌고 공휴일은 근무하지 않는다. 두 순번은 독립이라 같은 사람이 금요일과 토요일에 연달아 근무할 수 있다(픽스처 F-OWN, 7.4절). 범용 설정 가능성은 원칙대로 유지하되 검증 강도는 이 용도에 맞춘다(7.5절).
+**실제 사용 구성:** 지금은 사용자 본인의 직장에서 쓴다. 하루 단위 사람 순번으로, 평일과 토요일에 각각 하루 1명이 근무하며(사용자 확인) 평일 순번과 토요일 순번이 따로 돌고 일요일과 공휴일은 근무하지 않는다(사용자 확인). 날짜 예외를 등록한 날에는 그 예외가 우선한다. 두 순번은 독립이라 같은 사람이 금요일과 토요일에 연달아 근무할 수 있다(픽스처 F-OWN, 7.4절). 범용 설정 가능성은 원칙대로 유지하되 검증 강도는 이 용도에 맞춘다(7.5절).
 
 **범위 제외(스펙 Non-Goals):** 팀원 로그인·팀원 직접 휴가 입력·온라인 공유 / 파트·부서를 나누어 한 번에 짜는 기능 / 여러 조직용 서비스형 배포와 계정 관리 / 기존 외부 양식 파일에 채워 넣는 기능. 서버가 없다는 제약에 따라 자동 업데이트와 실행 중 네트워크 호출도 넣지 않는다.
 
+**첫 버전 제외(사용자·QA 확정, QA 매트릭스 U02·U04·U13):** 고정 배정 후 재생성과 부분 재생성(사용자 결정) / 반일·시간대 휴가, 휴직 전용 상태, 선호일, 개인 가중치, 자격 만료 / 요일별·격주 반복 자동 예외 / 개인 강제 근무일, 2일 단위 사람 순번, 지정 대체자 / 트랙 한정 규칙. 비슷한 설정으로 자동 치환하지 않는다(T35).
+
 ### 1.1 이 계획이 정한 해석
 
-스펙이 확정하지 않아 이 계획이 정한 동작이다. 사용자 결정 사항이 아니다.
+스펙이 확정하지 않아 이 계획이 정한 동작이다. 표시가 없는 항목은 사용자 결정 사항이 아니다. 5차에서 QA 매트릭스 §5 확정값과 겹치는 항목은 그 값으로 고쳤다.
 
 | ID | 해석 |
 |---|---|
-| I-1 | **패턴 형식**의 단계에는 시스템 단계 `휴무`를 둔다. 하루 단위 사람 순번은 패턴이 아니라 **대기열 형식**으로 표현한다(I-26). |
+| I-1 | **패턴 형식**의 단계에는 시스템 단계 `휴무`를 둔다. 하루 단위 사람 순번은 패턴이 아니라 **대기열 형식**으로 표현한다(I-26). 단계는 1–100개, 단계당 1–366일, 주기 최대 3660일이다. 전부 휴무와 단일 단계를 허용하고(단일 단계는 구간 길이 규칙 비활성), 인접 동일 단계(끝과 처음 포함)는 합치도록 오류로 안내하며, 비인접 반복은 허용한다(U05). |
 | I-2 | "나이트 등 근무별 별도 규칙"은 4종이다: 근무별 연속 상한, 근무 후 휴무 N일, 다음 날 금지 근무, 근무 가능 근무자 지정. 항목마다 `ruleId`를 갖고 개별로 켜고 끈다. **"근무 후 휴무 N일"은 해당 근무 구간이 끝난 다음 날부터 N일을 센다.** 같은 근무가 이어지는 동안에는 적용되지 않는다. |
-| I-3 | `DAILY_STAFFING`이 꺼져 있을 때 공정성 배치의 수요는 그 날짜 분류의 트랙에 포함된 근무 유형별 1명이다. 패턴이 비어 있으면 모든 근무 유형 하루 1명이다. |
-| I-4 | 공평 누적의 시작은 `CarryMode=EQUALIZE`를 선택한 뒤 처음 확정한 달이다. `ledgerStartMonth`로 저장한다. 이월 방식을 바꿔 다시 `EQUALIZE`로 오면 그 시점부터 다시 센다. |
-| I-5 | 새 근무자의 누적값은 지표별로 현재 재직자의 최솟값에서 시작한다. 삭제된 근무자는 누적·목표 계산에서 뺀다. |
-| I-6 | 확정 해제를 허용한다. 다음 달 확정본이 있으면 경고하고, 재확정 시 이후 확정본의 기준값(`baselines`)만 다시 계산한다. 이후 달의 칸은 바꾸지 않는다. |
+| I-3 | `DAILY_STAFFING`이 꺼져 있을 때 공정성 배치의 수요는 그 날짜 분류의 트랙에 포함된 근무 유형별 1명이다. 패턴이 비어 있으면 모든 근무 유형 하루 1명이다. 대기열 트랙의 기본 수요는 언제나 `PeoplePerDay` 단일 값이며, 규칙을 켜도 1로 초기화하지 않는다(U06). |
+| I-4 | 공평 누적의 시작은 `CarryMode=EQUALIZE`를 선택한 뒤 처음 확정한 달이다. `ledgerStartMonth`로 저장한다. 이월 방식을 바꿔 다시 `EQUALIZE`로 오면 그 시점부터 다시 세고 새 장부 시작을 안내한다. 값은 공평 집단별로 저장한다(I-34). |
+| I-5 | 공평 집단의 새 참여자 누적값은 지표별로 그 집단 기존 참여자의 최솟값에서 시작한다. 탈퇴·보관된 근무자는 향후 목표 계산에서 빼고 과거 장부는 보존한다(U11). |
+| I-6 | 확정 해제를 허용한다. 다음 달 확정본이 있으면 경고하고, 재확정 시 이후 확정본의 기준값(`baselines`)과 이월 참조를 다시 계산한다. 이후 달의 칸과 보관 위반은 바꾸지 않고, 바뀐 경계·장부 기준의 현재 경고는 별도로 표시하고 영향 달을 안내한다(U12). |
 | I-7 | 휴가로 쉬어도 패턴 위치는 달력대로 전진해 순환이 밀리지 않는다. |
 | I-8 | 공정성 배치인데 `FAIRNESS`가 꺼져 있거나 켠 공평 기준이 0개이면 `CONFIG_INVALID`로 막고 설정 위치를 안내한다. |
-| I-9 | `EQUALIZE`와 `CONTINUE`는 둘 다 순환 위치를 전달에서 이어 간다. 차이는 `EQUALIZE`만 근무일수 차이를 다음 달에 보정한다는 점이다. |
-| I-10 | 하루 여러 근무를 켠 경우 `EQUALIZE`의 근무일수 장부는 배정 칸 수로 센다. 합계가 수요로 정해져 목표를 정수로 계산할 수 있기 때문이다. 기본값(하루 1근무)에서는 칸 수와 날짜 수가 같다. |
-| I-11 | 휴가로 빠진 일수의 다음 달 보정 여부는 설정 `CorrectLeaveDaysNextMonth`로 고른다(사용자 결정). 기본은 끔이며 휴가 규칙 기본 끔과 일관된다. 끔일 때의 계산은 5.6절이다. |
+| I-9 | `EQUALIZE`와 `CONTINUE`는 둘 다 순환 위치와 휴가 보류 목록을 전달에서 이어 간다. 차이는 `EQUALIZE`만 근무일수 차이를 다음 달에 보정한다는 점이다. 완전히 확정한 무근무 월은 유효한 근무 0 기록이며 포인터·보류를 그대로 이월한다(T23). 공정성 달을 지나 순서대로로 돌아오면 공정성 중 동결된 마지막 순서대로의 포인터·보류를 확인 폼에 제시하고, 공정성 실적으로 추정하지 않는다(U08). |
+| I-10 | 하루 여러 근무를 켠 경우 `EQUALIZE`의 근무일수 장부는 배정 칸 수로 센다. 합계가 수요로 정해져 목표를 정수로 계산할 수 있기 때문이다. 기본값(하루 1근무)에서는 칸 수와 날짜 수가 같다. 한 칸은 그 칸을 만든 수요의 공평 집단에 한 번만 센다(I-34). |
+| I-11 | 휴가로 빠진 일수의 다음 달 보정 여부는 설정 `CorrectLeaveDaysNextMonth`로 고른다(사용자 결정). 기본은 끔이며 휴가 규칙 기본 끔과 일관된다. 끔일 때의 계산은 5.6절이다. 이 보정은 휴가 차례 보류(I-28)와 독립이며, 보류로 이행한 실적을 보정으로 중복 배정하지 않는다. |
 | I-12 | 공정성 배치에서 `휴무` 단계의 길이는 평가하지 않는다. 쉬는 날 수는 수요가 결정하기 때문이다(5.4절). |
 | I-13 | 필수 규칙을 못 지켜도 미완성 초안을 함께 돌려주어 달력 수정으로 이어 갈 수 있다. |
 | I-14 | 조정을 켠 경우 근무자 교체 칸은 `Origin=Adjusted`로 남긴다. 순서·연속 일수 평가에서 제외하고 위치 복원에서는 와일드카드로 쓴다. |
 | I-15 | 별도 규칙 `DAY_TRACK`을 두지 않고 평일·토요일 별도 배치는 패턴 트랙에 흡수한다. |
 | I-16 | 기본값은 스케줄 기준 순서대로(순환배치), `AdjustmentEnabled` 끔, `UNAVAILABLE` 끔이다(사용자 결정). 기본 상태의 결과는 패턴과 같다. 조정을 켜면 휴가 대체나 `EQUALIZE` 보정으로 일부 칸이 달라질 수 있다. |
-| I-17 | `ShortLabel`은 최대 3자이다. 약 8 mm 칸에 7pt로 잘림 없이 들어가는 길이다. |
+| I-17 | `ShortLabel`은 0–3자, 줄바꿈 불가이고 비면 이름 앞 2자를 쓴다. 약 8 mm 칸에 7pt로 잘림 없이 들어가는 길이다. 중복은 경고만 한다. 문자 수는 표시 문자 단위이고 입력은 정규화 후 앞뒤 공백을 제거한다. 근무자 이름과 근무 유형 이름은 1–50자, 줄바꿈 불가이며 동명이인은 허용하고 정규화한 동일 유형 이름은 금지한다(S01·S04·S05). |
 | I-18 | 맑은 고딕 파일이 없는 PC에서는 PDF 저장을 막고 안내한다. |
-| I-19 | 재직 근무자 30명을 넘는 31번째 추가는 `WorkersPage`에서 막고 안내한다. `Archived` 근무자는 30명에 세지 않는다. |
+| I-19 | 보관되지 않은 등록 근무자(입사 예정 포함) 30명을 넘는 31번째 추가는 `WorkersPage`에서 막고 안내한다. `Archived` 근무자는 30명에 세지 않는다. 0명 저장은 허용하고 양수 수요 생성만 차단한다. 그 밖의 상한은 유형 100개, 트랙 30개이다(U01). |
 | I-20 | 트랙이 없으면 패턴 규칙은 비활성이고 시작 위치도 요구하지 않는다(5.2절). 순서대로 배치는 트랙이 필요하므로 첫 실행은 트랙과 시작 위치를 만드는 안내 단계로 이어진다. 안내에서 "패턴 없이 공정성 자동 배치"를 고를 수도 있다. |
 | I-21 | 조정을 켠 순서대로 배치의 `EQUALIZE` 보정은 순환 순서를 유지하고 일부 칸의 담당자만 옮긴다(5.3절). 조정을 끄면 차이는 경고로만 표시한다. |
-| I-22 | 날짜 종류 근무 기본값은 평일·토요일 근무, 일요일·공휴일 근무 안 함이다. 일요일은 사용자가 말하지 않아 근무 안 함으로 가정했다(1.2절). |
-| I-23 | 금지 순서는 달력상 바로 다음 날에만 적용하고, 최소 휴식 시간은 실제 종료·시작 시각의 간격으로 계산한다. 정확히 최소 시간이면 통과이다. |
+| I-22 | 날짜 종류 근무 기본값은 평일·토요일 근무, 일요일·공휴일 근무 안 함이다(사용자 확인). 특정 날짜 예외는 이 설정보다 우선한다(I-31). |
+| I-23 | 금지 순서는 달력상 바로 다음 날에만 적용하고, 최소 휴식 시간은 실제 시각으로 계산하되 직전 시작 근무만 보지 않고 **앞선 모든 근무의 최대 종료 시각**에서 잰다. 정확히 최소 시간이면 통과이고 끝과 다음 시작이 같으면 중첩이 아니다. 값은 0–168시간, 1분 단위, 기본 11시간이다(U03·U07). 알려진 실제 시각 중첩은 최소 휴식이 꺼져 있어도 생성하지 않고, 수동 수정은 경고 후 확정할 수 있다. |
 | I-24 | `SHIFT_SPECIFIC` 항목과 `MIN_REST_HOURS`의 기본 지정은 권장이다. 조정 끔 순환배치에서 경고만 남기고 막히지 않게 하기 위함이다. |
-| I-26 | 트랙의 순환 형식은 두 가지이고 설정에서 고른다. **대기열**(순서 있는 근무자 목록, 트랙당 "다음 차례" 포인터 하나, 기본)과 **패턴**(근무자별 모닝3→나이트2→휴무 순환)이다. |
-| I-27 | 대기열의 하루 인원은 트랙별 `PeoplePerDay`이고 기본 1명이다. N명이면 다음 N명을 차례로 뽑는다. 기본 1명은 사용자 말에서 추정한 값이다(1.2절). |
-| I-28 | 휴가 규칙을 켠 대기열에서 다음 차례인 사람이 불가일이면(필수) 건너뛰고 다음 가능한 사람이 맡는다. 건너뛴 사람은 그 차례를 잃고, 포인터는 실제로 맡은 사람의 다음으로 간다. 권장이면 그대로 배정하고 경고한다. 꺼짐이면 그대로 배정한다. 이번 달 차이는 `EQUALIZE`와 휴가 보정 설정이 다룬다. |
+| I-26 | 트랙의 순환 형식은 두 가지이고 설정에서 고른다. **대기열**(순서 있는 근무자 목록, 트랙당 "다음 차례" 포인터 하나, 기본)과 **패턴**(근무자별 모닝3→나이트2→휴무 순환)이다. 한 설정에 두 형식을 섞을 수 있고, 모든 트랙의 배정을 합친 뒤 하루 상한·시간·관계를 검사한다. 패턴 트랙의 참여자는 명시 목록이다(U05). |
+| I-27 | 대기열의 하루 인원은 트랙별 `PeoplePerDay`이고 기본 1명이다. N명이면 다음 N명을 차례로 뽑는다. 사용자 실제 구성은 평일·토요일 각 1명이다(사용자 확인). 대기열 수요의 원본은 이 값 하나이고 날짜별 수요만 이를 덮어쓴다. 값 범위는 1–30, 등록 구성원 수 이하이다. 특정 날짜의 기간·휴가로 인원이 줄면 설정 오류가 아니라 결원으로 보고한다(U06). `Minimum`도 지정 수요만 생성하며 평가에서만 초과를 허용한다. |
+| I-28 | **대기열 휴가 차례 처리(사용자 결정, 트랙별 선택).** 활성 조건은 순서대로 배치 + `UNAVAILABLE` 필수이고 조정 설정과 무관하다. **차례 잃음(기본):** 다음 차례인 사람이 불가일이면 건너뛰고 다음 가능한 사람이 맡으며, 건너뛴 사람은 그 차례를 잃고 포인터는 실제로 맡은 사람의 다음으로 간다. **복귀 후 바로 그 사람 차례:** 건너뛴 사람을 보류 목록에 올리고 복귀 후 첫 해당 트랙 근무일에 먼저 배정한다(5.3절). 권장이면 조정 설정과 관계없이 그대로 배정하고 경고한다. 꺼짐이면 그대로 배정한다. 공정성은 차례 정책을 쓰지 않고, 패턴 휴가는 I-7대로 단계가 전진한다. 이번 달 차이는 `EQUALIZE`와 휴가 보정 설정이 다룬다. |
 | I-29 | 대기열 설정에서는 `MAX_CONSECUTIVE_WORK`, 금지 순서, `MIN_REST_HOURS`가 기본 꺼짐이다. 규칙은 켜면 트랙을 가리지 않고 근무자 전체에 적용한다. 금요일+토요일 연속 근무를 기본으로 허용하되, 사용자가 원하면 켜서 경고받을 수 있다. 트랙 범위 지정 기능은 두지 않는다. |
-| I-30 | 대기열에 사람을 추가하면 목록 맨 뒤에 넣고 담당자가 옮길 수 있다. 포인터는 위치가 아니라 `WorkerId`를 가리키므로 순서를 바꿔도 "다음 차례인 사람"은 유지된다. 포인터가 가리키는 사람을 빼면 목록상 그다음 사람으로 옮긴다. |
-| I-25 | 첫 실행의 `FAIRNESS`는 꺼짐이다. 순서대로 배치에서 매달 경고가 나오는 것을 피하고, 공정성 자동 배치로 바꾸면 4종을 켠 상태로 켜진다. |
+| I-30 | 대기열에 사람을 추가하면 목록 맨 뒤에 넣고 담당자가 옮길 수 있다. 포인터는 위치가 아니라 `WorkerId`를 가리키므로 순서를 바꿔도 "다음 차례인 사람"은 유지된다. 포인터가 가리키는 사람을 빼면 목록상 그다음 사람으로 옮긴다. 트랙 탈퇴·보관·퇴사일 경과 시 그 사람의 보류는 제거하고 안내한다. |
+| I-25 | 첫 실행의 `FAIRNESS`는 꺼짐이다. 순서대로 배치에서 매달 경고가 나오는 것을 피하고, 공정성 자동 배치로 **처음** 바꿀 때만 4종을 켠 상태로 켜고(`FairnessCriteriaInitialized`), 이후에는 사용자 선택을 보존한다(U08). |
+| I-31 | **특정 날짜 예외(사용자 결정).** 날짜당 1건, 근무 또는 휴무이고 삭제하면 날짜 종류 설정으로 돌아간다. 판정 순서: 공휴일 우선으로 실제 날짜 종류 계산 → 예외 적용 → 날짜별 수요로 기본 수요 덮어쓰기 → 기간·휴가·유형 가능자·하루 상한·시간·관계로 후보 거르기. 휴무는 모든 트랙 수요·배정·전진 0이다. 근무는 선택한 트랙만 가동하고 수요 0인 트랙은 배정·전진 0이다. 공휴일에 평일 트랙으로 근무해도 공평 집계는 공휴일 실적이다. 예외 근무도 기간 밖 사람이나 필수 규칙 위반을 허용하지 않는다. |
+| I-32 | **트랙이 하나도 없는 공정성 설정의 근무 예외(QA 매트릭스 미규정, 이 계획의 해석).** S43의 "트랙 1개 이상 선택"은 트랙이 1개 이상 있는 설정에만 적용한다. 트랙이 없으면 `TrackIds`는 빈 목록이고 수요는 I-3의 유형별 기본값 또는 `DayDemand`를 쓴다. |
+| I-33 | **입사·퇴사 기간(사용자 결정).** 각 끝은 비울 수 있고(무제한) 양 끝을 포함하며 입사일 ≤ 퇴사일이다. **근무 시작 날짜**로 판정하므로 퇴사일 밤 시작 야간은 허용한다. 기간 밖 사람은 후보·순번·휴가 보류 적립에서 제외하고, 포인터가 기간 밖 사람이면 그날의 다음 기간 내 사람으로 진행한다. 입사 전 차례를 빚으로 쌓지 않는다. 패턴은 입사 전 전진하지 않고 첫 기간 내 트랙 근무일에 지정 위치로 시작하며 퇴사 후 전진 0이다. 보관과 기간 필터는 별개이다. |
+| I-34 | **공평 집단(U11).** 트랙별(트랙이 없으면 유형별)로 구조상 구성원 집합이 같은 수요를 하나로 합쳐 지표·목표·장부를 계산한다. 구조상 집합은 트랙 참여자와 필수 유형 가능자 제한으로 정하고 날짜별 휴가·기간이나 권장 가능자 제한으로 바꾸지 않는다. 집단 안 합격 판정은 기존 최대−최소이다. 그 달 기간 내 근무 기회가 1일 이상인 사람만 비교하며 휴가로는 비교에서 빼지 않는다. 부분 기간 근무자는 가중치 없이 가용 슬롯으로 목표만 제한하므로 편차 ≤ 1이 항상 보장되지는 않는다. 집단 구성이 바뀌면 새 장부 기준을 저장·안내하고 과거 장부는 보존한다. 기본 구성의 두 대기열은 구성원이 같아 합산 수치가 유지된다. |
+| I-35 | **같이/분리 근무(사용자 결정).** 서로 다른 근무자 2명, 종류, 적용 시작/종료(양 끝 포함, 비움 가능), 개별 켬/끔, 필수/권장을 갖고 추가 시 켬·필수이며 기본 등록은 없다. 근무 유형·트랙·실제 시각과 무관하게 **같은 달력 날짜 전체**로 판정한다. 같이는 둘 다 근무 또는 둘 다 휴무이고 출근 자체를 강제하지 않는다. 분리는 같은 날 함께 근무하지 않음이다. 같이는 전이되고(A–B, B–C이면 셋 모두 같음) 분리는 전이되지 않는다. 같은 쌍에 같이·분리를 함께 켜도 둘 다 휴무이면 통과하므로 그 자체는 오류가 아니다. 관계를 맞추려고 수요를 늘리거나 기간 밖 사람을 배정하지 않는다. |
+| I-36 | **스냅숏과 재평가(U12).** 초안과 확정본은 전체 생성·평가 입력을 스냅숏으로 갖는다. 설정 변경은 새 생성에 적용하고, 초안의 "현재 설정 적용"은 칸을 유지한 채 재평가한다. 재생성은 수동 칸을 포함한 전체 덮어쓰기를 확인받는다. |
+| I-37 | **과거 이력 탐색(G09).** 휴식·휴무 검사는 규칙의 최대 영향 범위(휴무 최대 366일)까지 확정 이력을 찾는다. 부족하면 "이전 근무 이력 부족: 경계 검사 일부 안 됨"을 표시하고, 누락 기록을 실제 휴무로 단정하지 않는다. |
 
 ### 1.2 승인 때 사용자에게 물을 것
 
-1. **일요일:** 말씀하지 않아 근무 안 함으로 가정했습니다(F-OWN, I-22). 일요일에도 근무합니까?
-2. **순번 하루 인원:** 평일·토요일 각각 하루 1명으로 가정했습니다(I-27). 맞습니까? 2명 이상도 지원합니다.
-3. **`GATE-EXCEL` 수행 환경:** 이 PC에 Excel이 없습니다. 실제 Excel로 열어 볼 PC를 지정해 주세요.
-4. **`GATE-PRINT` 프린터:** 등록된 `Samsung CLX-6240 Series PS`로 시험 인쇄해도 됩니까?
+1. **`GATE-EXCEL` 수행 환경:** 이 PC에 Excel이 없습니다. 실제 Excel로 열어 볼 PC를 지정해 주세요.
+2. **`GATE-PRINT` 프린터:** 등록된 `Samsung CLX-6240 Series PS`로 시험 인쇄해도 됩니까?
+이 두 항목은 출시 전 게이트에만 영향을 주며 Step 2–5 진행을 막지 않는다.
 
 ---
 
@@ -104,13 +116,13 @@
 | 항목 | 결정 | 라이선스·근거 |
 |---|---|---|
 | 대상 | `net10.0` / `net10.0-windows`, win-x64. .NET 10은 LTS, 지원 종료 2028-11-14 | Microsoft 지원 정책 페이지 확인 |
-| 런타임 배포 | self-contained, 폴더 게시, 트리밍 없음(SDK가 WPF 트리밍을 비활성화) | 설치본 약 60–100 MB 추정, Step 1에서 실측 |
+| 런타임 배포 | self-contained, 폴더 게시, 트리밍 없음(SDK가 WPF 트리밍을 비활성화) | Step 1 실측: 설치 폴더 약 156 MiB, 설치 exe 약 46.81 MiB(60–100 MB 추정 초과) |
 | SDK | `global.json`에 10.0 고정. 설치된 `10.0.101`은 런타임 `10.0.1` 기반이고 최신 패치는 `10.0.14`이므로, **릴리스 빌드 전 최신 10.0 SDK로 갱신** | self-contained는 빌드 시 패치 수준이 고정됨 |
 | 달력·표 화면 | WPF `Grid` 기반 사용자 정의 컨트롤, MVVM(`CommunityToolkit.Mvvm`, MIT) | |
 | 인쇄 | `FixedDocument` + `FixedPage`(6.1절 프리미티브를 그림), `DocumentViewer` 미리보기(내장 인쇄 명령은 앱 인쇄 명령으로 교체), `PrintDialog.PrintDocument`. 인쇄용 배치는 대화상자가 닫힌 뒤 선택된 용지로 계산 | `FlowDocument`는 칸 고정 배치가 어려워 제외 |
 | PDF | `PDFsharp` **`[6.2.4]` 정확히 고정**, `XGraphics`로 같은 프리미티브를 그림, `IFontResolver`가 `malgun.ttf` 바이트 제공, 부분 내장 | 6.2.4는 NuGet상 MIT. **NuGet의 6.5.0은 `AGPL-3.0-only`로 표시**되는데 공식 사이트·GitHub은 MIT라고 안내하여 불일치함. 올리지 않는다 |
 | 엑셀 | `ClosedXML` 0.105.1 | MIT |
-| 설치 | Inno Setup 6, `PrivilegesRequired=lowest`, 한국어 화면(언어 파일 포함 여부 Step 1 확인) | 상업 용도 허용 라이선스. 미설치이므로 개발 PC에 설치 |
+| 설치 | Inno Setup 6.7.3, `PrivilegesRequired=lowest`, 한국어 메시지 파일 포함(Step 1 확인) | 컴파일러는 `Non-commercial use only`를 표시하나 license.txt는 조건부 상업 사용을 허용한다. 제품 배포 전 등록 상태·상업 배포 조건 검토 필요 |
 | 한글 글꼴 | 화면·인쇄·PDF·엑셀 모두 맑은 고딕. **글꼴 파일을 재배포하지 않고** `C:\Windows\Fonts`를 사용. 파일이 없으면 PDF 저장을 막고 안내 | `EmbeddingRights=Editable`로 PDF 내장 가능 |
 | 저장 | `System.Text.Json` + JSON 파일(`%LocalAppData%\DutySetter`) | 30명·12개월 1 MB 미만 예상, 네이티브 모듈 없음 |
 | 시험 | xUnit, FsCheck, `PdfPig`(Apache-2.0), `FlaUI.UIA3` 5.0.0(라이선스 Step 1 확인), `openpyxl`(venv) | |
@@ -132,7 +144,7 @@
 | 패키지 | 의존성 없음 | `Google.OrTools` 9.15.6755, Apache-2.0, win-x64 네이티브, net8 호환 | 없음 |
 | 불가능 증명 | 사전검사와 작은 문제의 전수 탐색만 가능 | 시간 한도 안에서 완전, `PROVEN` 범위가 더 넓음 | 불가 |
 | 원인 찾기 | 규칙 제거 재시도(5.8절) | 규칙 제거 재시도, assumptions 코어까지 활용 가능. **B1보다 불리하지 않다** | 불가 |
-| 규칙 구현 | `Evaluate`에 더해 `CanAssign`·`CheckMove`를 규칙마다 작성 | `Evaluate`에 더해 규칙 9종의 제약 인코딩 작성. 작성 분량은 B1과 비슷함 | `CanAssign` 재사용 |
+| 규칙 구현 | `Evaluate`에 더해 `CanAssign`·`CheckMove`를 규칙마다 작성 | `Evaluate`에 더해 규칙 10종과 구조 제약의 제약 인코딩 작성. 작성 분량은 B1과 비슷함 | `CanAssign` 재사용 |
 | 재현성 | 횟수 한도로 결정적 | `max_deterministic_time`과 단일 워커 등 설정 필요 | 결정적 |
 | 위험 | 큰 필수 조합에서 못 찾을 수 있음, 조정 부담 | 네이티브 DLL 크기와 저사양 PC 동작 미확인 | AC 9 미충족 |
 
@@ -152,7 +164,7 @@
 
 **G3·G4에서 B1과 B2가 모두 실패하면:** 실측값을 사용자에게 보고하고 결정을 받을 때까지 공정성 자동 배치의 출시를 보류한다. G1·G2·G5 미달은 `BUDGET` 표시와 PR의 남은 제한 사항으로 기록하며 순서대로 배치의 출시를 막지 않는다. 게이트 수치를 임의로 낮추지 않는다.
 
-교체 범위(정확히): `IFairnessSolver`의 새 구현과 규칙 9종의 CP-SAT 인코딩을 `DutySetter.Engine.CpSat`에 추가한다. `Evaluate`, `Diagnoser`, 위치 복원, 장부, 출력, UI는 바뀌지 않는다. 다만 설치본 크기와 패키징은 다시 검증해야 한다.
+교체 범위(정확히): `IFairnessSolver`의 새 구현과 규칙 10종·구조 제약의 CP-SAT 인코딩을 `DutySetter.Engine.CpSat`에 추가한다. `Evaluate`, `Diagnoser`, 위치 복원, 장부, 출력, UI는 바뀌지 않는다. 다만 설치본 크기와 패키징은 다시 검증해야 한다.
 
 ---
 
@@ -179,6 +191,8 @@
 
 성능 기준 PC는 개발 PC이며, 저사양 판단은 프로세스를 1코어에 고정해 측정한다.
 
+**QA 매트릭스 기준 입력:** T행의 B는 F-OWN, P는 F-4, F는 F-6에 대응한다(QA 매트릭스 §4.1). 명단과 8시간은 시험값이다.
+
 ### 입력·규칙 관리
 
 1. 근무자 3명 추가, 1명 이름 수정, 1명 삭제 후 앱을 재시작하면 2명이 수정된 이름으로 남는다(`AppSessionTests`). 그 사이 삭제된 근무자가 있는 확정 근무표는 스냅숏 이름으로 표시된다. 재직 30명에서 31번째 추가는 막히고 안내가 나오며, `Archived` 근무자는 30명에 세지 않는다.
@@ -203,7 +217,7 @@
 | `UNAVAILABLE`(필수) | F-4 + A의 12-03 휴가, 순서대로 | A 12-03 `LeaveBlank`, 해당 규칙 위반 0 | A 12-03 미드 유지 |
 | `MAX_CONSECUTIVE_WORK`(권장, 5일) | F-4 순서대로 | 13건(A 4, B·C·D 각 3), A 첫 날짜 12-06 | 0건, `OK` |
 
-5. 필수/권장 차이(규칙 9종 각각 동일 형식의 `RuleSeverityMatrixTests`):
+5. 필수/권장 차이(규칙 10종 각각 동일 형식의 `RuleSeverityMatrixTests`. 같이/분리 근무의 행은 T46–T50):
 
 | 규칙 | 픽스처·모드 | 필수 기대 | 권장 기대 |
 |---|---|---|---|
@@ -375,15 +389,44 @@
 | `UNAVAILABLE` 필수, B의 12-02 휴가 | 12-02 C, 12-03 D, 12-04 E, 12-31 C, 평일 다음 차례 D, B 5일(I-28) |
 | `PeoplePerDay=2` | 12-01 A·B, 12-02 C·D, 12-03 E·A, 토요일 12-05 D·E, 평일 다음 차례 E, 토요일 다음 차례 B |
 | 대기열 1명뿐이고 그 사람이 12-02 휴가(`UNAVAILABLE` 필수) | 12-02 `Unfilled`, 포인터 그대로, `PATTERN_CONFLICT` |
-| 근무자 수보다 큰 `PeoplePerDay` | `CONFIG_INVALID` |
+| 등록 구성원 수보다 큰 `PeoplePerDay` | `CONFIG_INVALID` |
+
+### 첫 버전 추가 기능 (5차, 스펙 이후 사용자 결정)
+
+21. **특정 날짜 예외:** 근무/휴무 예외가 날짜 종류 설정보다 우선하고, 트랙·수요 지정과 삭제 시 상속 복귀가 T38–T39 값과 일치한다.
+22. **입사·퇴사 기간:** 양 끝 포함, 기간 밖은 후보·순번·보류 적립에서 제외, 근무 시작 날짜 판정이 T40–T41 값과 일치한다.
+23. **휴가 차례 처리:** 대기열별 두 방식의 배정, 포인터, 보류, 월 이월, 재시작 복원이 T42–T45 값과 일치한다. 기본은 `차례 잃음`이다.
+24. **같이/분리 근무:** 관계별 켬/끔·필수/권장, 날짜 전체 판정, 기간, 수동 경고가 T46–T50 값과 일치한다. 기본 등록이 없어 F-OWN 결과는 바뀌지 않는다.
+25. **QA 회귀:** T01–T52를 아래 Step별 표(4절)에 따라 해당 Step 끝까지 통과한다.
+
+**기존 AC에 더하는 확인(QA 매트릭스 §3):** 값이 어긋나면 매트릭스 §1·§2·§5의 확정값이 우선한다.
+
+| AC | 추가 확인 | 시험 |
+|---|---|---|
+| 1 | 이름 1–50자, 동명이인 구분, 입사 예정 포함 30명, 0명 저장 | T01, T32, T40 |
+| 2 | Hours 0.5–24·0.5 단위와 실제 시각의 분리, 짧은 표시 0–3자, 유형 100개 | T02, T32, T33 |
+| 3 | 혼합 트랙, 패턴 참여자, 단일·반복 단계 | T07, T08, T12, T14 |
+| 4 | 날짜별 수요, 대기열 수요 단일 값 | T08, T19, T39 |
+| 5 | 관계 규칙의 강도 | T37, T46–T50 |
+| 6 | 2000-01–2099-12, 입퇴사 필터, 시각 중첩 생성 거부 | T03, T06, T17, T40 |
+| 8 | 공평 집단, 슬롯 크레딧 상한 | T18, T26, T51 |
+| 9 | 기간·관계 포함 불가 보고 | T36, T41, T46, T50 |
+| 10 | 보류 이월, 무근무 월, 모드 왕복, 이력 부족 | T23, T25, T26, T44 |
+| 11–13 | 스냅숏, 수동 위반 경고, 고정 없음, 후속 재계산 | T27–T30, T35, T49, T52 |
+| 14–16 | 달력 xlsx 담당자+유형, 제목 1–100자, 범례 순서 | T33, T34 |
+| 17–19 | 예외와 공휴일 병합·보존 | T04–T06, T31, T38 |
+| 20 | 시각 겹침, 앞선 최대 종료 기준 휴식 | T15–T17 |
 
 ---
 
 ## 4. Implementation Steps
 
-모든 경로는 **[생성 예정]** 이다.
+경로는 `WPF` 브랜치의 저장소 루트 기준이다. Step 1 파일은 **[있음]**, Step 2 이후 파일은 따로 표시하지 않으면 **[생성 예정]** 이다.
 
-### Step 1. 골격과 고위험 증명
+**프로젝트 경계(Step 1에서 고정, `tests/tools/verify_architecture.py`가 검사):** Domain 참조 없음, Engine→Domain, Storage→Domain, Output→Domain, App→네 프로젝트 전부. 이 허용 목록을 바꾸지 않는다.
+
+### Step 1. 골격과 고위험 증명 — 완료 (WPF 브랜치 `7ff9be8`, `246aa42`)
+- **결과:** 아래 완료 기준을 설치본에서 확인했다. 단, "로드 모듈이 설치 폴더 안" 항목은 관리 어셈블리·.NET 런타임은 통과했으나 외부 RaonSecure DLL 때문에 **엄격한 네이티브 격리는 미통과**이다(`GATE-MODULE`, 7.3절). 상세는 머리말과 `docs/step1-results.md`이다. 아래 파일과 함께 `tests/DutySetter.PackageVerifier/`, `tests/tools/verify_architecture.py`, `tests/tools/verify_banned_api.py`, `tests/tools/collect_notices.py`, `src/DutySetter.Engine/BackgroundProbe.cs`, `src/DutySetter.Output/{FixedDocumentRenderer,XlsxRenderer,SamplePage}.cs`, `src/DutySetter.Output/Pdf/PdfRenderer.cs`, 프로젝트별 `packages.lock.json`이 **[있음]** 이다. `BackgroundProbe`, `SamplePage`는 임시 증명용이며 실제 기능으로 교체될 때 함께 제거한다.
 - 파일: `DutySetter.sln`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `.gitignore`, `src/DutySetter.Domain/DutySetter.Domain.csproj`, `src/DutySetter.Engine/DutySetter.Engine.csproj`, `src/DutySetter.Output/DutySetter.Output.csproj`, `src/DutySetter.Storage/DutySetter.Storage.csproj`, `src/DutySetter.App/DutySetter.App.csproj`, `src/DutySetter.App/App.xaml`, `src/DutySetter.App/MainWindow.xaml`, `src/DutySetter.App/SelfTest/PackagedSelfTest.cs`, `src/DutySetter.Output/Pdf/MalgunFontResolver.cs`, `installer/duty-setter.iss`, `tests/tools/requirements.txt`, `tests/tools/verify_xlsx.py`, `THIRD-PARTY-NOTICES.md`
 - `.gitignore`에 `bin/`, `obj/`, `publish/`, `.venv/`, `.omc/`. `.omc/` 기존 파일은 건드리지 않는다.
 - `Domain`·`Engine`에 `Microsoft.CodeAnalysis.BannedApiAnalyzers`를 적용해 `DateTime.Now`, `DateTime.UtcNow`, `Random`, `System.IO.File`을 금지한다. 프로젝트 참조 허용 목록을 아키텍처 시험으로 고정한다.
@@ -395,35 +438,91 @@
   - 한글 경로 설치·실행, 로드 모듈이 설치 폴더 안에 있음을 확인, 설치본 크기 기록. 게시된 패키지별 라이선스를 nuspec에서 확인하고 `THIRD-PARTY-NOTICES.md`에 기록.
 
 ### Step 2. 도메인 모델과 규칙
-- 파일: `src/DutySetter.Domain/Model/*.cs`(`Settings`, `Worker`, `ShiftType`, `PatternTrack`, `RosterCell`, `ConfirmedRoster`, `StartPositions`, `FairnessBaseline`), `Calendar/DayClassifier.cs`, `Holidays/holidays-kr.json`, `Holidays/HolidayCatalog.cs`, `Rules/IRule.cs`, `Rules/EvaluationContext.cs`, `Rules/StaffingRule.cs`, `Rules/FairnessRule.cs`, `Rules/UnavailableRule.cs`, `Rules/MaxConsecutiveRule.cs`, `Rules/PatternOrderRule.cs`, `Rules/PatternRunLengthRule.cs`, `Rules/ShiftSpecificRules.cs`, `Rules/DayBalanceRule.cs`, `Rules/MinRestHoursRule.cs`, `Rules/RosterEvaluator.cs`, `Metrics/FairnessMetrics.cs`, `Validation/SettingsValidator.cs`, `Defaults/DefaultSettings.cs`
-- 시험: `tests/DutySetter.Domain.Tests/`, 픽스처 `tests/DutySetter.TestFixtures/`
-- **완료 기준:** 규칙별 `Evaluate`와 `CanAssign` 단위 시험, 5.2절 속성 시험 FsCheck 500건, 윤년, 주 시작일, 하루 여러 근무 지표 통과. `RosterEvaluator` 1회 F-30 50 ms 이내.
+이 Step은 Domain과 그 시험만 만든다. 생성 엔진, JSON 저장소, 화면은 만들지 않는다.
+
+**시작 조건:** `WPF` 브랜치의 `246aa42` 이후에서 시작한다. `develop`에는 아직 `src/`가 없다(9절). 시작 전 `dotnet restore DutySetter.sln --locked-mode`와 `dotnet build DutySetter.sln -c Release`가 경고 0으로 통과해야 한다. `Directory.Build.props`가 `TreatWarningsAsErrors`와 nullable을 켜 두었고 SDK는 `global.json`의 10.0.101로 고정이다.
+
+**1) 프로젝트 준비**
+- `tests/DutySetter.TestFixtures/DutySetter.TestFixtures.csproj`(`net10.0`, Domain 참조), `tests/DutySetter.Domain.Tests/DutySetter.Domain.Tests.csproj`(`net10.0`, Domain·TestFixtures 참조)를 만들고 `DutySetter.sln`의 `tests` 폴더에 넣는다.
+- `Directory.Packages.props`에 `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio`, `FsCheck.Xunit`, `coverlet.collector`를 다른 패키지처럼 `[x.y.z]` 정확 버전으로 추가한다. 시험 프로젝트에만 참조한다. 새 프로젝트의 `packages.lock.json`을 생성해 함께 관리하고, 기존 잠금 파일이 바뀌면 원인을 확인한다.
+- `src/DutySetter.Domain/DutySetter.Domain.csproj`에 `<EmbeddedResource Include="Holidays/holidays-kr.json" />`를 추가한다. Domain은 `System.IO.File`이 금지이므로(`BannedSymbols.txt`) 내장 공휴일은 `Assembly.GetManifestResourceStream`으로 읽는다. `tests/tools/verify_architecture.py`의 허용 목록과 분석기 연결을 깨지 않는다.
+
+**2) 파일(모두 `src/DutySetter.Domain/` 아래, 네임스페이스는 폴더를 따른다)**
+
+| 폴더 | 파일 | 내용 |
+|---|---|---|
+| `Model/` | `Enums.cs`, `Worker.cs`, `ShiftType.cs`, `Holiday.cs`, `PatternTrack.cs`, `DateException.cs`, `RuleConfig.cs`(`RuleParams` 계층 포함), `FairnessCriteria.cs`, `OutputSettings.cs`, `Settings.cs`, `RosterCell.cs`, `StartPositions.cs`(`TrackPosition`, `DeferredTurn` 포함), `FairnessBaseline.cs`(`FairnessGroupLedger` 포함), `TurnEvent.cs`, `HistoryInfo.cs`, `RosterSnapshot.cs`, `DraftRoster.cs`, `ConfirmedRoster.cs`, `Violation.cs` | 5.1절의 저장 형태 그대로. 5차 기능의 필드는 이 Step에서 전부 포함한다 |
+| `Calendar/` | `DayClassifier.cs`, `DayResolver.cs`, `EmploymentPeriod.cs` | 날짜 종류, 예외 적용 결과, 기간 판정 |
+| `Holidays/` | `holidays-kr.json`, `HolidayCatalog.cs` | 2026–2028 내장값(6.3절 대조 포함), 병합, `Covers(year)` |
+| `Rules/` | `IRule.cs`, `EvaluationContext.cs`, `RosterView.cs`(`PartialRoster` 포함), `RuleTypes.cs`(`Candidate`, `Decision`, `CellChange`, `RosterMove`, `ViolationDelta`), `StaffingRule.cs`, `FairnessRule.cs`, `UnavailableRule.cs`, `MaxConsecutiveRule.cs`, `PatternOrderRule.cs`, `PatternRunLengthRule.cs`, `ShiftSpecificRules.cs`, `DayBalanceRule.cs`, `MinRestHoursRule.cs`, `WorkRelationRule.cs`, `StructuralChecks.cs`, `RosterEvaluator.cs` | 규칙 10종과 구조 제약 |
+| `Metrics/` | `FairnessMetrics.cs`, `FairnessGroupBuilder.cs` | 집단별 지표, 비교 대상 판정 |
+| `Validation/` | `SettingsValidator.cs`, `SettingsNormalizer.cs`, `ValidationIssue.cs` | QA 매트릭스 §1 값 범위, §2.5 문구 |
+| `Determinism/` | `StableHash.cs` | 프로세스 간 동일 해시(FNV-1a 64, UTF-8). 공평 집단 ID와 Step 5 시드 공용 |
+| `Defaults/` | `DefaultSettings.cs` | 5.2절 기본값 |
+
+`AssemblyMarker.cs`는 그대로 두거나, 참조가 없음을 확인하고 지워도 된다.
+
+**3) 구현 순서:** 모델과 기본값 → `DayClassifier`·`HolidayCatalog`·`DayResolver`·`EmploymentPeriod` → `SettingsValidator`·`SettingsNormalizer` → `RosterView`와 지역 규칙 → 전역 규칙과 `WorkRelationRule`·`StructuralChecks` → `FairnessGroupBuilder`·`FairnessMetrics` → `RosterEvaluator`.
+
+**4) 시험:** `tests/DutySetter.Domain.Tests/`에 `ModelRoundTripTests`, `DayResolverTests`, `HolidayCatalogTests`, `EmploymentPeriodTests`, `SettingsValidatorTests`, `RuleEvaluateTests`, `RuleCanAssignPropertyTests`, `RuleCheckMovePropertyTests`, `WorkRelationRuleTests`, `StructuralChecksTests`, `FairnessGroupTests`, `StableHashTests`를 둔다. 생성기가 아직 없으므로 `tests/DutySetter.TestFixtures/`는 F-4, F-OWN, F-NM 등의 **칸 목록을 직접 만드는** 빌더와 Settings 빌더를 제공한다. 시험 기대값은 QA 매트릭스와 3절에서 가져오며 구현 코드로 계산하지 않는다.
+
+**완료 기준:**
+- 규칙별 `Evaluate`, `CanAssign`, `CheckMove` 단위 시험, 5.2절 속성 시험 FsCheck 500건(`CheckDayComplete`와 `WORK_RELATION` 포함), 윤년, 주 시작일, 하루 여러 근무 지표 통과. `RosterEvaluator` 1회 F-30 50 ms 이내(측정·기록).
+- `ModelRoundTripTests`: 예외, 기간, 관계, 보류, 처리 이력, 집단 장부, 사용자 삭제 공휴일, 스냅숏을 모두 채운 `Settings`·`DraftRoster`·`ConfirmedRoster`가 `System.Text.Json` 왕복 후 구조가 같다. Storage 구현은 Step 4이지만 저장 형태는 여기서 확정하며, **Step 3–5에서 이 형태를 고치려면 이 계획을 먼저 수정한다.**
+- 아래 Step 2 표의 판정 범위가 모두 통과한다.
+- `dotnet restore DutySetter.sln --locked-mode`, `dotnet build DutySetter.sln -c Release`(경고 0), `dotnet test tests/DutySetter.Domain.Tests -c Release`, `python tests/tools/verify_architecture.py`, `python tests/tools/verify_banned_api.py`가 모두 통과한다.
+
+**QA 매트릭스 시험의 Step 배정.** T01–T52의 입력과 기대값은 QA 매트릭스 §4가 원본이다. "Step 2 판정"에 적힌 부분만 Step 2 완료 조건이고 나머지는 "완결" 열의 Step 끝에서 통과한다. 표에 없는 값은 임의로 정하지 말고 매트릭스를 따른다.
+
+| 시험 | Step 2 판정(엔진·저장·화면 없이) | 완결 |
+|---|---|---|
+| T02, T07 | 전부(입력 판정, 실제 시각/`Hours` 분리, 미리 채움, `CONFIG_INVALID`와 바로가기 필드 경로) | Step 2 |
+| T01 | 인원·이름·목록·포인터 검증, 0명 저장 허용과 양수 수요 생성 차단 판정 | Step 4 |
+| T04, T06, T31 | 공휴일 병합·별칭·사용자 삭제 우선, 일요일+공휴일 중첩 분류, `Covers` | Step 3(전개 값), Step 4(화면, 저장), Step 5(취소) |
+| T08, T14 | 혼합 트랙 허용, 단계 형식 오류, 대기열 수요 모순 저장값 오류, 합산 구조 검사 | Step 3, Step 4(수요 UI 동기화) |
+| T13, T15, T16, T19, T37 | 직접 만든 칸에서 위반 건수·날짜·`ruleId`, 월 경계, 꺼짐/권장/필수의 `Evaluate` | Step 3(상태와 전개, PROVEN) |
+| T17, T20 | 시각 누락 검증, `TIME_OVERLAP`, 앞선 최대 종료 기준 휴식, 날짜 단위 연속, 2슬롯 실적, 동일 키 검출 | Step 3(생성 거부), Step 5(수동 경고) |
+| T18, T21 | 공평 지표 계산, 끈 기준 제외, 모드별 검증(트랙 없음, 공평 끔, 기준 0) | Step 3 |
+| T30 | 스냅숏 시각으로 월 경계 평가, 무근무 월 인정, 이력 부족 표시 | Step 5 |
+| T32 | 30명·유형 100개·참조 유형 보관 판정, 동명이인 ID | Step 4 |
+| T35 | 제외 기능의 필드가 모델에 없음(`ModelRoundTripTests`에서 확인) | Step 4, Step 5 |
+| T38, T39 | `DayResolver`의 트랙·수요·전진 대상, 공휴일 실적 분류, 삭제 시 상속, 휴무 예외 양수 수요 제거 | Step 3(순번 값), Step 4(입력 UI) |
+| T40, T41 | 입퇴사 역전 오류, 양 끝 포함, 근무 시작 날짜 판정, `EMPLOYMENT_PERIOD` | Step 3 |
+| T46, T47, T48 | 직접 만든 칸의 같이/분리 위반과 문구, 날짜 전체 판정, 권장/끔 | Step 3 |
+| T49 | 관계 전이와 비전이, 기간 경계, 실제 칸·양쪽 사람 표시 | Step 5(수동 경고 흐름) |
+| T50 | 형식 오류 `CONFIG_INVALID`, 같이+분리 공존은 오류 아님 | Step 3(PROVEN) |
+| T51 | 공평 집단 구성, 비참여자 비교 0, 기회 없는 사람 제외, 한 칸 한 집단 | Step 3(목표·장부·크레딧) |
+| T52 | 스냅숏 전 필드 왕복 | Step 5, Step 6(출력 일치) |
+| T03, T05, T09–T12, T22–T24, T26, T36, T42, T43 | 없음 | Step 3 (T24는 Step 4 화면 포함, T36은 Step 5 취소 포함) |
+| T25, T27, T44, T45 | 없음(저장 형태만 왕복 시험에서 확인) | Step 3 + Step 5 |
+| T28, T29 | 없음 | Step 5 |
+| T33, T34 | 없음 | Step 6 |
 
 ### Step 3. 생성 엔진
-- 파일: `src/DutySetter.Engine/Generator.cs`, `Ports/IFairnessSolver.cs`, `Sequential/SequentialExpander.cs`, `Sequential/QueueExpander.cs`, `Sequential/Adjuster.cs`, `Carry/PositionRecovery.cs`, `Carry/BalanceLedger.cs`, `Diagnosis/Precheck.cs`, `Fairness/BacktrackingSolver.cs`, `Fairness/LocalSearch.cs`, `Fairness/Objective.cs`, `Fairness/ObjectiveState.cs`, `Diagnosis/Diagnoser.cs`, `Prng.cs`
-- 시험: `tests/DutySetter.Engine.Tests/`(`SequentialTests`, `CarryForwardTests`, `PositionRecoveryTests`, `FairnessTests`, `InfeasibleTests`, `RuleSeverityMatrixTests`, `DeterminismTests`, `PerformanceTests`, `SolverGateTests`, `QueueTests`, `DayClassTests`, `RestRuleTests`, `OwnUseTests`)
+- 파일: `src/DutySetter.Engine/Generator.cs`, `Ports/IFairnessSolver.cs`, `Sequential/SequentialExpander.cs`, `Sequential/QueueExpander.cs`, `Sequential/DeferredTurns.cs`, `Sequential/Adjuster.cs`, `Carry/PositionRecovery.cs`, `Carry/QueueStateRecovery.cs`, `Carry/BalanceLedger.cs`, `Diagnosis/Precheck.cs`, `Fairness/BacktrackingSolver.cs`, `Fairness/LocalSearch.cs`, `Fairness/Objective.cs`, `Fairness/ObjectiveState.cs`, `Diagnosis/Diagnoser.cs`, `Prng.cs`
+- 시험: `tests/DutySetter.Engine.Tests/`(`SequentialTests`, `CarryForwardTests`, `PositionRecoveryTests`, `FairnessTests`, `InfeasibleTests`, `RuleSeverityMatrixTests`, `DeterminismTests`, `PerformanceTests`, `SolverGateTests`, `QueueTests`, `DayClassTests`, `RestRuleTests`, `OwnUseTests`, `DateExceptionTests`, `EmploymentPeriodTests`, `LeaveTurnTests`, `WorkRelationTests`, `FairnessGroupTests`, `QaRegressionTests`). 파일은 모두 `src/DutySetter.Engine/` 아래이다. `BackgroundProbe.cs`는 실제 생성 호출로 App이 전환될 때 제거한다.
 - 순서: 공유 부분과 기본 백트래커 → 게이트 G1–G5 1차 실행 → 조정(작업일 2일 제한) → 최종 판정.
-- **완료 기준:** AC 3–10의 엔진 수준 시험 통과, 게이트 G1–G5 결과 기록(G3·G4 실패 시에만 `DutySetter.Engine.CpSat` 구현 후 재판정), WPF 없이 `dotnet test`로 실행.
+- **완료 기준:** AC 3–10, 17–20, 21–24의 엔진 수준 시험과 Step 2 표에서 Step 3로 배정된 T 시험 통과, 게이트 G1–G5 결과 기록(G3·G4 실패 시에만 `DutySetter.Engine.CpSat` 구현 후 재판정), WPF 없이 `dotnet test`로 실행.
 
 ### Step 4. 저장소와 설정 화면
-- 파일: `src/DutySetter.Storage/JsonStore.cs`, `Migrations/SchemaMigrator.cs`, `src/DutySetter.App/ViewModels/*`, `Views/FirstRunPage.xaml`, `Views/WorkersPage.xaml`, `Views/ShiftTypesPage.xaml`, `Views/DayClassesPage.xaml`, `Views/PatternPage.xaml`, `Views/QueueEditor.xaml`, `Views/RulesPage.xaml`, `Views/SchedulePolicyPage.xaml`, `Views/HolidaysPage.xaml`
+- 파일: `src/DutySetter.Storage/JsonStore.cs`, `Migrations/SchemaMigrator.cs`, `src/DutySetter.App/ViewModels/*`, `Views/FirstRunPage.xaml`, `Views/WorkersPage.xaml`, `Views/ShiftTypesPage.xaml`, `Views/DayClassesPage.xaml`, `Views/PatternPage.xaml`, `Views/QueueEditor.xaml`, `Views/RulesPage.xaml`, `Views/SchedulePolicyPage.xaml`, `Views/HolidaysPage.xaml`, `Views/DateExceptionsPage.xaml`, `Views/WorkRelationsPage.xaml`. 입사·퇴사 기간은 `WorkersPage`, 휴가 차례 방식은 `QueueEditor`에 둔다. `QueueEditor`에는 "차례 잃음으로 저장하면 보류를 삭제한다"는 설명을 표시한다. 뷰·뷰모델은 `src/DutySetter.App/` 아래이고 기존 `MainWindow.xaml`, `SelfTest/PackagedSelfTest.cs`에 연결한다
 - 시험: `tests/DutySetter.Storage.Tests/`, `tests/DutySetter.App.UiTests/AppSessionTests.cs`, `SettingsFlowTests.cs`
-- 저장: 임시 파일 `FileStream.Flush(true)` 후 `File.Replace`, 잠금 시 100 ms 간격 5회 재시도, 직전본 `.bak`. `schemaVersion` 1과 마이그레이션 진입점을 둔다. 더 높은 버전 파일은 읽기 전용으로 안내한다.
+- 저장: 임시 파일 `FileStream.Flush(true)` 후 `File.Replace`, 잠금 시 100 ms 간격 5회 재시도, 직전본 `.bak`. `schemaVersion` 1과 마이그레이션 진입점을 둔다. 저장 형태는 Step 2의 모델 그대로이며 5차 필드 때문에 버전을 올리지 않는다(출시 전 첫 형식). 더 높은 버전 파일은 읽기 전용으로 안내한다.
 - 첫 실행 안내(`FirstRunPage`): 근무자 → 근무 유형(시각 입력 가능) → 날짜 종류(기본 평일·토요일 근무) → 순번 만들기(기본 대기열: 평일 목록, 토요일 목록) → 다음 차례 고르기 순서로 진행한다. 패턴 형식을 고르면 근무자별 시작 위치를 입력한다. 대기열 규칙 기본값(I-29)은 여기서 정해진다. "패턴 없이 공정성 자동 배치" 분기를 제공한다.
-- **완료 기준:** AC 1–5 UI 시험 통과. 저장 중 예외·잠금 시험에서 직전 데이터 보존. 한글 경로 저장·재시작 통과.
+- **완료 기준:** AC 1–5와 21–24의 설정 UI 시험 통과, Step 2 표에서 Step 4로 배정된 T 시험 통과. 저장 중 예외·잠금 시험에서 직전 데이터 보존. 한글 경로 저장·재시작 통과.
 
 ### Step 5. 생성 흐름, 달력 검토·수정, 확정
-- 파일: `src/DutySetter.App/Views/GeneratePage.xaml`, `Views/RosterPage.xaml`, `Controls/CalendarGrid.cs`, `Controls/PersonDayGrid.cs`, `Controls/CellEditorPopup.xaml`, `Views/ViolationPanel.xaml`, `Views/InfeasibleReportView.xaml`, `Views/StartPositionForm.xaml`, `ViewModels/RosterViewModel.cs`
+- 파일: `src/DutySetter.App/Views/GeneratePage.xaml`, `Views/RosterPage.xaml`, `Controls/CalendarGrid.cs`, `Controls/PersonDayGrid.cs`, `Controls/CellEditorPopup.xaml`, `Views/ViolationPanel.xaml`, `Views/InfeasibleReportView.xaml`, `Views/StartPositionForm.xaml`(대기열 포인터와 보류 목록 확인 포함), `ViewModels/RosterViewModel.cs`
 - 시드 기본값은 `yearMonth`와 `settingsVersion`의 안정 해시이고, "다른 결과로 다시 생성"은 저장된 시드에 1을 더한다. 생성은 `Task.Run`, `CancellationToken`(1024 노드마다 확인), 진행 표시와 취소 버튼을 갖는다. 취소 결과는 저장하지 않는다.
-- 초안·확정본 덮어쓰기 확인, 확정 해제 경고.
+- 초안·확정본 덮어쓰기 확인, 확정 해제 경고. 초안의 "현재 설정 적용"(칸 유지 재평가), 재생성 전체 덮어쓰기 확인. 고정 유지·부분 재생성 메뉴는 만들지 않는다.
 - 사용자 정의 격자 `CalendarGrid`, `PersonDayGrid`에 `AutomationPeer`와 칸별 `AutomationId`(`날짜_근무자_유형`)를 구현해 FlaUI가 칸을 찾을 수 있게 한다.
 - 시험: `tests/DutySetter.App.UiTests/GenerateFlowTests.cs`, `EditConfirmTests.cs`
-- **완료 기준:** AC 6–13 화면 시험 통과. 생성 중 Dispatcher 간격 200 ms 미만, 취소 1초 이내.
+- **완료 기준:** AC 6–13 화면 시험과 Step 2 표에서 Step 5로 배정된 T 시험 통과. 생성 중 Dispatcher 간격 200 ms 미만, 취소 1초 이내.
 
 ### Step 6. 출력과 설치본 완성
-- 파일: `src/DutySetter.Output/OutputModel.cs`, `Layout/PageLayouter.cs`, `Layout/TextFitter.cs`, `Pdf/PdfRenderer.cs`, `Excel/ExcelWriter.cs`, `src/DutySetter.App/Printing/FixedDocumentRenderer.cs`, `Views/OutputPage.xaml`, `README.md`
+- 파일: `src/DutySetter.Output/OutputModel.cs`, `src/DutySetter.Output/Layout/PageLayouter.cs`, `src/DutySetter.Output/Layout/TextFitter.cs`, `src/DutySetter.Output/Pdf/PdfRenderer.cs`[있음, 확장], `src/DutySetter.Output/XlsxRenderer.cs`[있음, 확장], `src/DutySetter.Output/FixedDocumentRenderer.cs`[있음, 확장], `src/DutySetter.App/Views/OutputPage.xaml`, `README.md`[있음, 갱신]. `SamplePage.cs`는 실제 출력으로 교체할 때 제거한다. Step 1 self-test 산출물 경로는 유지한다.
 - 시험: `tests/DutySetter.Output.Tests/`, `tests/DutySetter.App.UiTests/OutputFlowTests.cs`, `tests/tools/verify_xlsx.py`
-- **완료 기준:** AC 14–16 자동 시험 통과, 7.2·7.3절 게이트 결과를 PR에 기록.
+- **완료 기준:** AC 14–16 자동 시험과 T33·T34·T52(출력 일치) 통과, 7.2·7.3절 게이트 결과를 PR에 기록.
 
 | AC | Step | 주요 검증 |
 |---|---|---|
@@ -432,6 +531,8 @@
 | 11–13 | 2, 5 | `EditConfirmTests` |
 | 14–16 | 1, 6 | Output 시험, `verify_xlsx.py`, 게이트 |
 | 17–20 | 2, 3, 4 | `DayClassTests`, `RestRuleTests`, `QueueTests`, `OwnUseTests` |
+| 21–24 | 2, 3, 4, 5 | `DateExceptionTests`, `EmploymentPeriodTests`, `LeaveTurnTests`, `WorkRelationTests` |
+| 25 | 2–6 | Step 2 표의 T01–T52 배정 |
 
 ---
 
@@ -441,20 +542,27 @@
 
 ID는 모두 영구 GUID 문자열이다. 이름 변경은 ID에 영향을 주지 않는다.
 
+**저장 형태 규약(Step 2가 구현, Storage가 그대로 사용):** 아래 레코드가 JSON 저장 형태이다. 저장되는 집합은 바이트 결정성과 직렬화를 위해 **정렬·중복 없는 `IReadOnlyList`** 로 둔다(날짜 오름차순, ID 서수 순, `DayClass` 정의 순). 평가 중에 필요한 `HashSet`은 파생해서 쓴다. 레코드의 컬렉션 필드는 참조 비교이므로 시험은 `record ==`가 아닌 구조 비교를 쓴다. 시간 값은 정수 분이거나 `Hours`처럼 0.5 단위 `decimal`이다.
+
 ```csharp
 record Worker(string Id, string Name, int DisplayOrder, bool Archived,
-              IReadOnlySet<DateOnly> UnavailableDates);
+              IReadOnlyList<DateOnly> UnavailableDates,
+              DateOnly? EmploymentStart, DateOnly? EmploymentEnd); // null=무제한, 양 끝 포함
 record ShiftType(string Id, string Name, string ShortLabel, decimal Hours,
                  TimeOnly? Start, TimeOnly? End, // End <= Start 이면 다음 날 종료
                  string Color, bool Archived);
 record DayClassConfig(DayClass Class, bool Working); // 순번 그룹은 PatternTrack.DayClasses
-record HolidayEntry(DateOnly Date, string Name, HolidaySource Source); // Statutory | User
+record HolidayEntry(DateOnly Date, string Name, HolidaySource Source, // Statutory | User. 날짜당 1건
+                    IReadOnlyList<string> Aliases,  // 같은 날짜의 다른 명칭 보존
+                    bool UserModified, bool UserDeleted); // 사용자 수정·삭제 표시는 내장 갱신보다 우선. UserDeleted=분류에서 제외
 record PatternStep(string? ShiftTypeId /* null = 휴무 */, int Days);
-record PatternTrack(string Id, IReadOnlySet<DayClass> DayClasses,
+record PatternTrack(string Id, string Name, IReadOnlyList<DayClass> DayClasses,
                     TrackForm Form,                       // Queue(기본) | Pattern
                     IReadOnlyList<PatternStep> Steps,     // Pattern 전용
+                    IReadOnlyList<string> PatternWorkerIds, // Pattern 전용, 명시 참여자·중복 없음
                     IReadOnlyList<string> QueueWorkerIds, // Queue 전용, 순서 있음
-                    string? QueueShiftTypeId, int PeoplePerDay); // Queue 전용, 기본 1
+                    string? QueueShiftTypeId, int PeoplePerDay, // Queue 전용, 기본 1, 대기열 수요의 원본
+                    LeaveTurnPolicy LeaveTurnPolicy);     // Queue 전용, 기본 LoseTurn
 
 record RuleConfig(string RuleId, RuleKind Kind, bool Enabled,
                   Severity Severity, RuleParams Params);
@@ -466,10 +574,12 @@ record Settings(
   ScheduleMode Mode,                   // Sequential | Fairness
   CarryMode Carry,                     // Equalize | Continue
   FairnessCriteria Fairness,           // 4종의 켬·허용치
+  bool FairnessCriteriaInitialized,    // 공정성 첫 전환 때만 4종 켬(I-25)
   bool AdjustmentEnabled,              // 기본 false
   bool CorrectLeaveDaysNextMonth,      // 기본 false
   IReadOnlyList<DayClassConfig> DayClasses,
-  IReadOnlyList<HolidayEntry> Holidays, // 법정·회사 통합 목록
+  IReadOnlyList<HolidayEntry> Holidays, // 법정·회사 통합 목록, 사용자 삭제 표시 포함
+  IReadOnlyList<DateException> DateExceptions, // 날짜당 1건, 날짜 오름차순
   bool AllowMultipleShiftsPerDay, int MaxShiftsPerDay, // 기본 false, 2
   StaffingMode Staffing,               // Exact | Minimum, 기본 Exact
   DayOfWeek WeekStart,                 // 기본 Sunday
@@ -479,7 +589,8 @@ enum CellState { Shift, PatternOff, LeaveBlank, Unfilled }
 enum CellOrigin { Generated, Adjusted, Manual }
 
 record RosterCell(DateOnly Date, string? WorkerId, string? ShiftTypeId,
-                  string? TrackId, CellState State, CellOrigin Origin);
+                  string? TrackId, CellState State, CellOrigin Origin,
+                  bool FulfillsDeferredTurn = false); // 복귀 우선으로 이행한 칸. EQUALIZE 이동 대상 제외
 // CellChange: 칸 하나의 변경 전후. RosterMove: 한 이동을 이루는 CellChange 목록
 record CellRef(DateOnly Date, string? WorkerId, string? ShiftTypeId, int? SlotIndex);
 
@@ -487,23 +598,118 @@ record CellRef(DateOnly Date, string? WorkerId, string? ShiftTypeId, int? SlotIn
 record TrackPosition(int StepIndex, int DayInStep);
 record StartPositions(IReadOnlyDictionary<string /*workerId*/,
                       IReadOnlyDictionary<string /*trackId*/, TrackPosition>> Map, // Pattern 트랙
-                      IReadOnlyDictionary<string /*trackId*/, string /*다음 차례 workerId*/> QueueNext); // Queue 트랙
+                      IReadOnlyDictionary<string /*trackId*/, string /*다음 차례 workerId*/> QueueNext, // Queue 트랙
+                      IReadOnlyDictionary<string /*trackId*/, IReadOnlyList<DeferredTurn>> QueueDeferred); // ReturnFirst 트랙의 보류 목록
+record DeferredTurn(string WorkerId, DateOnly FirstSkippedDate, int QueueIndexAtSkip); // 날짜·당시 순서 오름차순, 트랙당 사람별 1건
+record TurnEvent(DateOnly Date, string TrackId, string WorkerId, TurnEventKind Kind, string? ReasonKo); // Deferred | Fulfilled | Removed
 
 record FairnessBaseline(string WorkerId, int TotalShifts, int WorkDays,
                         int WeekendHoliday, IReadOnlyDictionary<string,int> PerShift,
-                        decimal Hours, int LeaveCredit /* 누적 */);
+                        decimal Hours, int LeaveCredit /* 누적, 슬롯 단위 */);
+record FairnessGroupLedger(string GroupId, // 정렬한 구성원 ID를 이은 값의 StableHash
+                           IReadOnlyList<string> MemberWorkerIds,
+                           string? LedgerStartMonth, // I-4, 집단 구성 변경 시 새 기준
+                           IReadOnlyList<FairnessBaseline> Baselines);
 
 record ConfirmedRoster(
   string YearMonth, IReadOnlyList<RosterCell> Cells, RosterSnapshot Snapshot,
-  StartPositions EndPositions, IReadOnlyList<FairnessBaseline> Baselines,
-  string? LedgerStartMonth, IReadOnlyList<Violation> RetainedViolations,
+  StartPositions EndPositions, IReadOnlyList<FairnessGroupLedger> Baselines, // 집단별 장부
+  IReadOnlyList<TurnEvent> TurnEvents, IReadOnlyList<Violation> RetainedViolations,
   OutputOptions Output);
 
-record RosterSnapshot(IReadOnlyList<ShiftType> ShiftTypes, IReadOnlyList<Worker> Workers,
-  int PatternVersion, IReadOnlyList<PatternTrack> Tracks,
-  IReadOnlyList<DateOnly> Holidays, IReadOnlyList<DayClassConfig> DayClasses,
-  IReadOnlyList<RuleConfig> Rules, CarryMode Carry);
+record DraftRoster( // 초안도 입력 스냅숏을 유지한다(I-36). 취소 결과는 저장하지 않는다
+  string YearMonth, IReadOnlyList<RosterCell> Cells, RosterSnapshot Snapshot,
+  StartPositions EndPositions, IReadOnlyList<FairnessGroupLedger> Baselines,
+  IReadOnlyList<TurnEvent> TurnEvents, OutputOptions Output);
+
+record RosterSnapshot( // 생성·평가에 쓴 전체 입력. 예외·기간·관계·공휴일은 Settings에 포함된다
+  Settings Settings, StartPositions OpeningPositions,
+  IReadOnlyList<FairnessGroupLedger> OpeningBaselines, int Seed, HistoryInfo History);
+record HistoryInfo(IReadOnlyList<string> ConsultedMonths, IReadOnlyList<HistoryGap> Gaps);
+record HistoryGap(string RuleId, DateOnly From, DateOnly To, string MessageKo);
 ```
+
+**5차에서 형태를 정한 나머지 타입(Step 2 구현 대상):**
+
+```csharp
+enum DayClass { Weekday, Saturday, Sunday, Holiday }
+enum TrackForm { Queue, Pattern }
+enum LeaveTurnPolicy { LoseTurn, ReturnFirst } // 차례 잃음(기본) | 복귀 후 바로 그 사람 차례
+enum TurnEventKind { Deferred, Fulfilled, Removed }
+enum DateExceptionKind { Work, Off }
+enum RelationKind { Together, Separate }
+enum Severity { Required, Recommended }
+enum ScheduleMode { Sequential, Fairness }
+enum CarryMode { Continue, Equalize }
+enum StaffingMode { Exact, Minimum }
+enum HolidaySource { Statutory, User }
+enum RuleKind { DailyStaffing, Fairness, Unavailable, MaxConsecutiveWork, PatternOrder,
+                PatternRunLength, ShiftSpecific, MinRestHours, DayBalance, WorkRelation, Structural }
+enum OutputLayout { Calendar, PersonDay }
+enum PaperKind { A4, A3 }
+enum PageOrientation { Landscape, Portrait }
+
+// 특정 날짜 예외. Off이면 TrackIds·Demand는 비어 있어야 하고 SettingsNormalizer가 잔여값을 제거한다.
+// Work이면 TrackIds는 1개 이상(트랙이 없는 공정성 설정만 빈 목록, I-32).
+record DayDemand(string? TrackId, string ShiftTypeId, int Required); // 0–30, TrackId null은 트랙 없는 수요
+record DateException(DateOnly Date, DateExceptionKind Kind,
+                     IReadOnlyList<string> TrackIds, IReadOnlyList<DayDemand> Demand);
+
+// RuleConfig.Params. [JsonPolymorphic]/[JsonDerivedType]로 직렬화하고 RuleKind와 맞지 않으면 CONFIG_INVALID이다.
+abstract record RuleParams;
+record NoParams : RuleParams;                      // FAIRNESS, UNAVAILABLE, 패턴 규칙
+record StaffingDemand(DayClass Class, string? TrackId, string ShiftTypeId, int Required);
+record DailyStaffingParams(IReadOnlyList<StaffingDemand> Demands) : RuleParams;
+       // Queue 트랙의 값은 PeoplePerDay가 원본이므로 저장하지 않는다. 모순되는 잔여 행은 CONFIG_INVALID(T08)
+record MaxConsecutiveParams(int Days) : RuleParams;               // 1–366
+record MinRestParams(int Minutes) : RuleParams;                   // 0–10080
+record DayBalanceParams(int Tolerance) : RuleParams;              // 0–1000000
+record ShiftMaxConsecutiveParams(string ShiftTypeId, int Days) : RuleParams;
+record RestAfterShiftParams(string ShiftTypeId, int RestDays) : RuleParams;
+record ForbiddenNextParams(string FromShiftTypeId, string ToShiftTypeId) : RuleParams;
+record AllowedWorkersParams(string ShiftTypeId, IReadOnlyList<string> WorkerIds) : RuleParams; // 빈 목록=0명
+record WorkRelationParams(RelationKind Relation, string WorkerA, string WorkerB,
+                          DateOnly? From, DateOnly? To) : RuleParams; // 관계마다 RuleConfig 1건, Kind=WorkRelation
+
+record FairnessCriterion(bool Enabled, int Tolerance);            // 0–1000000
+record FairnessHoursCriterion(bool Enabled, long ToleranceMinutes); // 0–24000000시간을 분으로
+record FairnessCriteria(FairnessCriterion Total, FairnessCriterion WeekendHoliday,
+                        FairnessCriterion PerShiftType, FairnessHoursCriterion Hours);
+
+record OutputDefaults(OutputLayout Layout, PaperKind Paper, PageOrientation Orientation);
+record OutputOptions(OutputLayout Layout, PaperKind Paper, PageOrientation Orientation,
+                     string? Title /* null=기본 제목, 1–100자 */,
+                     IReadOnlyDictionary<string /*shiftTypeId*/, string /*#RRGGBB*/> ColorOverrides);
+
+// 날짜 해석 결과. 저장하지 않고 Settings에서 계산한다.
+record ResolvedTrackDay(string TrackId, IReadOnlyList<DayDemand> Demand); // 대기열 수요는 PeoplePerDay 또는 날짜별 값
+record ResolvedDay(DateOnly Date, DayClass ActualClass, bool Working,
+                   IReadOnlyList<ResolvedTrackDay> Tracks, DateException? Exception);
+
+// 규칙 보조 타입
+record Candidate(DateOnly Date, string WorkerId, string ShiftTypeId, string? TrackId);
+record Decision(bool Allowed, string? RuleId, string? ReasonKo);
+record CellChange(RosterCell? Before, RosterCell? After);
+record RosterMove(IReadOnlyList<CellChange> Changes);
+record ViolationDelta(IReadOnlyDictionary<string /*ruleId*/, int> ByRuleId);
+// RosterView: 칸 목록의 불변 조회(날짜·근무자·트랙별 Shift). PartialRoster: RosterView + LastAssignedDate
+record EvaluationNote(string Code, string MessageKo, DateOnly? Date); // "시각 미입력: 중첩 검사 안 됨" 등
+record EvaluationResult(IReadOnlyList<Violation> Violations,
+                        IReadOnlyList<EvaluationNote> Notes, HistoryInfo History);
+record ValidationIssue(string FieldPath, string Value, string MessageKo);
+
+// 주요 진입점
+// DayClassifier.Classify(DateOnly, IReadOnlySet<DateOnly> holidays) : DayClass
+// DayResolver.ResolveMonth(string yearMonth, Settings) : IReadOnlyList<ResolvedDay>
+// EmploymentPeriod.Contains(Worker, DateOnly shiftStartDate) : bool
+// HolidayCatalog.BuiltIn() / Merge(builtIn, existing) / Covers(int year)
+// SettingsValidator.ValidateStored(Settings) / ValidateForGeneration(Settings, string yearMonth) : IReadOnlyList<ValidationIssue>
+// SettingsNormalizer.Normalize(Settings) : Settings
+// FairnessGroupBuilder.Build(Settings, string yearMonth) : IReadOnlyList<FairnessGroup>
+// RosterEvaluator.Evaluate(RosterView, EvaluationContext) : EvaluationResult
+```
+
+`ruleId`: 단일 규칙은 `DAILY_STAFFING`, `FAIRNESS`, `UNAVAILABLE`, `MAX_CONSECUTIVE_WORK`, `PATTERN_ORDER`, `PATTERN_RUN_LENGTH`, `MIN_REST_HOURS`, `DAY_BALANCE`이고, `SHIFT_SPECIFIC` 항목과 같이/분리 관계는 항목마다 GUID이다. 구조 제약은 끌 수 없는 예약 ID `EMPLOYMENT_PERIOD`, `TIME_OVERLAP`, `MAX_SHIFTS_PER_DAY`(`RuleKind.Structural`, `StructuralChecks`가 생성)이며, 생성은 항상 지키고 수동 수정은 `Severity=Recommended`로 경고 후 확정한다. 동일 키 중복은 수동 입력도 막는다. 모두 `RuleConfig`에 들어 있으므로 같이/분리 관계는 별도 목록 없이 스냅숏에 포함된다.
 
 칸 상태:
 
@@ -518,20 +724,25 @@ record RosterSnapshot(IReadOnlyList<ShiftType> ShiftTypes, IReadOnlyList<Worker>
 
 **하루 여러 근무에서 트랙이 겹칠 때:** 같은 날 어떤 트랙에서는 근무, 다른 트랙에서는 휴무이면 `Shift` 칸과 `PatternOff` 칸이 함께 존재한다. 그날 그 근무자는 **근무한 날**이고, 달력·출력은 `Shift`만 표시한다. 패턴 규칙은 트랙별로 자기 `TrackId`의 칸만 본다. `MAX_CONSECUTIVE_WORK`는 칸이 아니라 **날짜**(`Shift`가 1개 이상인 날)를 센다.
 
-삭제·이름 변경: 근무자와 근무 유형의 삭제는 `Archived=true`이다. 패턴 단계나 필요 인원에서 참조 중인 근무 유형은 참조 목록을 보여 주고 삭제를 막는다. 미확정 초안의 해당 칸은 `Unfilled`로 바꾸고 안내한다. 이름·색상 변경은 앞으로의 근무표에만 영향을 주고, 확정본은 스냅숏을 사용한다.
+삭제·이름 변경: 근무자와 근무 유형의 삭제는 `Archived=true`이다. 패턴 단계, 필요 인원, 날짜 예외 수요, 규칙 목록에서 참조 중인 근무 유형은 참조 목록을 보여 주고 삭제를 막는다. 근무자 보관은 트랙·가능자·관계·보류에서의 제거 영향을 표시한 뒤 저장한다(T32). 미확정 초안의 해당 칸은 `Unfilled`로 바꾸고 안내한다. 이름·색상 변경은 앞으로의 근무표에만 영향을 주고, 확정본은 스냅숏을 사용한다.
 
 평가·생성 경계:
 
 ```csharp
 record EvaluationContext(string YearMonth, Settings Settings,
-  IReadOnlySet<DateOnly> Holidays, StartPositions? StartPositions,
-  IReadOnlyList<ConfirmedRoster> History, IReadOnlyList<FairnessBaseline> Ledger);
+  IReadOnlySet<DateOnly> Holidays, IReadOnlyList<ResolvedDay> Days, // Holidays는 UserDeleted 제외
+  StartPositions? StartPositions,
+  IReadOnlyList<ConfirmedRoster> History, // 경계 평가는 History의 스냅숏 시각을 쓴다. I-37 범위까지 탐색
+  IReadOnlyList<FairnessGroupLedger> Ledger, IReadOnlyList<FairnessGroup> FairnessGroups);
+// FairnessGroup(GroupId, MemberWorkerIds, IReadOnlyList<DayDemand> Demand): FairnessGroupBuilder가 계산, 저장하지 않음
 
 interface IRule {
   string RuleId { get; } RuleKind Kind { get; }
   IEnumerable<Violation> Evaluate(RosterView roster, EvaluationContext ctx);
   Decision CanAssign(PartialRoster prefix, Candidate cand, EvaluationContext ctx); // 백트래킹 전용(시간순)
   ViolationDelta CheckMove(RosterView roster, RosterMove move, EvaluationContext ctx); // Adjuster·지역 탐색 전용(월 중간 변경)
+  Decision CheckDayComplete(PartialRoster prefix, DateOnly date, EvaluationContext ctx)  // 그 날 슬롯을 모두 채운 뒤 호출
+    => new(true, null, null);                                                            // 기본 허용. 같이 근무만 구현
 }
 
 interface IFairnessSolver {
@@ -555,13 +766,16 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 // Confidence: PROVEN | EXHAUSTED | BUDGET | PATTERN_CONFLICT
 ```
 
-패턴은 트랙 묶음이다. 날짜 분류는 평일·토요일·일요일·공휴일이며 공휴일이 요일보다 우선한다. 공휴일은 법정·회사 구분 없는 목록 하나(`Settings.Holidays`, 내장값 + 사용자 추가·삭제)이다. 트랙 위치는 그 트랙에 속하고 **근무하는 날짜 종류의 날에만** 전진한다. `Working=false`인 종류는 수요·배정이 없다. 순서대로 배치에서 근무하는 종류가 어느 트랙에도 없으면 `CONFIG_INVALID`이다. 시각은 선택 입력이고, 입력 시 `Hours`를 시각 차이로 미리 채우되 수정할 수 있어 공평 기준의 시간 합계는 계속 `Hours`를 쓴다. 한 날짜 분류가 트랙 2개에 속하면 하루 여러 근무가 꺼져 있을 때 `CONFIG_INVALID`이다. 별도 규칙 `DAY_TRACK`은 두지 않는다. 트랙 분리는 패턴 설정의 일부이고, 준수 여부는 트랙별로 `PATTERN_ORDER`·`PATTERN_RUN_LENGTH`가 평가한다.
+**날짜 해석(`DayResolver`, I-31):** 생성과 평가는 `ResolvedDay`만 보고 트랙 가동 여부를 판단한다. 아래 문단의 "근무하는 날짜 종류의 날"은 예외가 있는 날에는 그 예외를 적용한 결과를 뜻한다.
+
+패턴은 트랙 묶음이다. 날짜 분류는 평일·토요일·일요일·공휴일이며 공휴일이 요일보다 우선한다. 공휴일은 법정·회사 구분 없는 목록 하나(`Settings.Holidays`, 내장값 + 사용자 추가·삭제)이다. 트랙 위치는 그 트랙에 속하고 **근무하는 날짜 종류의 날에만** 전진한다. `Working=false`인 종류는 수요·배정이 없다. 순서대로 배치에서 근무하는 종류가 어느 트랙에도 없으면 `CONFIG_INVALID`이다. 시각은 둘 다 비우거나 둘 다 입력하며(00:00–23:59, 1분 단위, 같은 시각은 24시간), 입력 시 `Hours`를 시각 차이의 가장 가까운 0.5시간(중간값 올림, 최소 0.5)으로 미리 채우되 수정할 수 있어 공평 기준의 시간 합계는 계속 `Hours`를 쓴다. 한 날짜 분류가 트랙 2개에 속하면 하루 여러 근무가 꺼져 있을 때 `CONFIG_INVALID`이다. 별도 규칙 `DAY_TRACK`은 두지 않는다. 트랙 분리는 패턴 설정의 일부이고, 준수 여부는 트랙별로 `PATTERN_ORDER`·`PATTERN_RUN_LENGTH`가 평가한다.
 
 ### 5.2 규칙 표
 
 `CanAssign` 규약: 시간순 부분 배정에서 "어떻게 완성해도 위반"일 때만 거부한다. 속성 시험은 다음을 검증한다.
 - 위반 없는 완성 근무표를 시간순으로 재생하면 어떤 시점에도 거부가 나오지 않는다(거짓 거부 0).
-- 지역 규칙(`UNAVAILABLE`, `MAX_CONSECUTIVE_WORK`, `SHIFT_SPECIFIC`)은 거부와 해당 칸의 `Evaluate` 위반이 일치한다.
+- 지역 규칙(`UNAVAILABLE`, `MAX_CONSECUTIVE_WORK`, `SHIFT_SPECIFIC`, 분리 근무)은 거부와 해당 칸의 `Evaluate` 위반이 일치한다.
+- 같이 근무는 상대가 그 날짜에 배정될 수 없을 때(기간 밖, 필수 불가일)만 `CanAssign`이 거부하고, 나머지는 `CheckDayComplete`가 판정한다. 완성본에서 `CheckDayComplete`의 거부와 `Evaluate` 위반은 일치한다.
 - 전역 규칙(`DAILY_STAFFING` 부족, `FAIRNESS`, `DAY_BALANCE`)은 완성 시점의 `Evaluate`만 판정 권한을 갖는다.
 
 `CanAssign`은 이후 날짜를 볼 수 없으므로 월 중간을 바꾸는 호출자는 쓰지 못한다. Adjuster와 지역 탐색은 전체 근무표를 보는 `CheckMove`를 쓴다. `CheckMove`는 이동으로 달라지는 위반 수를 `ruleId`별 증감(`ViolationDelta`)으로 돌려주며, 지역 규칙은 영향받는 근무자의 앞뒤 구간(전달 기록 포함)만 다시 본다.
@@ -580,15 +794,16 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 | `PATTERN_RUN_LENGTH` | 위와 동일 | 동일 | 5.4절 평가. 구간 보존 이동. 상태: `INFEASIBLE` | 목적 L3 |
 | `SHIFT_SPECIFIC` (항목별 `ruleId`) | 생성: 패턴 유지. 평가: 항목별 위반. 상태: `PATTERN_CONFLICT` | 동일, `OK_WITH_WARNINGS` | 생성: `CanAssign` 거부. 상태: `INFEASIBLE` | 목적 L3 |
 | `MIN_REST_HOURS` (단일 `ruleId`) | 생성: 패턴 유지. 평가: 근무 간 간격 < 최소 시간. 상태: `PATTERN_CONFLICT` | 동일, `OK_WITH_WARNINGS` | 생성: `CanAssign` 거부. 상태: 불가 시 `INFEASIBLE` | 생성: 목적 L3 |
+| `WORK_RELATION` (관계별 `ruleId`, I-35) | 생성: 순번 유지. 평가: 날짜별 같이/분리 위반. 상태: `PATTERN_CONFLICT`(불가능 증명으로 표현하지 않음) | 동일, `OK_WITH_WARNINGS` | 생성: `CanAssign`·`CheckDayComplete` 거부. 상태: 불가 시 `INFEASIBLE` | 생성: 목적 L3. 위반 칸은 실제 칸만 표시 |
 | `DAY_BALANCE` (`EQUALIZE`에서만 활성) | 생성: 조정 켬이면 칸 이동으로 목표에 맞춤. 평가: 누적 최대−최소 > 허용치. 상태: `PATTERN_CONFLICT` | 동일, `OK_WITH_WARNINGS` | 생성: 쿼터 강제, 목적 L1. 상태: `INFEASIBLE` | 생성: 쿼터를 목적 L2에 포함 |
 
 **다음 날 보호 두 규칙:** 금지 순서는 `SHIFT_SPECIFIC`의 "다음 날 금지 근무" 항목(항목별 `ruleId`)이고 최소 휴식은 `MIN_REST_HOURS`이다. 각각 따로 켜고 필수/권장을 정한다.
 
 | | 금지 순서 | `MIN_REST_HOURS` |
 |---|---|---|
-| `Evaluate` | 달력상 인접한 두 날의 (앞 근무, 뒤 근무)가 금지 쌍이면 뒤 칸에 위반 1건 | 근무자의 `Shift` 칸을 시작 시각 순으로 놓고 앞 칸의 종료 시각(`End <= Start`면 다음 날)에서 뒤 칸의 시작까지가 최소 미만이면 뒤 칸에 위반 1건. 같은 날 여러 근무도 포함 |
-| `CanAssign` | 전날 칸(또는 전달 말일)과 후보 비교 | 직전 `Shift` 칸의 종료와 후보 시작 비교 |
-| `CheckMove` | 바뀐 칸의 전날·다음 날 쌍만 재계산 | 해당 근무자의 바뀐 칸 앞뒤 인접 쌍만 재계산 |
+| `Evaluate` | 달력상 인접한 두 날의 (앞 근무, 뒤 근무)가 금지 쌍이면 뒤 칸에 위반 1건 | 근무자의 `Shift` 칸을 시작 시각 순으로 놓고, **앞선 모든 근무의 최대 종료 시각**(`End <= Start`면 다음 날)에서 뒤 칸의 시작까지가 최소 미만이면 뒤 칸에 위반 1건. 같은 날 여러 근무도 포함 |
+| `CanAssign` | 전날 칸(또는 전달 말일)과 후보 비교 | 앞선 `Shift` 칸의 최대 종료와 후보 시작 비교 |
+| `CheckMove` | 바뀐 칸의 전날·다음 날 쌍만 재계산 | 해당 근무자에서 바뀐 칸 이후, 최대 종료가 달라지는 범위까지 재계산 |
 | 월 경계 | 전달 확정본 말일 칸과 스냅숏 근무 유형으로 평가. 확정본이 없으면 평가하지 않음 | 동일. 스냅숏의 시각을 사용 |
 | 근무하지 않는 날 | 인접한 달력일만 보므로 사이에 쉬는 날이 있으면 해당 없음 | 시각 간격으로 판정 |
 
@@ -599,22 +814,22 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 | 규칙 | 순서대로 배치 | 공정성 자동 배치 |
 |---|---|---|
 | `PATTERN_ORDER`, `PATTERN_RUN_LENGTH` | 대기열 트랙에는 비활성 | 비활성 |
-| `UNAVAILABLE` | 필수: 건너뛰고 다음 사람, 평가 위반 0. 전원 불가면 `Unfilled`, `PATTERN_CONFLICT`. 권장: 그대로 배정·경고. 꺼짐: 그대로 배정 | 패턴과 같음. 후보는 목록 구성원 |
-| `DAILY_STAFFING` | 기본 꺼짐. 하루 인원은 `PeoplePerDay`가 정함. 켜면 그 값과 다를 때 위반 | 켜면 그 값이 수요, 끄면 `PeoplePerDay`가 수요 |
+| `UNAVAILABLE` | 필수: 트랙의 `LeaveTurnPolicy`대로 처리(5.3절), 평가 위반 0. 전원 불가면 `Unfilled`, `PATTERN_CONFLICT`. 권장: 조정 설정과 무관하게 그대로 배정·경고. 꺼짐: 그대로 배정 | 패턴과 같음. 후보는 목록 구성원. 차례 방식은 쓰지 않음 |
+| `DAILY_STAFFING` | 기본 꺼짐. 수요는 항상 `PeoplePerDay`(또는 날짜별 값) 단일 값이고, 켜면 배정 수가 그 값과 다를 때 위반 | 같음. `PeoplePerDay`(또는 날짜별 값)가 수요 |
 | `MAX_CONSECUTIVE_WORK`, 금지 순서, `MIN_REST_HOURS` | 대기열 기본 꺼짐(I-29). 켜면 표와 같음(순번 유지, 경고) | 켜면 표와 같음 |
 | `DAY_BALANCE` | 조정 켬이면 같은 대기열 구성원 중 그날 근무 없는 사람에게 칸 이동 | 패턴과 같음 |
 
-공정성 자동 배치에서 대기열 트랙은 순서·포인터를 쓰지 않고 구성원 목록과 `PeoplePerDay`, 근무 유형만 쓴다. 시작 입력이 없다.
+공정성 자동 배치에서 대기열 트랙은 순서·포인터·보류를 쓰지 않고 구성원 목록과 `PeoplePerDay`, 근무 유형만 쓴다. 시작 입력이 없다.
 
 **꺼짐(모든 규칙·두 모드 공통):** 생성에 영향 없음, `Evaluate`에서 제외, 수정 경고 없음, 상태에 영향 없음.
 
-**구조 제약 `MAX_SHIFTS_PER_DAY`(규칙 아님):** 설정 `AllowMultipleShiftsPerDay`/`MaxShiftsPerDay`로 정한다. 생성은 항상 지키고, 수동 수정으로 어기면 경고 후 확정을 허용한다.
+**구조 제약(규칙 아님, 끌 수 없음):** `MAX_SHIFTS_PER_DAY`(설정 `AllowMultipleShiftsPerDay`/`MaxShiftsPerDay`, Max 2–10·기본 2), `TIME_OVERLAP`(알려진 실제 시각 중첩), `EMPLOYMENT_PERIOD`(I-33). 생성은 항상 지키고, 수동 수정으로 어기면 경고 후 확정을 허용한다. `(날짜, 근무자, 유형)` 동일 키 중복은 수동 입력도 막는다. 시각 없는 유형은 "시각 미입력: 중첩 검사 안 됨"(`EvaluationNote`)을 표시한다.
 
 **기본값:**
 
 | 규칙 | 첫 실행 상태 | 지정 |
 |---|---|---|
-| `DAILY_STAFFING` | **꺼짐**(값이 없으므로). 켤 때 트랙이 덮는 날짜 분류의 유형별 1명을 값으로 채움 | 필수, Exact |
+| `DAILY_STAFFING` | **꺼짐**(값이 없으므로). 켤 때 패턴 트랙이 덮는 날짜 분류의 유형별 1명을 값으로 채운다. 대기열은 `PeoplePerDay` 그대로 쓰고 초기화하지 않는다 | 필수, Exact |
 | `FAIRNESS` | 꺼짐(공정성 자동 배치로 바꾸면 4종 켬) | 권장 |
 | `UNAVAILABLE` | **꺼짐** | 필수(켤 때) |
 | `MAX_CONSECUTIVE_WORK` | 대기열 설정은 꺼짐, 패턴 형식을 고르면 켬(6일) | 권장 |
@@ -622,6 +837,9 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 | `SHIFT_SPECIFIC` | 항목 추가 시 켬 | **권장** |
 | `MIN_REST_HOURS` | 꺼짐(켜면 11시간을 미리 채움) | **권장** |
 | `DAY_BALANCE` | `EQUALIZE` 선택 시 활성, 허용 1 | 권장 |
+| `WORK_RELATION` | 등록 없음. 추가 시 켬 | **필수** |
+| 휴가 차례 방식 | 대기열별 `차례 잃음` | |
+| 입사·퇴사 기간, 날짜 예외 | 없음(기간 무제한) | |
 | 조정 | **끔** | |
 | 휴가 보정 | 끔 | |
 | 이월 | `CONTINUE` | |
@@ -633,12 +851,22 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 
 ### 5.3 순서대로 배치와 조정
 
-**대기열 형식(`QueueExpander`, 기본):** 트랙마다 포인터에서 시작해, 그 트랙에 속하고 근무하는 날짜 종류의 날을 오름차순으로 돌며 다음 `PeoplePerDay`명을 배정한다(`Shift`, `TrackId`). 배정된 사람의 다음으로 포인터를 옮긴다. 일요일·공휴일 등 근무하지 않는 날은 건너뛰고 전진하지 않는다. 다른 트랙의 배정은 보지 않으므로 금요일과 토요일 연속 배정이 그대로 나올 수 있다. 하루 배정되지 않은 구성원에게는 칸을 만들지 않는다. 아래 번호 절차는 패턴 형식이고, 4번 평가는 두 형식에 공통이다.
+**대기열 형식(`QueueExpander`, 기본):** 트랙마다 포인터에서 시작해, 그 트랙에 속하고 근무하는 날짜 종류의 날을 오름차순으로 돌며 다음 `PeoplePerDay`명을 배정한다(`Shift`, `TrackId`). 배정된 사람의 다음으로 포인터를 옮긴다. 일요일·공휴일 등 근무하지 않는 날은 건너뛰고 전진하지 않는다. 다른 트랙의 배정은 보지 않으므로 금요일과 토요일 연속 배정이 그대로 나올 수 있다. 하루 배정되지 않은 구성원에게는 칸을 만들지 않는다. 날짜별 수요가 0이거나 휴무 예외인 날은 배정·전진이 없고, 기간 밖 사람은 선발 대상에서 빠지며 건너뛰어도 보류에 적립하지 않는다(I-31·I-33). 아래 번호 절차는 패턴 형식이고, 4번 평가는 두 형식에 공통이다.
+
+**대기열의 휴가 차례 처리(순서대로 + `UNAVAILABLE` 필수, 조정 끔·켬 공통):**
+
+1. `ReturnFirst`이면 그날 가능한 보류자부터 `(FirstSkippedDate, QueueIndexAtSkip)` 순으로 선발한다. 아직 불가인 보류자는 목록에 남겨 두고 뒤의 가능한 보류자를 선발한다. 보류자 선발은 일반 포인터를 움직이지 않으며 그 칸은 `FulfillsDeferredTurn=true`이다.
+2. 남은 자리는 일반 포인터로 채운다. 불가인 사람을 건너뛰면 `LoseTurn`은 기록 없이 지나가고 `ReturnFirst`는 보류 목록에 중복 없이 1건 넣는다. 일반 스캔에서 이미 그날 배정된 사람이나 불가인 보류자를 만나면 중복 선발·중복 적립 없이 건너뛴다.
+3. 포인터는 일반 선발자의 다음으로만 옮긴다. 부분 충원이면 마지막 일반 선발자의 다음, 전원 불가이면 탐색 전 위치이다. 모자란 자리는 `Unfilled`이고 `PATTERN_CONFLICT`이다.
+4. "복귀 후 바로"는 **복귀 후 첫 해당 트랙 가동일**이다. 다른 트랙 배정, 휴무 예외, 수요 0은 보류를 소비하지 않는다. 퇴사일 경과·보관·트랙 탈퇴 시 보류를 제거하고 `TurnEvent(Removed)`와 안내를 남긴다. 정책을 `LoseTurn`으로 저장하면 그 트랙의 보류를 지운다.
+5. `FulfillsDeferredTurn` 칸은 `EQUALIZE` 이동 대상이 아니다. 조정이 그 보류자의 실제 배정을 제거했다면 보류를 소비하지 않는다. 다른 필수 규칙과 충돌하면 순서대로의 충돌로 안내한다.
+
+필수 같이 근무를 순번이 어기는 경우 등 관계 위반은 위 4번 평가에서 충돌로 보고하며, 관계를 맞추려고 순번이나 수요를 바꾸지 않는다.
 
 **패턴 형식:**
 
 1. 근무자별 트랙 위치를 정한다(5.6절).
-2. 날짜 순으로 위치의 단계를 배정하고 위치를 전진한다(I-7). 불가일은 `UNAVAILABLE` 지정에 따라 처리한다.
+2. 날짜 순으로 위치의 단계를 배정하고 위치를 전진한다(I-7). 불가일은 `UNAVAILABLE` 지정에 따라 처리한다. 참여자의 입사 전·퇴사 후에는 칸을 만들지 않고 위치도 전진하지 않으며, 입사자는 첫 기간 내 트랙 근무일에 지정 위치로 시작한다(I-33). 알려진 시각 중첩이나 하루 상한 초과가 생기면 해당 배정을 만들지 않고 `Unfilled`로 남겨 충돌로 보고한다.
 3. **조정(`AdjustmentEnabled`) 켬일 때만** 다음을 수행한다. 끔이면 패턴 그대로이고 차이는 표시만 한다. 공정성 배치에는 항상 배정 조정이 있으므로 이 설정은 비활성으로 표시한다.
    - **결원 보충:** `LeaveBlank`로 빈 근무 칸을 `PatternOff`이면서 `CheckMove`로 필수 위반이 늘지 않는 근무자로 채운다. 누적 근무 수가 적은 순, 동률은 표시 순서이다. 후보가 없으면 `Unfilled`.
    - **`EQUALIZE` 보정:** 5.6절의 쿼터와 실제 일수를 비교해, 초과 근무자의 칸을 부족 근무자에게 옮긴다. 초과자가 근무이고 부족자가 `PatternOff`인 날을 늦은 날짜부터 찾고, `CheckMove`로 필수 위반이 늘지 않는 칸만 옮긴다. 옮길 칸이 없으면 차이는 장부에 남는다. 옮긴 칸은 `Origin=Adjusted`이다. 그날의 필요 인원은 변하지 않는다.
@@ -667,7 +895,8 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
    - 연속 상한 K의 미끄럼 창: 모든 K+1일 창에서 수요 합 ≤ Σ min(K, 창 안 가용일). 첫 실패 창 보고.
    - 필수 공평 허용치가 비둘기집 원리에 어긋나는 경우(허용 0인데 슬롯이 인원으로 나누어떨어지지 않음).
    - 쿼터 합·패턴 구조 모순.
-2. **백트래킹:** 날짜 순, 같은 날에는 후보 적은 슬롯 먼저. 필수 `CanAssign` 통과 후보를 목적 증가가 작은 순으로 시도하고, 동률은 시드 PRNG로 정한다.
+   - 후보 계산은 입퇴사 기간과 예외를 반영한 `ResolvedDay` 기준이다. 필수 같이 집합을 묶어(같이는 전이) 그 안에 필수 분리가 있으면 집합 전체 휴무로 보고 나머지 인원이 수요를 채울 수 있는지 검사한다(T46, T48, T50).
+2. **백트래킹:** 날짜 순, 같은 날에는 후보 적은 슬롯 먼저. 필수 `CanAssign` 통과 후보를 목적 증가가 작은 순으로 시도하고, 동률은 시드 PRNG로 정한다. 하루 슬롯을 다 채우면 `CheckDayComplete`를 호출해 거부 시 되돌린다. 알려진 시각 중첩과 하루 상한은 구조 제약으로 거부한다.
 3. **지역 탐색:** 사전순 목적을 줄인다(5.5절). 이동 후보는 `CheckMove`로 판정한다. 비악화 이동을 받아들여 평탄면을 건넌다. 이동은 같은 날 두 근무자 교환, 쉬는 근무자로 치환이다. 패턴 규칙이 필수이면 위 이동 대신 **구간 보존 이동**(같은 날짜 범위의 근무 구간 전체를 두 근무자가 맞바꿈)만 쓴다. 두 패턴 규칙이 모두 필수이고 시작 위치가 있으면 위치 전개를 초기해 후보로 쓴다.
 4. `Evaluate`로 최종 평가한다.
 
@@ -684,7 +913,7 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 | 근무 유형별 횟수 | 유형별 칸 수 | 유형별 최대−최소의 최댓값 | 1 |
 | 근무 시간 합계 | 칸 시간 합 | 최대−최소 | 가장 긴 근무 유형의 시간 |
 
-휴무·`LeaveBlank`·`Unfilled`는 세지 않는다. `Continue`는 해당 월만 계산하고, `EQUALIZE`는 `ledgerStartMonth`부터의 누적값으로 계산한다.
+휴무·`LeaveBlank`·`Unfilled`는 세지 않는다. `Continue`는 해당 월만 계산하고, `EQUALIZE`는 `ledgerStartMonth`부터의 누적값으로 계산한다. 위 지표와 판정은 공평 집단별로 계산하고(I-34), 근무자별 값은 집단마다 따로 둔다. 주말·공휴일 횟수는 예외 적용 전의 실제 날짜 종류(`ResolvedDay.ActualClass`)로 센다.
 
 **사전순 목적 튜플(작을수록 좋음):**
 - L1: 필수 위반 수 + 필수 공평 허용치 초과량
@@ -705,14 +934,14 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 | `CONTINUE` | 전달에서 이어 감 | 보정 없음, 표시만 |
 | `EQUALIZE` | 전달에서 이어 감 | 다음 달에 보정 |
 
-**장부와 쿼터(정수 계산):**
-1. 재직자 n명의 누적 근무일수 c_w를 저장된 `FairnessBaseline`에서 읽는다(시작 달은 0).
+**장부와 쿼터(정수 계산, 공평 집단별로 수행하며 칸 이동도 같은 집단 안에서만 한다):**
+1. 집단의 비교 대상 n명(I-34)의 누적 근무일수 c_w를 저장된 `FairnessBaseline`에서 읽는다(시작 달은 0).
 2. 이번 달 슬롯 합을 S라 하고 전체 합 T = Σc_w + S를 구한다.
 3. 목표 누적 = ⌊T/n⌋이고 나머지 r명만 +1을 받는다. +1은 c_w가 작은 근무자부터, 동률은 `DisplayOrder` 순서로 준다.
 4. 쿼터 q_w = 목표 누적 − c_w. 음수이거나 가용일을 넘는 근무자는 q_w를 그 경계값(0 또는 가용일)으로 고정하고, 나머지 근무자와 남은 슬롯으로 2–3번을 반복한다. 남은 차이는 장부에 남아 다음 달로 간다.
 5. 순서대로 배치에서 S는 패턴 전개의 근무 칸 합이다.
 6. 공정성 배치에서는 쿼터가 `DAY_BALANCE`의 지정에 따라 필수 제약 또는 목적으로 들어간다.
-7. **휴가 보정 설정:** `FairnessBaseline`에는 실제 근무일수와 휴가 크레딧을 따로 저장한다. 크레딧 = min(그 달 휴가일 수, max(0, 가용일 상한을 적용하지 않은 쿼터 − 실제 근무일수))이다. 위 c_w는 `CorrectLeaveDaysNextMonth`가 끔이면 실제 근무일수 + 누적 크레딧, 켬이면 실제 근무일수이다. 끔이면 휴가로 빠진 만큼은 다음 달에 더 배정되지 않고, 대신 근무한 사람의 초과분만 보정 대상이 된다. 두 값을 모두 저장하므로 설정을 바꿔도 다시 계산할 수 있다.
+7. **휴가 보정 설정:** `FairnessBaseline`에는 실제 근무일수와 휴가 크레딧을 따로 저장한다. 크레딧 = min(휴가 슬롯 상한, max(0, 가용 상한을 적용하지 않은 쿼터 − 실제 슬롯 수))이고 단위는 슬롯이다. 휴가 슬롯 상한은 기간 내이고 그 집단 트랙의 근무일이며 수요가 양수인 휴가 날짜의 배정 가능 슬롯 수(하루 상한 반영)이다. 휴무일·수요 0·기간 밖의 크레딧은 0이다. 보류 이행 칸은 실제 1슬롯으로만 집계한다. 위 c_w는 `CorrectLeaveDaysNextMonth`가 끔이면 실제 근무일수 + 누적 크레딧, 켬이면 실제 근무일수이다. 끔이면 휴가로 빠진 만큼은 다음 달에 더 배정되지 않고, 대신 근무한 사람의 초과분만 보정 대상이 된다. 두 값을 모두 저장하므로 설정을 바꿔도 다시 계산할 수 있다.
 
 월 길이에 무관하게 같은 계산을 쓰므로 30일 달과 2월 뒤에도 누적 최대−최소가 1 이하로 유지된다(AC 10 표). 확정본마다 `Baselines`(장부)를 저장하므로 수동 수정도 다음 달 목표에 반영된다.
 
@@ -725,15 +954,15 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
    - 하나도 안 맞으면 `unmatched`로 표시하고 일치 칸이 가장 많은 위상을 추정값으로 제시한다.
 4. `ambiguous`/`unmatched`, `PatternVersion` 변경, 근무자 추가·제거가 있으면 시작 위치 폼에서 담당자가 확인하기 전까지 생성하지 않는다. 변경이 없는 근무자의 값은 미리 채운다.
 
-**대기열의 이월:** `EndPositions.QueueNext`에 트랙별 다음 차례 `WorkerId`를 저장한다. 첫 달(또는 바로 전달 확정본이 없는 달)은 트랙별로 "다음 차례" 한 명을 고른다. 전달 확정본이 있으면 저장 포인터를 사전값으로 읽고 트랙의 마지막 근무일 담당자의 다음 사람과 비교한다. `Adjusted` 칸과 불일치가 없으면 채택한다. 수동 수정으로 다르면 수정된 담당자의 다음 사람(AC 13)을 폼에 채워 담당자가 확인하게 한다. 저장 포인터가 없어도 같은 계산으로 복원된다. 대기열은 근무자 추가·제거·순서 변경이 복원 실패 사유가 아니다(I-30). `EQUALIZE`의 장부는 트랙을 합산한 근무자별 일수이고 칸 이동은 같은 대기열 안에서만 하며 포인터는 움직이지 않는다.
+**대기열의 이월:** `EndPositions.QueueNext`에 트랙별 다음 차례 `WorkerId`를 저장한다. 첫 달(또는 바로 전달 확정본이 없는 달)은 트랙별로 "다음 차례" 한 명을 고른다. 전달 확정본이 있으면 저장 포인터를 사전값으로 읽고 트랙의 마지막 근무일 담당자의 다음 사람과 비교한다. `Adjusted` 칸과 불일치가 없으면 채택한다. 수동 수정으로 다르면 수정된 담당자의 다음 사람(AC 13)을 폼에 채워 담당자가 확인하게 한다. 저장 포인터가 없어도 같은 계산으로 복원된다. 트랙의 근무일이 없던 달(완전 무근무 월)은 포인터와 보류를 그대로 이월한다. `QueueDeferred`와 `TurnEvents`도 확정본에 저장하며, 마지막 담당자만 보고 보류를 복원하지 않는다. 저장된 보류 상태가 없으면 당시 입력 스냅숏으로 그 달을 재생하고, 수동 수정과 불일치하면 "[트랙]의 수정 내역과 저장 순번이 다릅니다. 다음 차례와 보류 목록을 확인해 주세요."로 확인 폼을 연다. 확인 전에는 생성하지 않는다(T27, T44). 대기열은 근무자 추가·제거·순서 변경이 복원 실패 사유가 아니다(I-30). `EQUALIZE`의 장부는 트랙을 합산한 근무자별 일수이고 칸 이동은 같은 대기열 안에서만 하며 포인터는 움직이지 않는다.
 
 **시작 위치 입력이 필요한 경우(패턴 형식):** 트랙이 있고, 순서대로 또는 패턴 규칙이 켜진 공정성에서, 바로 전달의 확정본이 없을 때(첫 달, 건너뛴 달) 또는 위 4번에 해당할 때이다.
 
-**월 경계:** 연속 상한, 근무 후 휴무, 다음 날 금지, 패턴 규칙은 전달 확정본을 함께 평가한다. 전달 확정본이 없으면 그 달 안에서만 평가한다.
+**월 경계:** 연속 상한, 근무 후 휴무, 다음 날 금지, 패턴 규칙은 전달 확정본을 함께 평가한다. 근무 후 휴무처럼 영향 범위가 긴 규칙은 필요한 만큼 앞선 확정본까지 찾는다. 찾을 수 없으면 그 달 안에서만 평가하고 이력 부족을 표시한다(I-37).
 
 ### 5.7 수동 수정 평가
 
-칸을 수정하면 `RosterEvaluator`를 전체 재실행한다(F-30 50 ms 이내라면 증분 평가를 만들지 않는다). 수정 칸은 `Origin=Manual`로 일반 평가 대상이다. 위반은 칸 강조와 위반 목록에 같은 `Violation.Cells`를 쓴다.
+칸을 수정하면 `RosterEvaluator`를 전체 재실행한다(F-30 50 ms 이내라면 증분 평가를 만들지 않는다). 수정 칸은 `Origin=Manual`로 일반 평가 대상이다. 위반은 칸 강조와 위반 목록에 같은 `Violation.Cells`를 쓴다. 기간 밖·시각 중첩·하루 상한·관계 위반은 경고 후 확정할 수 있고, 동일 키 중복 입력은 막는다. 관계 위반은 실제 칸과 양쪽 사람을 표시하며 가상 `Shift`를 만들지 않는다. 고정·부분 재생성 기능은 없다.
 
 ### 5.8 불가능 보고
 
@@ -753,13 +982,15 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 4. 필수 공평 실패의 등급: 비둘기집 사전검사로 잡히면 `PROVEN`, 그 외에는 지역 탐색이 불완전하므로 항상 `BUDGET`이다. `EXHAUSTED`는 쓰지 않는다. 날짜는 월 전체 범위, 근거는 최대·최소 근무자와 수치이다.
 5. `Status=CANCELLED`면 보고서 없이 이전 초안을 유지한다.
 
+**추가 문구:** 입력 오류와 상태별 안내 문구는 QA 매트릭스 §2.5를 그대로 쓴다. 같이 필수 위반 등 관계 문구는 §2.3이다. 휴가·기간 사실을 끄라는 안내는 내지 않고, 필요 인원과 함께 입사·퇴사 기간과 날짜 예외도 사실 입력으로 보아 3번의 규칙 제거 대상에서 뺀다.
+
 ---
 
 ## 6. 출력 설계와 Open Items
 
 ### 6.1 인쇄·PDF 공유 배치
 
-**대기열 형식의 표시:** 달력형은 근무하는 날 칸에 담당자 이름을 쓰고 근무 유형 색으로 칠한다(한 사람이면 이름만, N명이면 이름을 줄바꿈). 사람×날짜 표는 담당한 날에 `ShortLabel`을 표시하고 나머지는 비운다. 일요일·공휴일 등 근무하지 않는 날짜 열과 칸은 음영 처리해 근무 없음을 나타낸다. 엑셀과 인쇄·PDF에 같은 규칙을 쓴다.
+**대기열 형식의 표시:** 달력형은 근무하는 날 칸에 담당자 이름을 쓰고 근무 유형 색으로 칠한다(한 사람이면 이름만, N명이면 이름을 줄바꿈). 사람×날짜 표는 담당한 날에 `ShortLabel`을 표시하고 나머지는 비운다. 일요일·공휴일 등 근무하지 않는 날짜 열과 칸은 음영 처리해 근무 없음을 나타낸다. 이 규칙은 인쇄·PDF의 규칙이고 엑셀은 6.2절의 담당자+유형 표기를 쓴다.
 
 `OutputModel`(근무표+옵션 → 표 데이터) → `PageLayouter`(순수 코드) → 포인트 단위 프리미티브 `RectPrim`, `TextPrim` 목록 → 그리기 2개(`FixedDocumentRenderer`, `PdfRenderer`).
 
@@ -775,14 +1006,14 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 ### 6.2 엑셀
 
 - **사람×날짜:** 근무자당 1행, 날짜 열. 하루 여러 근무는 "오/마"로 쓰고 중립 fill을 쓴다. `fitToWidth=1`, `fitToHeight=1`.
-- **달력형:** 칸 하나에는 fill이 하나이므로 **주마다 날짜 행 1개 + 그 주 최대 인원 수만큼 행**을 두고, 날짜 열마다 사람당 1행에 "유형 이름"을 쓴 뒤 유형 색을 칠한다. 행 합계가 60 이하이면 `fitToHeight=1`, 초과이면 `fitToHeight=0`(자동)과 주 단위 수동 페이지 나누기, 머리글 행 반복을 쓴다. 가로는 항상 `fitToWidth=1`이다.
+- **달력형:** 칸 하나에는 fill이 하나이므로 **주마다 날짜 행 1개 + 그 주 최대 인원 수만큼 행**을 두고, 날짜 열마다 사람당 1행에 담당자 이름과 근무 유형을 쓴 뒤 유형 색을 칠한다(S41). 하루 1명 구성은 이름만 쓰고 유형은 범례로 표시해도 된다(T33). 행 합계가 60 이하이면 `fitToHeight=1`, 초과이면 `fitToHeight=0`(자동)과 주 단위 수동 페이지 나누기, 머리글 행 반복을 쓴다. 가로는 항상 `fitToWidth=1`이다.
 
 ### 6.3 Open Items
 
 | 항목 | 기본 가정 | 바뀌는 조건 |
 |---|---|---|
-| 공휴일 데이터 | 2026–2028 법정·대체 공휴일을 내장하고 회사 공휴일을 포함해 `HolidaysPage`에서 추가·삭제(한 목록). 내장 값은 Step 2에서 관보·공공데이터포털 특일 정보와 대조. 범위 밖 연도는 직접 입력 안내. 실행 중 네트워크 없음 | 사용자가 전부 직접 입력을 원하면 내장 제거 |
-| 조정 사용 여부 | **설정에 둔다**(`AdjustmentEnabled`, 기본 끔, 사용자 결정). 9라운드 요청을 그대로 반영. 5.3절 정의 | 사용자가 보충과 보정을 따로 켜기를 원하면 설정 2개로 분리 |
+| 공휴일 데이터 | 2026–2028 법정·대체 공휴일을 내장하고 회사 공휴일을 포함해 `HolidaysPage`에서 추가·삭제(한 목록). 내장 값은 Step 2에서 관보·공공데이터포털 특일 정보와 대조. 날짜당 1건, 별칭·출처 보존, 사용자 수정·삭제 표시가 내장 갱신보다 우선. 범위 밖 연도는 "휴일 정보 미포함" 배너와 직접 입력 바로가기를 보이되 생성은 허용하며 "휴일 없음"과 구분(U04). 실행 중 네트워크 없음 | 사용자가 전부 직접 입력을 원하면 내장 제거 |
+| 조정 사용 여부 | **설정에 둔다**(`AdjustmentEnabled`, 기본 끔, 사용자 결정). 9라운드 요청을 그대로 반영. 5.3절 정의. **분리하지 않고 토글 하나를 유지하는 것으로 종료**(QA 매트릭스 U09) | 없음 |
 
 기술 스택(WPF)과 인원 상한(30명)은 사용자가 결정해 Open Item에서 제외했다. `EQUALIZE`의 의미도 사용자 결정으로 확정되었다(5.6절).
 
@@ -793,21 +1024,30 @@ record InfeasibilityReport(Confidence Confidence, IReadOnlyList<string> RuleIds,
 ### 7.1 자동
 
 ```
-dotnet build DutySetter.sln -c Release -warnaserror
+dotnet restore DutySetter.sln --locked-mode
+dotnet build DutySetter.sln -c Release
 dotnet test DutySetter.sln -c Release
-dotnet publish src/DutySetter.App -c Release -r win-x64 --self-contained true
-iscc installer/duty-setter.iss
+python tests/tools/verify_architecture.py
+python tests/tools/verify_banned_api.py
+dotnet publish src/DutySetter.App -c Release --self-contained true -o publish/win-x64
+python tests/tools/collect_notices.py
+"$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" /Q installer/duty-setter.iss
 python -m venv .venv
 .venv/Scripts/python -m pip install -r tests/tools/requirements.txt
-.venv/Scripts/python tests/tools/verify_xlsx.py <out-dir>
+dotnet run --project tests/DutySetter.PackageVerifier -c Release -- <out-dir>
+.venv/Scripts/python tests/tools/verify_xlsx.py <out-dir> "<설치 폴더>"
 ```
+
+`TreatWarningsAsErrors`는 `Directory.Build.props`에 켜져 있다. `publish`에 CLI `-r win-x64`를 붙이지 않는다(참조 라이브러리 잠금 파일이 바뀌어 locked restore가 NU1004로 실패한 Step 1 이력, RID는 App csproj에 있음). `verify_xlsx.py`의 `--allow-host-modules`는 진단용이며 합격으로 기록하지 않는다.
 
 | 대상 | 합격 기준 |
 |---|---|
 | Domain·Engine 분기 커버리지 | 85% 이상 |
 | 결정성 | 같은 입력·시드 10회 동일, **별도 프로세스 2개**의 결과 바이트 일치 |
 | 이동 판정 일치 | `CheckMove` 대 `Evaluate` 월 중간 이동 1,000건, `ObjectiveState` 대 전체 재계산 일치 |
-| 규칙 일치 속성 시험 | FsCheck 500건 통과 |
+| 규칙 일치 속성 시험 | FsCheck 500건 통과. 날짜 예외, 입퇴사 기간, 혼합 트랙, 같이/분리 관계를 생성 입력에 포함 |
+| 순번 속성 시험 | 임의의 대기열·휴가·기간·예외에서 동일 날짜 동일인 중복 0, 기간 밖 배정 0, 보류 중복 0, 일반 포인터는 일반 선발로만 이동 |
+| 관계 판정 시험 | 관계 끔이면 결과 영향 0, `CheckMove`와 `Evaluate` 일치, 같은 입력·시드에서 관계 포함 결정성 유지 |
 | 성능 | F-OWN 생성 1초, 수정 경고 200 ms(필수). F-30 생성 5초, 실패 보고 15초, 평가 50 ms는 측정·기록(7.5절) |
 | 공정성 게이트 | G3·G4 통과, G1·G2·G5 측정값 PR 기록 |
 | 네트워크 | 앱 코드에 `HttpClient`·소켓 사용 0건(BannedApi) |
@@ -825,7 +1065,7 @@ python -m venv .venv
 
 | 게이트 | 내용 | 시점 |
 |---|---|---|
-| `GATE-PRINT` | `Samsung CLX-6240 Series PS`(또는 1.2절에서 사용자가 지정한 프린터)로 F-OWN 사람×날짜 표와 달력형을 A4 가로 인쇄, 여백 잘림·한글·색상 확인 | 출시 전 |
+| `GATE-PRINT` | 1.2절의 답을 받은 뒤 `Samsung CLX-6240 Series PS`(또는 사용자가 지정한 프린터)로 F-OWN 사람×날짜 표와 달력형을 A4 가로 인쇄, 여백 잘림·한글·색상 확인 | 출시 전 |
 | `GATE-PDF-VIEW` | 렌더 PNG 및 뷰어에서 두 형태 PDF를 눈으로 확인 | PR 전 |
 | `GATE-EXCEL` | 실제 Microsoft Excel에서 두 시트를 열어 인쇄 미리보기 쪽 수, 한글, 색상 확인. **이 PC에 Excel이 없으므로 사용자 지정 PC에서 수행** | 출시 전 |
 | `GATE-DPI` | 실제 사용 화면 배율에서 달력 화면 잘림 확인 | PR 전 |
@@ -836,11 +1076,12 @@ python -m venv .venv
 
 | 확인 | 합격 기준 |
 |---|---|
-| 빌드 | `publish/`와 Inno `.exe` 생성, 크기 기록 |
+| 빌드 | `publish/`와 Inno `.exe` 생성, 크기 기록(Step 1 기준 설치 폴더 약 156 MiB, 설치 exe 약 46.81 MiB) |
 | 런타임 | 게시된 패치 버전이 빌드 시점 최신 10.0.x와 같음 |
 | 설치 | 현재 계정에서 관리자 권한 없이 설치, 시작 메뉴 등록 |
 | `GATE-CLEAN` (다른 사람 배포 전에만) | 새 로컬 계정에서 위 설치와 기능 스모크 |
-| 자체 포함 | `--self-test` 중 로드된 .NET 모듈이 모두 설치 폴더 안 |
+| 자체 포함 | `--self-test` 중 로드된 .NET 모듈이 모두 설치 폴더 안(Step 1 통과) |
+| `GATE-MODULE` (**미통과, 재확인 필요**) | 앱·.NET 외의 네이티브 모듈이 설치 폴더와 Windows 폴더 밖에서 로드되지 않음. Step 1에서 `RaonSecure/NxWeb/TENXWGuard64_148.dll` 때문에 실패했다. **RaonSecure가 없는 깨끗한 PC**에서 `verify_xlsx.py`를 `--allow-host-modules` 없이 재실행한다. 같은 PC의 새 로컬 계정(`GATE-CLEAN`)으로는 판정할 수 없다. 보안 프로그램은 변경하지 않는다. 결과를 PR에 기록하고, 미수행이면 남은 제한 사항으로 적는다 |
 | 한글 경로 | 한글 사용자 경로에서 설치·실행·저장 |
 | 기능 스모크 | 설치본에서 F-OWN 설정 → 생성 → 수정 → 확정 → 인쇄·엑셀·PDF 완주 |
 | 데이터 유지 | 재시작, 덮어쓰기 재설치, 제거 후 재설치에서 데이터 유지 |
@@ -869,6 +1110,8 @@ python -m venv .venv
 
 확인 항목: 두 포인터가 각각 이어지는지, 금요일 공휴일이 평일 포인터를 전진시키지 않는지, 저장 포인터 없이도 같은 결과로 복원되는지. 사용자의 실제 명단은 다를 수 있어 첫 실사용 때 실제 설정으로 다시 생성해 확인한다.
 
+**5차 회귀:** 예외, 기간(무제한), 차례 잃음 기본, 관계 없음의 상태에서 위 값은 그대로이다. 추가 픽스처와 기대값은 QA 매트릭스 T38–T45이고(날짜 예외·기간·보류·복귀), 관계는 T46–T50이다. `QaRegressionTests`가 이 값을 데이터 표로 고정한다.
+
 ### 7.5 비례 축소 (개인 사용 기준)
 
 공정성 자동 배치와 모든 스펙 AC는 유지한다. 줄이는 것은 검증 강도와 폴백 구현이다.
@@ -883,7 +1126,7 @@ python -m venv .venv
 | FlaUI 화면 시험 | F-OWN 기본 경로로 한정 | 없음. `AutomationId`는 유지 |
 | 분기 커버리지 85% | `Domain`과 순서대로 경로에 적용, 공정성 탐색 코드는 제외 | 없음 |
 
-**축소하지 않는 것(나중에 넣으면 재작업이 큼):** `RosterCell` 4상태와 `TrackId`, `ConfirmedRoster` 스냅숏, 장부 저장, `schemaVersion`, `EvaluationContext`, `IFairnessSolver` 경계, 설치본(스펙 제약), `GATE-PRINT`, `GATE-EXCEL`. 다만 `GATE-EXCEL`은 사용자가 실제로 엑셀 파일을 여는 PC에서 1회만 수행한다.
+**축소하지 않는 것(나중에 넣으면 재작업이 큼):** `RosterCell` 4상태와 `TrackId`, `ConfirmedRoster`·`DraftRoster` 스냅숏, 장부 저장, `schemaVersion`, `EvaluationContext`, `IFairnessSolver` 경계, 설치본(스펙 제약), `GATE-PRINT`, `GATE-EXCEL`. **첫 버전 기능인 날짜 예외, 입사·퇴사 기간, 휴가 차례 두 방식, 같이/분리 근무와 T38–T50 시험은 공정성 G 게이트의 측정 완화나 FlaUI 범위 축소 대상이 아니다.** 해당 분기는 ViewModel·엔진 시험으로 검증한다. 다만 `GATE-EXCEL`은 사용자가 실제로 엑셀 파일을 여는 PC에서 1회만 수행한다.
 
 ---
 
@@ -898,7 +1141,12 @@ python -m venv .venv
 | 장기 휴가자에게 다음 달 몰림 | 사용자 기대 불일치 | 휴가 보정 기본 끔(설정), 켬일 때도 쿼터는 가용일로 상한을 둠 |
 | 휴가 규칙을 켠 뒤 순서대로 배치가 막힘 | 담당자 혼란 | 기본은 휴가·필요 인원 끔이라 막히지 않음. 켠 뒤의 충돌은 `PATTERN_CONFLICT`로 안내하고 조정 켜기 또는 달력 수정을 제시 |
 | 순번 때문에 휴식 부족 근무가 남음(F-PAT B 12-12) | 안전·근로 문제를 놓침 | 해당 칸 경고, 담당자가 달력에서 수정. 규칙이 기본 꺼짐이므로 첫 실행 안내에서 켜기를 제안 |
-| 일요일 근무·하루 1명 가정이 틀림 | 첫 달 재입력 | 1.2절 확인, 설정으로 즉시 변경 |
+| 저장 형태를 뒤늦게 고침(예외·기간·보류·관계) | 스키마 재작업 | Step 2에서 전 필드 왕복 시험으로 고정, 변경은 계획 수정 후에만 |
+| 복귀 우선 보류와 포인터가 어긋남 | 차례 누락·중복 | 보류 선발과 일반 선발 분리, T42–T45, 순번 속성 시험, 저장 상태 없으면 재생 후 확인 폼 |
+| 필수 같이 근무로 하루 1명 순번이 충돌 | 담당자 혼란 | 불가능 증명으로 표현하지 않는 `PATTERN_CONFLICT`, 기본 등록 없음, T46 |
+| 부분 기간 근무자로 공평 편차가 커짐 | 필수 허용치 실패 | 비례 없이 가용 슬롯 상한(I-34), 필수 실패를 근거와 함께 보고 |
+| 외부 보안 DLL 주입(RaonSecure) | 모듈 격리 판정 실패, 원인 미상 동작 가능성 | `GATE-MODULE`을 깨끗한 PC에서 재확인, 보안 프로그램 변경 없음 |
+| 설치본 크기 약 156 MiB(추정 초과) | 배포 부담 | 1인 사용에는 수용. 실측값 기록, 다른 사람 배포 시 재검토 |
 | 공정성 탐색 품질 미달 | 해 있는데 못 찾음 | `BUDGET` 표시, G1–G5 측정, G3·G4 실패 시 CP-SAT, 그 외 7.5절 |
 | CP-SAT로 전환 시 네이티브 크기·저사양 문제 | 설치·성능 재검증 | 전환 시 Step 1 패키징과 7.3절 재실행 |
 | 수동 수정·교체 칸으로 위치 복원 실패 | 다음 달 순서 오류 | 와일드카드 대조, `ambiguous`/`unmatched`는 담당자 확인 없이는 생성 불가 |
@@ -911,19 +1159,19 @@ python -m venv .venv
 | 저사양 PC | 공정성 배치 대기 증가 | 백그라운드 실행, 진행·취소, 기본 경로는 탐색 없음 |
 | 코드 서명 없음 | SmartScreen 경고 | 문서화, 인증서 구매는 사용자 결정 |
 | .NET 10 지원 종료(2028-11-14) | 보안 패치 중단 | Follow-up으로 기록 |
-| 범위 확대 | 일정 증가 | Non-Goals와 I-2의 4종 한정을 PR 검토 기준으로 사용 |
+| 범위 확대 | 일정 증가 | Non-Goals, 1절의 첫 버전 제외 목록, I-2의 4종 한정을 PR 검토 기준으로 사용 |
 
 ---
 
 ## 9. Repo Workflow (`AGENTS.md`)
 
 1. 작업 전 현재 브랜치와 변경 사항을 확인한다. 기존 커밋이나 미커밋 변경(`.omc/` 미추적 파일 포함)을 임의로 되돌리지 않는다.
-2. 개발은 `develop`에서 진행한다. `main`에서 개발하지 않는다.
+2. 개발은 `develop`에서 진행한다. `main`에서 개발하지 않는다. **현재 상태:** Step 1 골격은 `WPF` 브랜치(`7ff9be8`, `246aa42`)에만 있고 `develop`(`26700af`)에는 없다. Step 2는 `WPF` 위에서 계속하거나 사용자 지시로 `WPF`를 `develop`에 합친 뒤 진행한다. 어느 쪽이든 최종 PR은 `develop`에서 `main`으로 만든다.
 3. 커밋과 푸시는 사용자 지시에 따라 수행한다.
 4. 완료되면 `develop`에서 `main`으로 최종 PR을 만든다(`gh pr create --base main --head develop`). 본문에 기록한다.
    - **변경 목적**, **주요 변경 사항**
-   - **실행한 검증:** 7절 결과, 성능 실측, 설치본 크기, G1–G5, 게이트별 통과·미수행
-   - **남은 제한 사항:** 미수행 게이트(`GATE-EXCEL`, `GATE-PRINT` 등), 코드 서명 없음, 공휴일 범위
+   - **실행한 검증:** 7절 결과, 성능 실측, 설치본 크기, G1–G5, T01–T52 결과, 게이트별 통과·미수행
+   - **남은 제한 사항:** 미수행 게이트(`GATE-EXCEL`, `GATE-PRINT`, `GATE-MODULE` 등), 코드 서명 없음, 공휴일 범위, Inno Setup 상업 배포 조건
 5. `main` 담당이 변경 내용과 검증 결과를 확인하고 출시 준비를 진행한다.
 6. **PR 병합과 실제 출시는 사용자 지시가 있을 때만 수행한다.** `GATE-PRINT`, `GATE-EXCEL`이 미통과이면 출시하지 않는다. `GATE-CLEAN`은 다른 사람에게 배포할 때 적용한다.
 
@@ -936,7 +1184,7 @@ python -m venv .venv
 - **Alternatives considered:** Electron, Tauri 2, CP-SAT 우선, 탐욕 배정, EPPlus, QuestPDF, MSIX, WiX.
 - **Why chosen:** WPF는 사용자 결정이다. Electron 권고는 채택되지 않았다. 자체 해법은 네이티브 의존을 피하며, B2의 단일 워커 성능이 이 규모로 입증되지 않았다. 규칙 작성량의 이점은 없다.
 - **Consequences:** 인쇄·PDF 그리기가 2벌이다. `PDFsharp`는 버전 고정이 필요하다. 자체 해법은 큰 문제에서 불가능을 증명하지 못해 등급 표시가 필요하다. 실제 Excel·프린터 확인은 수동 게이트로 남는다.
-- **Follow-ups:** `PDFsharp` 라이선스 표기 불일치 확인, 2029년 이후 공휴일 갱신, .NET LTS 이전, 코드 서명 결정.
+- **Follow-ups:** `PDFsharp` 라이선스 표기 불일치 확인, 2029년 이후 공휴일 갱신, .NET LTS 이전, 코드 서명 결정, `GATE-MODULE` 깨끗한 PC 재확인, Inno Setup 상업 배포 조건 검토.
 
 ---
 
@@ -984,3 +1232,13 @@ python -m venv .venv
 - F-OWN 픽스처, §7.4 계산값, 2027-01 두 순번 이어 가기 검증. 첫 실행을 트랙·시작 위치 안내로 교체, AC 6 행 재작성.
 - §7.5 비례 축소: OR-Tools 보류, G1·G2·G5 측정만, B1 조정 2일, `GATE-CLEAN`은 타인 배포 전에만, FlaUI 기본 경로 한정.
 - **대기열 형식 추가(사용자 입력 "하루마다, 평일/토요일 따로 순서가 돌고, 금요일 토요일 연달아 근무할 수도 있다"):** 트랙 형식을 대기열(기본)과 패턴으로 분리. `PeoplePerDay` 기본 1명(1.2절 확인), 트랙별 포인터 `QueueNext`, 대기열 생성·이월·복원, 불가일 시 건너뛰기, 추가·제거·순서 변경, `EQUALIZE`, 대기열 규칙 기본 꺼짐(I-29), 대기열 규칙 표, 출력 표시 추가. F-OWN을 대기열 구성으로 교체하고 기존 패턴 구성은 F-PAT로 유지. AC 17–19와 7.4절 재계산, 금요일+토요일 무경고 AC 행 추가.
+
+### 4차 → 5차
+
+- **상태:** `approved — Step 1 완료 (WPF 브랜치 7ff9be8, 246aa42), Step 2 대기`. Step 1 결과, 미해결 모듈 격리 실패(`GATE-MODULE`), 설치 폴더 실측 약 156 MiB 기록.
+- **사용자 결정 반영:** 날짜 예외(날짜 종류보다 우선), 입사·퇴사 기간(양 끝 포함), 같이/분리 근무, 휴가 차례 두 방식을 첫 버전에 포함. 고정 후 재생성 제외. 일요일·공휴일 근무 안 함과 평일·토요일 하루 1명 확정으로 §1.2에서 두 항목 삭제, 남은 항목은 Excel PC와 Samsung 프린터 사용.
+- **QA 매트릭스 §3·§5 반영:** §1(범위, 제외 목록), §1.1 해석 수정과 I-31–I-37 추가, §3 AC 21–25와 AC별 추가 확인 표, §4 Step 2–6, §5.1–5.8, §6.1–6.3, §7.1·7.3·7.4·7.5, §8, §9, §10 갱신. 규칙 10종(같이/분리 추가), 구조 제약에 `TIME_OVERLAP`, `EMPLOYMENT_PERIOD` 추가.
+- **값 변경(기존 계획과 달랐던 곳):** 최소 휴식은 앞선 모든 근무의 최대 종료 기준, 알려진 시각 중첩은 생성 거부. 대기열 수요는 `PeoplePerDay` 단일 값이며 `DAILY_STAFFING`을 켜도 초기화하지 않음. 휴가 크레딧은 슬롯 단위 상한. 장부와 `ledgerStartMonth`는 공평 집단별. 공정성 4종 켬은 처음 전환만. 달력 xlsx는 담당자+유형. §6.3 조정 토글 분리 질문 종료. 기존 AC의 수치 기대값은 바뀌지 않음.
+- **Step 2 실행 가능화:** 실제 골격(`WPF` 브랜치)에 맞춰 경로·프로젝트·패키지·잠금 파일·금지 API 처리 명시. 5차 기능의 저장 형태(기간, 예외, `QueueDeferred`, `TurnEvent`, 관계 `RuleConfig`, 집단 장부, 공휴일 삭제 표시, 전체 입력 스냅숏, `DraftRoster`)와 `RuleParams`, `CheckDayComplete`, `ResolvedDay` 등 미정의 타입 확정. T01–T52의 Step 배정 표 추가.
+- **골격 정합:** Step 6의 출력 파일 경로를 실제 위치로 수정, §7.1을 Step 1에서 검증된 명령으로 교체(`publish`에 `-r win-x64` 제외).
+- **이 계획의 해석(매트릭스 미규정):** 트랙이 없는 공정성 설정의 근무 예외(I-32). **사용자 결정이 매트릭스보다 우선한 곳:** U14가 Samsung을 기본 시험 프린터로 확정했으나 사용 허락은 §1.2에 남김. 5차 추가분은 Architect·Critic 재검토를 거치지 않았다.
