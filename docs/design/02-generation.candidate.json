@@ -1,0 +1,380 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "근무표 생성 · 예정 분기와 판정",
+    "locale": "ko",
+    "output": "docs/design/02-generation.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Goddohi/duty-setter.git",
+      "revision": "26700af41ac170cfde27e94b479eb57a2c5a7986",
+      "link_mode": "local-only"
+    }
+  },
+  "lanes": [
+    {
+      "id": "input",
+      "label": "입력·복원"
+    },
+    {
+      "id": "queue",
+      "label": "순서대로 · 기본 대기열"
+    },
+    {
+      "id": "pattern",
+      "label": "순서대로 · 패턴"
+    },
+    {
+      "id": "fair",
+      "label": "공정성 자동"
+    },
+    {
+      "id": "result",
+      "label": "공통 평가·결과"
+    },
+    {
+      "id": "failure",
+      "label": "실패·중단",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "lane": "input",
+      "col": 0,
+      "type": "backend",
+      "label": "월·설정·이월",
+      "sublabel": "확정 기록 / 첫 달 시작값",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 523,
+          "end_line": 528
+        }
+      ]
+    },
+    {
+      "id": "valid",
+      "lane": "input",
+      "col": 1,
+      "type": "security",
+      "label": "설정 검사",
+      "sublabel": "날짜 종류·트랙·공평 기준",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 234,
+          "end_line": 235
+        }
+      ]
+    },
+    {
+      "id": "mode",
+      "lane": "input",
+      "col": 2,
+      "type": "backend",
+      "label": "모드·형식 선택",
+      "sublabel": "순서대로 / 공정성",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 453,
+          "end_line": 470
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "lane": "queue",
+      "col": 2,
+      "type": "backend",
+      "label": "순번 대기열 전개",
+      "sublabel": "독립 포인터 · 하루 N명",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 634,
+          "end_line": 636
+        }
+      ]
+    },
+    {
+      "id": "pattern",
+      "lane": "pattern",
+      "col": 2,
+      "type": "backend",
+      "label": "패턴 전개",
+      "sublabel": "근무자별 단계·일수",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 638,
+          "end_line": 641
+        }
+      ]
+    },
+    {
+      "id": "adjust",
+      "lane": "pattern",
+      "col": 3,
+      "type": "backend",
+      "label": "선택 조정",
+      "sublabel": "켜짐만 보충·이월 보정",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 642,
+          "end_line": 644
+        }
+      ]
+    },
+    {
+      "id": "pre",
+      "lane": "fair",
+      "col": 2,
+      "type": "security",
+      "label": "Precheck",
+      "sublabel": "탐색 전 불가능 검사",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 664,
+          "end_line": 669
+        }
+      ]
+    },
+    {
+      "id": "solve",
+      "lane": "fair",
+      "col": 3,
+      "type": "backend",
+      "label": "백트래킹·지역 탐색",
+      "sublabel": "CanAssign / CheckMove",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 670,
+          "end_line": 676
+        }
+      ]
+    },
+    {
+      "id": "eval",
+      "lane": "result",
+      "col": 4,
+      "type": "security",
+      "label": "Evaluate 최종 판정",
+      "sublabel": "켜진 규칙 · 필수/권장",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 562,
+          "end_line": 583
+        }
+      ]
+    },
+    {
+      "id": "draft",
+      "lane": "result",
+      "col": 5,
+      "type": "frontend",
+      "label": "초안·위반 목록",
+      "sublabel": "OK / 경고 / 충돌",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 545,
+          "end_line": 555
+        }
+      ]
+    },
+    {
+      "id": "invalid",
+      "lane": "failure",
+      "col": 1,
+      "type": "security",
+      "label": "CONFIG_INVALID",
+      "sublabel": "설정 위치 안내",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 46,
+          "end_line": 46
+        }
+      ]
+    },
+    {
+      "id": "diag",
+      "lane": "failure",
+      "col": 3,
+      "type": "security",
+      "label": "INFEASIBLE 진단",
+      "sublabel": "PROVEN / EXHAUSTED / BUDGET",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 738,
+          "end_line": 753
+        }
+      ]
+    },
+    {
+      "id": "cancel",
+      "lane": "failure",
+      "col": 5,
+      "type": "frontend",
+      "label": "CANCELLED",
+      "sublabel": "이전 초안 유지",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 754,
+          "end_line": 754
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-valid",
+      "from": "input",
+      "to": "valid"
+    },
+    {
+      "id": "valid-mode",
+      "from": "valid",
+      "to": "mode",
+      "label": "유효"
+    },
+    {
+      "id": "valid-invalid",
+      "from": "valid",
+      "to": "invalid",
+      "label": "누락·모순"
+    },
+    {
+      "id": "mode-queue",
+      "from": "mode",
+      "to": "queue",
+      "label": "순번"
+    },
+    {
+      "id": "mode-pattern",
+      "from": "mode",
+      "to": "pattern",
+      "label": "패턴"
+    },
+    {
+      "id": "mode-pre",
+      "from": "mode",
+      "to": "pre",
+      "label": "공정성"
+    },
+    {
+      "id": "queue-eval",
+      "from": "queue",
+      "to": "eval",
+      "label": "조정 끔"
+    },
+    {
+      "id": "pattern-adjust",
+      "from": "pattern",
+      "to": "adjust"
+    },
+    {
+      "id": "adjust-eval",
+      "from": "adjust",
+      "to": "eval"
+    },
+    {
+      "id": "pre-solve",
+      "from": "pre",
+      "to": "solve",
+      "label": "통과"
+    },
+    {
+      "id": "pre-diag",
+      "from": "pre",
+      "to": "diag",
+      "label": "증명"
+    },
+    {
+      "id": "solve-eval",
+      "from": "solve",
+      "to": "eval",
+      "label": "해 발견"
+    },
+    {
+      "id": "solve-diag",
+      "from": "solve",
+      "to": "diag",
+      "label": "탐색 실패"
+    },
+    {
+      "id": "solve-cancel",
+      "from": "solve",
+      "to": "cancel",
+      "label": "취소"
+    },
+    {
+      "id": "eval-draft",
+      "from": "eval",
+      "to": "draft"
+    },
+    {
+      "id": "queue-adjust",
+      "from": "queue",
+      "to": "adjust",
+      "label": "조정 켬"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "설계와 구현의 경계",
+      "items": [
+        "이 도식은 pending approval 계획의 예정 동작이다. 생성·규칙·저장·업무 화면은 미구현.",
+        "구현 확인: WPF 246aa425c7950bdb7fd41d5fbbc27eab7b0dfafc. 출력 샘플과 BackgroundProbe만 존재."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "첫 사용 사례",
+      "items": [
+        "평일 대기열과 토요일 대기열은 독립. 각각 자기 날짜에만 다음 차례가 전진한다.",
+        "일요일·공휴일 배정 없음, 포인터 전진 없음. 금요일+토요일 동일인 근무는 기본 설정에서 허용.",
+        "하루 1명은 계획 기본값이며 실제 명단·인원은 앱에서 입력. 이번 요청은 일요일 휴무를 명시함."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "휴가 차례 · 계획된 정책",
+      "items": [
+        "UNAVAILABLE 기본 끔. 대기열에서 필수면 불가자를 건너뛰어 차례를 잃고, 실제 담당자의 다음으로 전진.",
+        "권장이면 순번대로 배정하고 경고. 전원 불가면 Unfilled·PATTERN_CONFLICT. 자유로운 휴가 차례 정책 선택 UI는 정의되지 않음.",
+        "패턴은 휴가여도 위치 전진. CorrectLeaveDaysNextMonth는 다음 달 일수 보정 설정이며 기본 끔."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "판정과 실패",
+      "items": [
+        "Evaluate: 필수 위반 없는 결과는 OK, 권장 위반은 OK_WITH_WARNINGS. 순서대로의 필수 위반은 PATTERN_CONFLICT.",
+        "공정성의 필수 불충족은 INFEASIBLE. BUDGET은 불가능 증명이 아님. 실패 시 미완성 초안도 수정에 활용 예정.",
+        "대기열 공정성은 순서·포인터를 사용하지 않고 명단·유형·하루 인원만 사용. 조정 설정은 공정성 모드에서 비활성.",
+        "설정 불가 예: 트랙 누락, 공정성 기준 0개, 최소 휴식 켰으나 근무 시각 누락."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "추가 요청 · 근거 부족",
+      "items": [
+        "특정 날짜 예외: 일반 날짜별 덮어쓰기 모델·우선순위 미정. 공휴일 추가와 불가일만 계획됨.",
+        "입사·퇴사 기간: 시작일·종료일 필드 없음. Archived는 기간 모델이 아님.",
+        "같이/분리 근무: 관계 모델·규칙·충돌 처리 미정. 구현된 기능으로 읽지 않음."
+      ]
+    }
+  ]
+}

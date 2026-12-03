@@ -1,0 +1,290 @@
+{
+  "date": "2026-11-09",
+  "browser": "Chrome via Playwright",
+  "artifact_sha256": "3d660e9f16e33fcb553866a9e68d10f51444a7d0e48028eaece17e2288d512af",
+  "source_revisions": {
+    "develop": "26700af41ac170cfde27e94b479eb57a2c5a7986",
+    "files": [
+      "develop/docs/plans/duty-setter-plan.md",
+      "develop/docs/specs/deep-interview-duty-setter.md",
+      "Design/docs/design/04-user-flow.html"
+    ],
+    "root": "C:/Users/???/orca/workspaces/duty-setter"
+  },
+  "screenshots": [
+    "01-first-run",
+    "02-first-run-names",
+    "02b-first-run-shifts",
+    "03-first-run-days",
+    "04-first-run-queue",
+    "06-generation",
+    "05-roster-queues",
+    "07-calendar",
+    "08-calendar-warning",
+    "09-calendar-resolved",
+    "10-confirm-warning",
+    "11-output-calendar",
+    "12-output-person-table",
+    "13-settings",
+    "14-advanced-settings",
+    "15-rules",
+    "16-holidays",
+    "17-empty-roster",
+    "18-generation-error",
+    "19-save-error",
+    "20-name-validation",
+    "21-calendar-1600",
+    "22-empty-calendar"
+  ],
+  "checks": [
+    {
+      "name": "01-first-run",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "02-first-run-names",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "02b-first-run-shifts",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "03-first-run-days",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "04-first-run-queue",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "06-generation",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "05-roster-queues",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "07-calendar",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "08-calendar-warning",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "09-calendar-resolved",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "10-confirm-warning",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "11-output-calendar",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "12-output-person-table",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "13-settings",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "14-advanced-settings",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "15-rules",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "16-holidays",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "17-empty-roster",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "18-generation-error",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "19-save-error",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "20-name-validation",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "21-calendar-1600",
+      "viewport": "1600x1000",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "22-empty-calendar",
+      "viewport": "1280x800",
+      "horizontalOverflow": false
+    }
+  ],
+  "assertions": [
+    "no browser JavaScript errors",
+    "26 December assignments; 22 weekdays and 4 Saturdays",
+    "queue reorder preserves next person",
+    "warning shown and resolved by changing December 2 assignee",
+    "confirmation with warning transitions to confirmed output",
+    "person-date table has 5 workers and 31 dates",
+    "save error retry clears error",
+    "blank-name inline validation",
+    "Escape closes dialog"
+  ],
+  "limitations": [
+    "generation uses sample rotation, not application engine",
+    "no durable storage, actual print or PDF/XLSX export",
+    "advanced policies are layout proposals; most controls are presentation-only",
+    "perceptual review recorded separately after opening captures"
+  ],
+  "perceptual_review": {
+    "status": "reviewed",
+    "viewports": [
+      "1280x800",
+      "1600x1000"
+    ],
+    "confirmed": [
+      "? ?? ??? ?? ??? ?? ??",
+      "??? ? ??? ?? ??",
+      "?? ??? ??? ?? ??? ?? ?? ??",
+      "??? ?????????? ??? ?? ??",
+      "?? ????????? ? ?? ??",
+      "??? ?? ?? ?? ????",
+      "?? ??? 31??? ?? ??? ?? ?? ??",
+      "????? ?? 5??31? ??",
+      "?? ?? ?? ?? ????? ?? ??",
+      "? ???? ????? ????? ????? ?? ??"
+    ],
+    "limits": [
+      "???? HTML ?? ???? ?? WPF ???Windows ????? ?? ???? ??? ??",
+      "?? ?????? ?????/????? ?? ??? ??? ???"
+    ]
+  },
+  "screenshots_manifest": [
+    {
+      "path": "screens/01-first-run.png",
+      "sha256": "043067567ad88deb7b933a39837ce15b878bf3abf52f0679ff367a770e75a7c2"
+    },
+    {
+      "path": "screens/02-first-run-names.png",
+      "sha256": "57757514766a06ef11ab948c9829d63811de83e243e24ee9a99635eb8bcf1831"
+    },
+    {
+      "path": "screens/02b-first-run-shifts.png",
+      "sha256": "3c7e3a1fccae4038f2f2ccb64cf158048456223af740df73a2e52199cdc9f517"
+    },
+    {
+      "path": "screens/03-first-run-days.png",
+      "sha256": "0d27bd9d881f0d98532a50670a4b470256c2da166b1951e366bcc274b78f74f6"
+    },
+    {
+      "path": "screens/04-first-run-queue.png",
+      "sha256": "9fef639670d4d92a8b7d37754dedfa7daf1411be6925bd6a6037305639a90981"
+    },
+    {
+      "path": "screens/06-generation.png",
+      "sha256": "d2d97cc7925833e81320c29f68f9d2e6bb540ff6dd9ece463b7099bb8ffdd5a7"
+    },
+    {
+      "path": "screens/05-roster-queues.png",
+      "sha256": "7b49ce432b18b193900461d32215af31c35c11a2c3e507b77b05b63ac27c58ac"
+    },
+    {
+      "path": "screens/07-calendar.png",
+      "sha256": "860d1218997a0f2277fffc93eeae76d0574c90b99213f7d6dc8a1baf99a2c416"
+    },
+    {
+      "path": "screens/08-calendar-warning.png",
+      "sha256": "05fe1511b7cdac7c8251e6c2d7d707847d63d3e0cd10acde49f98799ff56f50e"
+    },
+    {
+      "path": "screens/09-calendar-resolved.png",
+      "sha256": "37654fb27d1c5628d16d1700ff15ee78f2eb8ba2c5b535ca7d9ef4f9a12f2328"
+    },
+    {
+      "path": "screens/10-confirm-warning.png",
+      "sha256": "fa5f61294237d9fdf79999f9341a1dca8b417c4ee002f33b61ae3c41412d5064"
+    },
+    {
+      "path": "screens/11-output-calendar.png",
+      "sha256": "770a66c5fb3e6368d766664c1382f21e6625fd6dfb49a4773a50eef285a77cd9"
+    },
+    {
+      "path": "screens/12-output-person-table.png",
+      "sha256": "92a731d3c0477718f4e2cc9351c4bd313604d213aa974094dfa5823612fe8476"
+    },
+    {
+      "path": "screens/13-settings.png",
+      "sha256": "561804c6bdcaf9a11c9d5a26f2d4bd0185c23d06fe08cf07efa130e675d680e8"
+    },
+    {
+      "path": "screens/14-advanced-settings.png",
+      "sha256": "711fc5de95d9aaf92935fcb2be980e8dd2f9089546770938da7809813c298630"
+    },
+    {
+      "path": "screens/15-rules.png",
+      "sha256": "91104c6c0da878819b298f0f64fc91ec9d27a636c23536642f093fd8734631fa"
+    },
+    {
+      "path": "screens/16-holidays.png",
+      "sha256": "1859f0ee9ccf7967a727b07b7c35a8d67896029545b7685fef01ace5e37b83b1"
+    },
+    {
+      "path": "screens/17-empty-roster.png",
+      "sha256": "a5b92d4221360141827868ceac6c6e5c3976ab5c6c024a33521d54c6abeaf7af"
+    },
+    {
+      "path": "screens/18-generation-error.png",
+      "sha256": "b1b500a8bd97f92f7b1a977c216677420332f12c8336943fbf79c80dc0242674"
+    },
+    {
+      "path": "screens/19-save-error.png",
+      "sha256": "22c077fe6fb6f8a183e5128733c374386c84712ea1dfa2fc4b425db4eb975613"
+    },
+    {
+      "path": "screens/20-name-validation.png",
+      "sha256": "99e136526166b5f28e7aeccc8f1ed1eb08031bdaa4befbb9053e763c09878a9e"
+    },
+    {
+      "path": "screens/21-calendar-1600.png",
+      "sha256": "4cf9319c44c404cd311df73caf8c50d1972d20295fe5f9570fe1ae519f924bc0"
+    },
+    {
+      "path": "screens/22-empty-calendar.png",
+      "sha256": "401f804240c431576bb90c7050368b6409994f9e1f09560d94487d267b9f3711"
+    }
+  ]
+}
