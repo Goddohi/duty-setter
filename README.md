@@ -1,6 +1,19 @@
-# Duty Setter WPF — Step 1
+# Duty Setter WPF — Step 1 / Step 2 Domain
 
-WPF worktree의 기술 검증 골격입니다. 근무표 생성 규칙·설정·저장은 아직 구현하지 않았습니다(Step 2 이후).
+WPF worktree의 기술 검증 골격과 Step 2 순수 Domain입니다. Domain 모델·날짜 해석·입력 검증·규칙 평가는 구현했고, 생성 엔진·JSON 저장소·제품 화면은 아직 구현하지 않았습니다.
+
+Step 2 검증:
+
+```powershell
+dotnet restore DutySetter.sln --locked-mode
+dotnet build DutySetter.sln -c Release
+dotnet test tests/DutySetter.Domain.Tests -c Release
+python tests/tools/verify_architecture.py
+python tests/tools/verify_banned_api.py
+python tests/tools/verify_stable_hash_processes.py
+```
+
+`verify_stable_hash_processes.py`는 Release 빌드 후 실행합니다. Step 2의 실제 시험 ID 범위·제한·변경 파일은 [결과 보고서](docs/step2-results.md), 내장 휴일의 공식/미발표 구분은 [대조 기록](src/DutySetter.Domain/Holidays/SOURCES.md)을 참고하세요. 아래 설치본 명령은 Step 1 출력 기술 검증용입니다.
 
 - SDK `10.0.101`, .NET 10, win-x64 self-contained 폴더 게시, 트리밍 없음.
 - PDFsharp **6.2.4**, ClosedXML **0.105.1**, CommunityToolkit.Mvvm **8.4.0** 정확 고정 및 NuGet lock 파일.
