@@ -1,0 +1,500 @@
+[
+  {
+    "Date": "2026-01-01",
+    "Name": "신정",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-02-16",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-02-17",
+    "Name": "설날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-02-18",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-03-01",
+    "Name": "삼일절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-03-02",
+    "Name": "대체공휴일(삼일절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-05-05",
+    "Name": "어린이날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-05-24",
+    "Name": "부처님오신날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-05-25",
+    "Name": "대체공휴일(부처님오신날)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-06-03",
+    "Name": "전국동시지방선거",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-06-06",
+    "Name": "현충일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-08-15",
+    "Name": "광복절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-08-17",
+    "Name": "대체공휴일(광복절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-09-24",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-09-25",
+    "Name": "추석",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-09-26",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-10-03",
+    "Name": "개천절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-10-05",
+    "Name": "대체공휴일(개천절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-10-09",
+    "Name": "한글날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2026-12-25",
+    "Name": "기독탄신일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-01-01",
+    "Name": "신정",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-02-06",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-02-07",
+    "Name": "설날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-02-08",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-02-09",
+    "Name": "대체공휴일(설날)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-03-01",
+    "Name": "삼일절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-05-01",
+    "Name": "노동절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-05-03",
+    "Name": "대체공휴일(노동절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-05-05",
+    "Name": "어린이날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-05-13",
+    "Name": "부처님오신날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-06-06",
+    "Name": "현충일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-07-17",
+    "Name": "제헌절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-07-19",
+    "Name": "대체공휴일(제헌절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-08-15",
+    "Name": "광복절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-08-16",
+    "Name": "대체공휴일(광복절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-09-14",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-09-15",
+    "Name": "추석",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-09-16",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-10-03",
+    "Name": "개천절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-10-04",
+    "Name": "대체공휴일(개천절)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-10-09",
+    "Name": "한글날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-10-11",
+    "Name": "대체공휴일(한글날)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-12-25",
+    "Name": "기독탄신일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2027-12-27",
+    "Name": "대체공휴일(기독탄신일)",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-01-01",
+    "Name": "신정",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-01-26",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-01-27",
+    "Name": "설날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-01-28",
+    "Name": "설날연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-03-01",
+    "Name": "삼일절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-04-12",
+    "Name": "국회의원선거일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-05-01",
+    "Name": "노동절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-05-02",
+    "Name": "부처님오신날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-05-05",
+    "Name": "어린이날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-06-06",
+    "Name": "현충일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-07-17",
+    "Name": "제헌절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-08-15",
+    "Name": "광복절",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-10-02",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-10-03",
+    "Name": "개천절",
+    "Source": 0,
+    "Aliases": [
+      "추석"
+    ],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-10-04",
+    "Name": "추석연휴",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-10-05",
+    "Name": "대체공휴일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-10-09",
+    "Name": "한글날",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  },
+  {
+    "Date": "2028-12-25",
+    "Name": "기독탄신일",
+    "Source": 0,
+    "Aliases": [],
+    "UserModified": false,
+    "UserDeleted": false
+  }
+]
