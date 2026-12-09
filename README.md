@@ -1,6 +1,19 @@
-# Duty Setter WPF — Step 1 / Step 2 Domain
+# Duty Setter WPF — Step 1 / Domain / 생성 엔진
 
-WPF worktree의 기술 검증 골격과 Step 2 순수 Domain입니다. Domain 모델·날짜 해석·입력 검증·규칙 평가는 구현했고, 생성 엔진·JSON 저장소·제품 화면은 아직 구현하지 않았습니다.
+WPF worktree의 출력 기술 검증, Step 2 순수 Domain, Step 3 생성 엔진입니다. 순번·보류·이월·조정·공정성 탐색·불가능 보고를 구현했습니다. JSON 저장소와 제품 화면은 후속 Step이며 현재 WPF 앱은 Step 1 출력 검증 화면을 표시합니다.
+
+Step 3 검증과 엔진 API는 [결과 보고서](docs/step3-results.md)에 기록합니다.
+
+```powershell
+dotnet restore DutySetter.sln --locked-mode
+dotnet build DutySetter.sln -c Release
+dotnet test DutySetter.sln -c Release
+python tests/tools/verify_architecture.py
+python tests/tools/verify_banned_api.py
+python tests/tools/verify_engine_processes.py
+```
+
+`verify_engine_processes.py`는 Release 빌드 뒤 실행하며 별도 .NET 프로세스 2개의 실제 생성 초안 바이트를 비교합니다. 생성 진입점은 `DutySetter.Engine.Generator.Generate(GenerateInput, IFairnessSolver?, CancellationToken)`입니다. `Recovery.NeedsConfirmation`이면 호출자가 다음 차례/패턴 위치를 확인받고 `Positions`에 확인값을 넣어 다시 호출합니다. `CANCELLED` 결과는 Draft가 null이므로 이전 초안을 유지해야 합니다. 엔진은 파일을 저장하거나 UI를 조작하지 않습니다.
 
 Step 2 검증:
 
