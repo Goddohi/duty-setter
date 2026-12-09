@@ -17,7 +17,10 @@ internal static class PatternEvaluation
             if (length && track.Steps.Count == 1) continue;
             foreach (var worker in track.PatternWorkerIds)
             {
-                var cells = RuleHistory.Cells(roster, ctx).Select(x => x.Cell).Where(c => c.WorkerId == worker && c.TrackId == track.Id).OrderBy(c => c.Date).ToArray();
+                // A confirmed new pattern version starts from the explicitly confirmed opening phase.
+                // Older versions remain available to time/rest rules, but are not reinterpreted as the new cycle.
+                var patternContext = ctx with { History = ctx.History.Where(h => h.Snapshot.Settings.PatternVersion == ctx.Settings.PatternVersion).ToArray() };
+                var cells = RuleHistory.Cells(roster, patternContext).Select(x => x.Cell).Where(c => c.WorkerId == worker && c.TrackId == track.Id).OrderBy(c => c.Date).ToArray();
                 if (ctx.Settings.Mode == ScheduleMode.Sequential && !length && ctx.StartPositions?.Map.TryGetValue(worker, out var map) == true && map.TryGetValue(track.Id, out var position))
                 {
                     int phase = track.Steps.Take(position.StepIndex).Sum(s => s.Days) + position.DayInStep - 1;
