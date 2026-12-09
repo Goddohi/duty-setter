@@ -5,7 +5,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var window = new MainWindow(); MainWindow = window; window.Show();
+        var dataIndex = Array.IndexOf(e.Args, "--data-dir");
+        var root = dataIndex >= 0 && dataIndex + 1 < e.Args.Length ? e.Args[dataIndex + 1] : null;
+        if (SystemParameters.HighContrast)
+            foreach (var key in new[] { "AppBackground", "Surface", "NavigationBackground", "NavigationSelected", "WarningBackground" }) Resources[key] = SystemColors.WindowBrush;
+        var window = new MainWindow(root, !e.Args.Contains("--self-test")); MainWindow = window; window.Show();
         if (e.Args.Contains("--self-test"))
         {
             var index = Array.IndexOf(e.Args, "--output");
