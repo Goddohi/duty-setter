@@ -17,21 +17,23 @@ public class SettingsPage : UserControl, ISettingsEditor
     private bool selecting;
     private Action? applyInputs;
     private bool lastApplySucceeded;
+    protected bool ApplyingInputs { get; private set; }
     private int generation;
     private readonly HashSet<DatePicker> invalidDates = [];
     protected bool LoadingInputs => rendering || selecting;
     protected void LoadSelection(Action action) { var previous = selecting; selecting = true; try { action(); } finally { selecting = previous; } }
     public bool HasPendingInputs { get; private set; }
-    public void DiscardInputs() => HasPendingInputs = false;
+    public void DiscardInputs() { HasPendingInputs = false; invalidDates.Clear(); if(feedback is not null)feedback.Text=""; }
     public bool TryApplyInputs()
     {
         if (!HasPendingInputs) return true;
         if (!ValidateDateInputs()) return false;
         if (applyInputs is null) { Vm.Inform("입력 내용을 반영할 항목을 선택해 주세요."); return false; }
         lastApplySucceeded = false;
-        try { applyInputs(); }
+        try { ApplyingInputs=true; applyInputs(); }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
         { Vm.Inform("입력값을 확인해 주세요. " + ex.Message); feedback.Text = Vm.Message; }
+        finally { ApplyingInputs=false; }
         return lastApplySucceeded && !HasPendingInputs;
     }
     private void MarkInput()
@@ -120,7 +122,16 @@ public class SettingsPage : UserControl, ISettingsEditor
     {
         var list = Id(new ListBox { MinHeight = 70, MaxHeight = 220, Margin = new(0, 8, 0, 20) }, id);
         foreach (var item in items) list.Items.Add(new ListBoxItem { Content = display(item), Tag = item, MinHeight = 36 });
-        list.SelectionChanged += (_, _) => { if (list.SelectedItem is ListBoxItem { Tag: T item }) { selecting = true; try { selected(item); } finally { selecting = false; } } };
+        ListBoxItem? accepted=null;bool restoring=false;
+        list.SelectionChanged += (_, _) => {
+            if(restoring||ReferenceEquals(list.SelectedItem,accepted))return;
+            if(list.SelectedItem is not ListBoxItem { Tag: T item } target)return;
+            if(HasPendingInputs&&!Vm.ConfirmDiscardPendingInputs("반영 전 입력이 있습니다. 입력을 버리고 다른 항목을 선택할까요? 저장하려면 취소 후 ‘변경 내용 저장’을 누르세요."))
+            {
+                restoring=true;try{list.SelectedItem=accepted;}finally{restoring=false;}return;
+            }
+            accepted=target;LoadSelection(()=>selected(item));
+        };
         Body.Children.Add(list); return list;
     }
     protected IEnumerable<(string Id, string Name)> Workers => Vm.Current.Workers.Where(w => !w.Archived).OrderBy(w => w.DisplayOrder).Select(w => (w.Id, $"{w.Name} ({w.DisplayOrder + 1})"));

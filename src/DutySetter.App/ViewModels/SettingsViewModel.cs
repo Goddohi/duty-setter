@@ -19,12 +19,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public bool Busy { get; private set; }
     private bool changed;
     private ISettingsEditor? editor;
+    private bool patternDefaultsPrepared;
+    public Func<string,bool> ConfirmInputDiscard { get; set; } = _ => false;
     public bool HasPendingInputs => editor?.HasPendingInputs == true;
     public bool Dirty => changed || HasPendingInputs;
     public void AttachEditor(ISettingsEditor value) => editor = value;
     public void InputChanged() => Notify();
     public void DiscardInputs() { editor?.DiscardInputs(); Notify(); }
     public bool ApplyInputs() => editor?.TryApplyInputs() ?? true;
+    public bool ConfirmDiscardPendingInputs(string message)
+    {
+        if (!HasPendingInputs) return true;
+        if (!ConfirmInputDiscard(message)) return false;
+        DiscardInputs(); return true;
+    }
     public string Message { get; private set; } = "근무자부터 차근차근 등록하세요.";
     public string Root => store.Root;
     public SettingsViewModel(string root) => store = new(root);
@@ -81,6 +89,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         finally { Busy = false; Notify(); }
     }
     public bool SetMode(ScheduleMode mode) => Change(DefaultSettings.SelectMode(Current, mode));
+    private static Settings WithPatternDefaults(Settings settings)
+    {
+        var rule=settings.Rules.FirstOrDefault(r=>r.Kind==RuleKind.MaxConsecutiveWork)
+            ?? new RuleConfig("MAX_CONSECUTIVE_WORK",RuleKind.MaxConsecutiveWork,false,Severity.Recommended,new MaxConsecutiveParams(6));
+        return settings with { Rules=settings.Rules.Where(r=>r.Kind!=RuleKind.MaxConsecutiveWork)
+            .Append(rule with { Enabled=true,Severity=Severity.Recommended,Params=new MaxConsecutiveParams(6) }).ToArray() };
+    }
+    public bool PreparePatternConfiguration()
+    {
+        if (patternDefaultsPrepared || Current.Tracks.Any(t=>t.Form==TrackForm.Pattern)) return true;
+        if (!Change(WithPatternDefaults(Current))) return false;
+        patternDefaultsPrepared=true; return true;
+    }
     public bool ArchiveWorker(string id)
     {
         var tracks = Current.Tracks.Select(t => t with { QueueWorkerIds = t.QueueWorkerIds.Where(x => x != id).ToArray(), PatternWorkerIds = t.PatternWorkerIds.Where(x => x != id).ToArray() }).Where(t => t.Form == TrackForm.Queue ? t.QueueWorkerIds.Count > 0 : t.PatternWorkerIds.Count > 0).ToArray();
@@ -101,7 +122,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             var person = map.GetValueOrDefault(id)?.ToDictionary(x => x.Key, x => x.Value) ?? new();
             person[track.Id] = phases?.GetValueOrDefault(id) ?? person.GetValueOrDefault(track.Id) ?? new(0, 1); map[id] = person;
         }
-        return Change(Current with { Tracks = tracks, PatternVersion = Current.PatternVersion + 1 }, new(map, queue, p.QueueDeferred));
+        var candidate=Current with { Tracks = tracks, PatternVersion = Current.PatternVersion + 1 };
+        if(track.Form==TrackForm.Pattern&&!patternDefaultsPrepared&&!Current.Tracks.Any(t=>t.Form==TrackForm.Pattern))candidate=WithPatternDefaults(candidate);
+        var accepted=Change(candidate,new(map,queue,p.QueueDeferred));
+        if(accepted&&track.Form==TrackForm.Pattern)patternDefaultsPrepared=true;
+        return accepted;
     }
     public static StartPositions CleanPositions(IReadOnlyList<PatternTrack> tracks, StartPositions original, string? removed = null, IReadOnlyList<PatternTrack>? previousTracks = null, bool clearLoseTurns = false)
     {

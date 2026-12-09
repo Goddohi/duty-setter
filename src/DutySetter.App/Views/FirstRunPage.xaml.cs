@@ -29,7 +29,7 @@ public partial class FirstRunPage : SettingsPage
             // I-29 queue defaults: only pattern rules remain enabled (inactive on queues); adjustment and leave stay off.
             Vm.Change(Vm.Current with{Rules=DefaultSettings.Create().Rules,AdjustmentEnabled=false});Refresh();
         }));
-        Row(Button("WizardPattern","패턴 형식으로 설정",()=>{if(!patternBranch&&!Vm.Current.Tracks.Any(t=>t.Form==TrackForm.Pattern))Vm.Change(Vm.Current with{Rules=Vm.Current.Rules.Where(r=>r.Kind!=RuleKind.MaxConsecutiveWork).Append(new RuleConfig("MAX_CONSECUTIVE_WORK",RuleKind.MaxConsecutiveWork,true,Severity.Recommended,new MaxConsecutiveParams(6))).ToArray()});patternBranch=true;step=3;Refresh();}),Button("WizardFairness","패턴 없이 공정성 자동 배치",()=>{
+        Row(Button("WizardPattern","패턴 형식으로 설정",()=>{if(!patternBranch&&!Vm.PreparePatternConfiguration())return;patternBranch=true;step=3;Refresh();}),Button("WizardFairness","패턴 없이 공정성 자동 배치",()=>{
             if(Vm.SetMode(ScheduleMode.Fairness)){Vm.Inform("공정성 자동 배치를 선택했습니다. 트랙 없이 사용할 수 있으며 공평 기준 4종이 처음 한 번 켜집니다.");step=4;Refresh();}
         }));
         // Keep the next action visible above the long editor, including on smaller work areas.

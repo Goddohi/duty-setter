@@ -303,3 +303,60 @@ dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release
 ```
 
 최종 일반 실행 확인: 기존 PID 40664는 빌드 전에 종료했고, 수정 완료 후 PID **29604**로 `근무표 · 설정` 창을 다시 열었습니다(Responding=True). 커밋·푸시는 수행하지 않았습니다.
+
+### QA 재확인 P2 3건 — 2026-12-10
+
+시작 브랜치는 WPF, 기준 커밋은 `7ed6631`, `df7c4d4`이며 작업 트리는 깨끗했습니다. 기존 앱 PID 48024는 첫 빌드 전에 종료했습니다. 이번 변경은 아래 세 결함에 한정했고 Step 2 저장 모델·schemaVersion·패키지 버전은 바꾸지 않았습니다. 커밋·푸시는 하지 않았습니다.
+
+먼저 `QaStep4RecheckTests`를 추가해 수정 전 **실패 5 / 통과 2 / 건너뜀 0**을 확인했습니다. 실패는 대기열 수요 단독 저장, 패턴 수요 단독 저장, 일반 패턴 최초 생성, 목록 변경 확인의 취소·승인 두 경우입니다. 혼합 편집과 명시적 규칙 반영 두 대조 사례는 수정 전에도 통과했습니다. 수정 후 같은 시험은 **통과 7 / 실패 0 / 건너뜀 0**입니다.
+
+| 결함·원문 근거 | 수정과 확인 |
+|---|---|
+| 수요 편집이 규칙 기본 폼을 함께 저장. 계획 I-3/I-27, QA S21·T08의 대기열 수요 단일 원천과 S26 강도 | 규칙 폼 변경과 수요 변경을 따로 추적합니다. 상단 저장의 자동 반영은 실제 편집한 부분만 반영합니다. 대기열 1→2에서 PeoplePerDay=2, DAILY_STAFFING=끔·필수와 모든 기존 규칙 값이 재로드 후에도 동일함을 단언했습니다. 패턴 수요 저장도 강도·활성 보존을 확인했고, 규칙과 수요를 함께 편집하거나 명시적으로 규칙 반영 버튼을 누르는 동작도 확인했습니다. |
+| 일반 PatternPage 최초 생성에 연속 상한 기본값 누락. 계획 §5.2, QA S27 | 최초 패턴 기본값을 ViewModel 공통 경로로 옮겨 FirstRun과 일반 PatternPage가 공유합니다. 일반 페이지에서 모닝2·미들2·나이트2·휴무2를 직접 입력해 최초 생성하고, 켬·6일·권장을 저장·재로드 후에도 확인했습니다. 페이지를 열기만 해서는 설정을 바꾸지 않습니다. |
+| 동일 화면 항목 선택이 미반영 입력을 버림. 기존 이동·닫기 확인 계약, QA T01/T24의 근무자 식별 | 공통 목록 선택에도 화면 이동과 같은 확인 콜백을 사용합니다. A 이름 수정 후 B 선택 시 취소하면 A 선택·수정 입력을 유지하고, 승인하면 입력을 버리고 B를 엽니다. 두 경우 모두 확인 1회와 상단 저장·재로드 후 A/B 이름을 단언했습니다. |
+
+기대값은 위 계획·QA 원문과 요청의 고정 값이며 제품 구현에서 기대값을 계산하지 않았습니다. UI 시험은 실제 WPF 컨트롤·선택 이벤트·상단 저장을 STA에서 실행합니다. 확인 응답은 주입한 콜백으로 시험하며 외부 OS 입력 자동화로 MessageBox를 클릭한 시험은 아닙니다. 이번 요청 3건의 미충족 항목은 없습니다.
+
+실행 명령과 실제 결과:
+
+```powershell
+dotnet test tests/DutySetter.App.UiTests -c Release --filter FullyQualifiedName~QaStep4RecheckTests --logger trx --results-directory artifacts/step4/qa-recheck/red
+dotnet test tests/DutySetter.App.UiTests -c Release --filter FullyQualifiedName~QaStep4RecheckTests --logger trx --results-directory artifacts/step4/qa-recheck/green
+dotnet test tests/DutySetter.App.UiTests -c Release --logger trx --results-directory artifacts/step4/qa-recheck/all-ui
+dotnet test DutySetter.sln -c Release --logger trx --results-directory artifacts/step4/qa-recheck/final
+dotnet restore DutySetter.sln --locked-mode
+python tests/tools/verify_architecture.py
+python tests/tools/verify_stable_hash_processes.py
+python tests/tools/verify_engine_processes.py
+python tests/tools/verify_banned_api.py
+dotnet build DutySetter.sln -c Release
+git diff --check
+```
+
+| 검증 | 실제 결과 |
+|---|---|
+| 새 시험 수정 전 / 수정 후 | 종료 1: 실패 5·통과 2 / 종료 0: 통과 7 |
+| 전체 WPF UI 시험 | 통과 49 / 실패 0 / 건너뜀 0 |
+| 전체 솔루션 시험 | **통과 439 / 실패 0 / 건너뜀 0**: Domain 164, Engine 210, Storage 16, UI 49 |
+| locked restore / Release build | 종료 0 / 종료 0, 경고 0·오류 0 |
+| architecture / banned API | PASS / PASS (Domain·Engine의 금지 API 음성 컴파일 시험 포함) |
+| stable hash processes | 3개 벡터, 별도 2개 프로세스 일치 PASS |
+| engine processes | 기본 시드 29,713바이트·명시 시드 15,183바이트, 각각 별도 2개 프로세스 일치 PASS |
+| diff check | 종료 0 |
+
+TRX 증거는 `artifacts/step4/qa-recheck/{red,green,all-ui,final}`에 있습니다. 최종 전체 시험 TRX는 `2026-12-10_02_44_43` 및 `2026-12-10_02_44_44` 접두 파일 4개입니다. 과거 절의 432개는 이전 수정 시점의 수치이며 이번 최종 수치는 439개입니다. 이번에는 패키징·PDF/xlsx 검증을 재실행하지 않았습니다. 앞 절의 외부 주입 DLL에 따른 엄격한 패키지 격리 실패 및 외부 OS UI 검증 제한은 해소됐다고 주장하지 않습니다.
+
+최종 일반 앱 재실행: PID **22700**, 창 제목 `근무표 · 설정`, Responding=True를 확인했습니다. 실행 명령은 `dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release`입니다.
+
+이번 변경 파일:
+
+```text
+src/DutySetter.App/MainWindow.xaml.cs
+src/DutySetter.App/ViewModels/SettingsViewModel.cs
+src/DutySetter.App/Views/FirstRunPage.xaml.cs
+src/DutySetter.App/Views/RulesPage.xaml.cs
+src/DutySetter.App/Views/SettingsPage.cs
+tests/DutySetter.App.UiTests/QaStep4RecheckTests.cs
+docs/step4-results.md
+```

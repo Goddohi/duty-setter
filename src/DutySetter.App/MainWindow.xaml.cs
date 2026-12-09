@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Session=new(dataRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DutySetter"));
+        Session.ConfirmInputDiscard=message=>ConfirmUnsavedChanges(message);
         (string Key,string Label)[] pages=[("FirstRun","처음 시작하기"),("Workers","명단"),("Shifts","근무 종류"),("Days","근무하는 날"),("Queue","명단·순번"),("Pattern","근무·휴무 패턴"),("Policy","기본 배정 방식"),("Rules","휴가·규칙"),("Holidays","공휴일"),("Exceptions","특정 날짜 예외"),("Relations","같이 / 분리 근무")];
         foreach(var (key,label) in pages)
         {
@@ -27,11 +28,7 @@ public partial class MainWindow : Window
     }
     public void Navigate(string key)
     {
-        if (Session.HasPendingInputs)
-        {
-            if (!ConfirmUnsavedChanges("반영 전 입력이 있습니다. 입력을 버리고 이동할까요? 저장하려면 취소 후 ‘변경 내용 저장’을 누르세요.")) return;
-            Session.DiscardInputs();
-        }
+        if (!Session.ConfirmDiscardPendingInputs("반영 전 입력이 있습니다. 입력을 버리고 이동할까요? 저장하려면 취소 후 ‘변경 내용 저장’을 누르세요.")) return;
         Preview.Visibility=Visibility.Collapsed;
         PageHost.Content=key switch {"Workers"=>new WorkersPage(Session),"Shifts"=>new ShiftTypesPage(Session),"Days"=>new DayClassesPage(Session),"Queue"=>new QueueEditor(Session),"Pattern"=>new PatternPage(Session),"Policy"=>new SchedulePolicyPage(Session),"Rules"=>new RulesPage(Session),"Holidays"=>new HolidaysPage(Session),"Exceptions"=>new DateExceptionsPage(Session),"Relations"=>new WorkRelationsPage(Session),_=>new FirstRunPage(Session)};
         foreach(var pair in menu){pair.Value.Background=(Brush)FindResource(pair.Key==key?"NavigationSelected":"NavigationBackground");pair.Value.FontWeight=pair.Key==key?FontWeights.Bold:FontWeights.Normal;}
