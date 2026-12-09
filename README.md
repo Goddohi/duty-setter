@@ -1,6 +1,16 @@
-# Duty Setter WPF — Step 1 / Domain / 생성 엔진
+# Duty Setter WPF — 설정 화면과 저장소
 
-WPF worktree의 출력 기술 검증, Step 2 순수 Domain, Step 3 생성 엔진입니다. 순번·보류·이월·조정·공정성 탐색·불가능 보고를 구현했습니다. JSON 저장소와 제품 화면은 후속 Step이며 현재 WPF 앱은 Step 1 출력 검증 화면을 표시합니다.
+WPF worktree의 Step 1–4 구현입니다. 앱을 실행하면 첫 실행 안내 또는 설정 화면을 사용할 수 있습니다. 명단·근무 유형·날짜 종류·대기열/패턴·규칙·배정 방식·공휴일·날짜 예외·같이/분리 근무를 편집하고 이 PC에 저장합니다. 생성 엔진은 구현되어 있으며 생성·달력 검토·확정 UI는 Step 5 범위입니다.
+
+실행:
+
+```powershell
+dotnet run --project src/DutySetter.App/DutySetter.App.csproj -c Release
+```
+
+각 화면에서 ‘반영’으로 먼저 확인하거나 위쪽 ‘변경 내용 저장’으로 입력을 반영·저장할 수 있습니다. 반영 전 입력도 미저장 변경으로 추적하며, 이동·닫기 전에 확인합니다. 기본 저장 위치는 `%LOCALAPPDATA%\DutySetter\configuration.json`입니다. 설정과 시작 위치는 기존 Step 2 `RosterSnapshot` 한 파일로 함께 원자적으로 저장하며, 직전본은 `.bak`에 보관합니다. 다른 폴더로 시험하려면 `-- --data-dir "C:\근무표-시험"`을 덧붙입니다. 상위 버전이나 불완전한 저장 파일은 원본을 보존하고 편집·저장을 막습니다.
+
+Step 4 결과·명령·화면 렌더와 제한은 [step4-results.md](docs/step4-results.md)에 기록합니다. Step 1 출력 검증은 기존 `--self-test --output` 경로로 실행할 수 있습니다.
 
 Step 3 검증과 엔진 API는 [결과 보고서](docs/step3-results.md)에 기록합니다.
 
