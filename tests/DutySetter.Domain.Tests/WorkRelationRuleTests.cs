@@ -19,13 +19,27 @@ public class WorkRelationRuleTests
         }
         Assert.Empty(new WorkRelationRule(config with{Enabled=false}).Evaluate(roster,ctx));
     }
-    [Fact] public void T48_CrossTrackTimesDoNotAffectRelation()
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void T48_CrossTrackTimesDoNotAffectRelation(bool nonOverlapping)
     {
         var s=Own();var view=new RosterView([Cell(1,"A","weekday","week"),Cell(1,"B","saturday","sat")]);
+        if(nonOverlapping)
+        {
+            // QA T48: morning A / evening B on the same calendar date, disjoint intervals.
+            s=s with { ShiftTypes=[Shift("weekday",8,"06:00","14:00"),Shift("saturday",8,"14:00","22:00")] };
+            Assert.Equal(new TimeOnly(6,0),s.ShiftTypes[0].Start); Assert.Equal(new TimeOnly(14,0),s.ShiftTypes[0].End);
+            Assert.Equal(new TimeOnly(14,0),s.ShiftTypes[1].Start); Assert.Equal(new TimeOnly(22,0),s.ShiftTypes[1].End);
+        }
         foreach(var kind in Enum.GetValues<RelationKind>())
         {
             var r=new WorkRelationRule(Rule(RuleKind.WorkRelation,new WorkRelationParams(kind,I("A"),I("B"),null,null)));
-            Assert.Equal(kind==RelationKind.Separate?1:0,r.Evaluate(view,Context(s)).Count());
+            var violations=r.Evaluate(view,Context(s)).ToArray();
+            Assert.Equal(kind==RelationKind.Separate?1:0,violations.Length);
+            if(kind==RelationKind.Separate)
+            {
+                var v=Assert.Single(violations); Assert.Equal(new[]{D(1)},v.Dates);
+                Assert.Equal(new[]{new CellRef(D(1),I("A"),I("weekday"),null),new CellRef(D(1),I("B"),I("saturday"),null)},v.Cells);
+            }
         }
     }
     [Fact] public void T49_TransitiveTogetherNontransitiveSeparateAndDateBounds()
