@@ -1,0 +1,262 @@
+using System.Globalization;
+using System.Text.Json;
+using DutySetter.Domain.Calendar;
+using DutySetter.Domain.Determinism;
+using DutySetter.Domain.Model;
+using DutySetter.Domain.Rules;
+using DutySetter.Domain.Validation;
+using DutySetter.Engine;
+using DutySetter.Engine.Carry;
+using DutySetter.Engine.Ports;
+using DutySetter.Storage;
+
+namespace DutySetter.App.ViewModels;
+
+public sealed class RosterViewModel
+{
+    private readonly SettingsViewModel settings;
+    private readonly JsonStore store;
+    private CancellationTokenSource? generation;
+    private readonly List<ConfirmedRoster> history = [];
+    private const string RecalculationName = "maintenance/recalculate.json";
+    private sealed record RecalculationRequest(int SchemaVersion, string FromMonth);
+    private string? recalculationFrom;
+    private string? requestedMonth;
+    public bool RecalculationRequired { get; private set; }
+    public event Action? Changed;
+    public string YearMonth { get; private set; } = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public DraftRoster? Draft { get; private set; }
+    public RosterCell? LastEditedCell { get; private set; }
+    public ConfirmedRoster? Confirmed { get; private set; }
+    public EvaluationResult? Evaluation { get; private set; }
+    public IReadOnlyList<ConfirmedRoster> History => history;
+    public IReadOnlyList<Violation> RetainedViolations => Confirmed?.RetainedViolations ?? [];
+    public GenerationStatus? Status { get; private set; }
+    public InfeasibilityReport? Report { get; private set; }
+    public RecoveryResult? Recovery { get; private set; }
+    public StartPositions? Positions { get; private set; }
+    public bool PositionsConfirmed { get; private set; }
+    public bool Busy { get; private set; }
+    public bool Generating => generation is not null;
+    public bool ReadOnly { get; private set; }
+    public string Message { get; private set; } = "달을 선택하고 근무표를 만들어 주세요.";
+    public Func<string, bool> Confirm { get; set; } = _ => false;
+    // Test-only injection points, deliberately absent from the UI.
+    public IFairnessSolver? Solver { get; set; }
+    public SearchBudget? Budget { get; set; }
+    public RosterViewModel(SettingsViewModel settings) { this.settings = settings; store = new(settings.Root); }
+    public static int DefaultSeed(string month, int version) => unchecked((int)StableHash.Compute(month + ":" + version.ToString(CultureInfo.InvariantCulture)));
+    private static string DraftPath(string month) => $"drafts/{month}.json";
+    private static string ConfirmedPath(string month) => $"confirmed/{month}.json";
+    public void Inform(string message) { Message = message; Changed?.Invoke(); }
+    private static bool ValidMonth(string month) => DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d.Year is >= 2000 and <= 2099;
+    private async Task LoadHistoryAsync()
+    {
+        history.Clear();
+        var directory = Path.Combine(store.Root, "confirmed");
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json").Order(StringComparer.Ordinal))
+        {
+            var read = await store.LoadAsync<ConfirmedRoster>("confirmed/" + Path.GetFileName(file));
+            if (read.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(read.Message); }
+            if (read.Value is { } value) history.Add(value);
+        }
+    }
+    public async Task<bool> OpenMonthAsync(string month)
+    {
+        if (Busy) return false;
+        if (!ValidMonth(month)) { Inform("생성 연월은 2000-01–2099-12에서 골라 주세요."); return false; }
+        Busy = true; Changed?.Invoke();
+        try
+        {
+            requestedMonth = month;
+            ReadOnly = settings.ReadOnly;
+            await store.RecoverBatchAsync();
+            await LoadHistoryAsync();
+            var pending = await store.LoadAsync<RecalculationRequest>(RecalculationName);
+            if (pending.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(pending.Message); }
+            recalculationFrom = pending.Value?.FromMonth; RecalculationRequired = recalculationFrom is not null;
+            if (RecalculationRequired) await RecalculateFollowingAsync();
+            var confirmed = history.FirstOrDefault(h => h.YearMonth == month);
+            var read = await store.LoadAsync<DraftRoster>(DraftPath(month));
+            if (read.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(read.Message); }
+            YearMonth = month; Confirmed = confirmed; LastEditedCell = null;
+            Draft = confirmed is null ? read.Value : AsDraft(confirmed);
+            Evaluation = Draft is null ? null : (await Task.Run(() => RosterReview.Evaluate(Draft, history))).Evaluation;
+            Report = null; Status = null;
+            Recovery = await Task.Run(() => QueueStateRecovery.Recover(month, settings.Current, Prior()));
+            Positions = Recovery.Suggested; PositionsConfirmed = !Recovery.NeedsConfirmation;
+            // First-month configured positions are suggestions, never a substitute for explicit confirmation.
+            if (Recovery.NeedsConfirmation && !Prior().Any(h => h.YearMonth == DayResolver.MonthStart(month).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture)))
+                Positions = MergeSuggestions(Positions, settings.Positions);
+            Message = confirmed is not null ? "확정됨 · 보관한 입력과 위반을 표시합니다." : Draft is not null ? "저장한 초안입니다." : "시작 차례를 확인한 뒤 만들어 주세요.";
+            return true;
+        }
+        catch (Exception ex) when (StorageError(ex))
+        {
+            RecalculationRequired |= store.HasPendingBatch || File.Exists(Path.Combine(store.Root, RecalculationName));
+            if (RecalculationRequired) Evaluation = null; // Never present stale opening ledgers as a valid current evaluation.
+            Inform((RecalculationRequired ? "재계산 필요 · 복구 재시도를 눌러 주세요. " : "근무표를 열지 못했습니다. 원본을 보존합니다. ") + ex.Message); return false;
+        }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
+    private StartPositions MergeSuggestions(StartPositions recovered, StartPositions configured) => new(
+        recovered.Map.ToDictionary(p => p.Key, p => configured.Map.GetValueOrDefault(p.Key) ?? p.Value),
+        recovered.QueueNext.ToDictionary(p => p.Key, p => configured.QueueNext.GetValueOrDefault(p.Key) ?? p.Value), recovered.QueueDeferred);
+    private ConfirmedRoster[] Prior() => history.Where(h => string.CompareOrdinal(h.YearMonth, YearMonth) < 0).ToArray();
+    public bool AcceptPositions(StartPositions positions)
+    {
+        if (Busy || ReadOnly) return false;
+        var issues = SettingsValidator.ValidatePositions(settings.Current, positions);
+        if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
+        Positions = positions; PositionsConfirmed = true; Inform("다음 차례·보류 목록·패턴 위치를 확인했습니다."); return true;
+    }
+    public void Cancel() { generation?.Cancel(); }
+    public async Task<bool> GenerateAsync(bool different = false)
+    {
+        if (Busy || ReadOnly || settings.ReadOnly || RecalculationRequired) return false;
+        if (settings.Dirty && !await settings.SaveAsync()) { Inform(settings.Message); return false; }
+        if (Recovery is null) { if (!await OpenMonthAsync(YearMonth)) return false; }
+        if (!PositionsConfirmed) { Inform("다음 차례와 보류 목록 또는 패턴 시작 위치를 확인해 주세요."); return false; }
+        if (Draft is not null && !Confirm(Confirmed is null
+            ? "기존 초안의 수동 수정 칸을 포함한 모든 칸을 덮어쓰고 다시 생성할까요?"
+            : "확정본을 해제하고 수동 수정 칸을 포함한 모든 칸을 덮어쓸까요? 후속 확정본의 기준도 다시 계산됩니다.")) return false;
+        var seed = different && Draft is not null ? unchecked(Draft.Snapshot.Seed + 1) : DefaultSeed(YearMonth, settings.Current.SettingsVersion);
+        Busy = true; generation = new(); var ct = generation.Token; Report = null; Inform("근무표 생성 중… 취소할 수 있습니다.");
+        try
+        {
+            var input = new GenerateInput(YearMonth, settings.Current, Positions, Prior(), seed, Budget);
+            var result = await Task.Run(() => Generator.Generate(input, Solver, ct), ct);
+            ct.ThrowIfCancellationRequested();
+            Status = result.Status; Report = result.Report;
+            if (result.Draft is null) { Inform(string.Join("\n", result.Issues.Select(i => i.FieldPath + ": " + i.MessageKo))); return false; }
+            var nextHistory = history.Where(h => h.YearMonth != YearMonth).ToList();
+            var following = await ComputeFollowingAsync(nextHistory, YearMonth, ct);
+            var changes = new Dictionary<string, object?> { [DraftPath(YearMonth)] = result.Draft };
+            if (Confirmed is not null) changes[ConfirmedPath(YearMonth)] = null;
+            foreach (var updated in following) changes[ConfirmedPath(updated.YearMonth)] = updated;
+            // Draft replacement, confirmed deletion and dependent writes commit or roll back together.
+            // The same token reaches every Save/Delete and the final commit point.
+            await store.SaveBatchAsync(changes, ct);
+            Confirmed = null; Draft = result.Draft; Evaluation = result.Evaluation;
+            history.RemoveAll(h => h.YearMonth == YearMonth);
+            foreach (var updated in following) history[history.FindIndex(h => h.YearMonth == updated.YearMonth)] = updated;
+            Inform((result.Report?.MessageKo ?? (result.Status == GenerationStatus.OK ? "근무표를 만들고 초안을 저장했습니다." : "초안을 저장했습니다. 확인할 항목을 검토해 주세요.")) + FollowingMessage());
+            return true;
+        }
+        catch (OperationCanceledException) { Status = GenerationStatus.CANCELLED; Inform("생성을 취소했습니다. 이전 초안·확정본은 그대로 유지됩니다."); return false; }
+        catch (Exception ex) when (StorageError(ex))
+        {
+            RecalculationRequired |= store.HasPendingBatch;
+            Inform("초안을 저장하지 못했습니다. " + (store.HasPendingBatch ? "저장 복구 재시도가 필요합니다. " : "직전 초안·확정본을 복원했습니다. ") + ex.Message); return false;
+        }
+        finally { generation.Dispose(); generation = null; Busy = false; Changed?.Invoke(); }
+    }
+    public async Task<bool> EditAsync(RosterCell? before, RosterCell? after)
+    {
+        if (Busy || ReadOnly || RecalculationRequired || Confirmed is not null || Draft is null) return false;
+        if (after is not null && (after.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture) != YearMonth ||
+            after.WorkerId is { } id && !Draft.Snapshot.Settings.Workers.Any(w => w.Id == id) ||
+            after.ShiftTypeId is { } shift && !Draft.Snapshot.Settings.ShiftTypes.Any(s => s.Id == shift))) { Inform("이 달의 등록된 사람과 근무 유형을 선택해 주세요."); return false; }
+        var cells = Draft.Cells.ToList();
+        if (before is not null && !cells.Remove(before)) return false;
+        if (after is { State: CellState.Shift } && cells.Any(c => c.State == CellState.Shift && c.Date == after.Date && c.WorkerId == after.WorkerId && c.ShiftTypeId == after.ShiftTypeId))
+        { Inform("같은 날짜·사람·유형의 근무는 중복 입력할 수 없습니다."); return false; }
+        LastEditedCell = after is null ? null : after with { Origin = CellOrigin.Manual };
+        if (LastEditedCell is not null) cells.Add(LastEditedCell);
+        return await SaveEditedAsync(Draft with { Cells = cells.OrderBy(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ThenBy(c => c.ShiftTypeId, StringComparer.Ordinal).ToArray() });
+    }
+    public async Task<bool> ApplyCurrentSettingsAsync()
+    {
+        if (Busy || ReadOnly || RecalculationRequired || Confirmed is not null || Draft is null) return false;
+        if (settings.Dirty && !await settings.SaveAsync()) return false;
+        if (!Confirm("칸은 유지하고 현재 설정을 적용해 다시 평가할까요?")) return false;
+        return await SaveEditedAsync(Draft, settings.Current, true);
+    }
+    private async Task<bool> SaveEditedAsync(DraftRoster candidate, Settings? current = null, bool rebase = false)
+    {
+        Busy = true; Changed?.Invoke();
+        var previousDraft = Draft; var previousEvaluation = Evaluation;
+        try
+        {
+            var reviewed = await Task.Run(() => RosterReview.Evaluate(candidate, Prior(), current, rebase));
+            Draft = reviewed.Draft; Evaluation = reviewed.Evaluation; Report = null;
+            Inform("수정 결과와 규칙 경고를 표시했습니다. 초안을 저장하는 중입니다…");
+            await store.SaveBatchAsync(new Dictionary<string, object?> { [DraftPath(YearMonth)] = reviewed.Draft });
+            Inform("수정한 초안을 저장했습니다. 위반이 있어도 확인 후 확정할 수 있습니다."); return true;
+        }
+        catch (Exception ex) when (StorageError(ex)) { Draft = previousDraft; Evaluation = previousEvaluation; RecalculationRequired |= store.HasPendingBatch; Inform("수정을 저장하지 못했습니다. " + (store.HasPendingBatch ? "저장 복구 재시도가 필요합니다. " : "직전 저장본으로 돌아갔습니다. ") + ex.Message); return false; }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
+    public async Task<bool> ConfirmAsync(CancellationToken ct = default)
+    {
+        if (Busy || ReadOnly || RecalculationRequired || Draft is null || Confirmed is not null) return false;
+        var violations = Evaluation?.Violations ?? [];
+        if (!Confirm($"확인할 규칙 위반 {violations.Count}건입니다.\n" + string.Join("\n", violations.Take(10).Select(v => $"{v.RuleId} {string.Join(',', v.Dates)} {v.MessageKo}")) +
+            (violations.Count > 10 ? $"\n나머지 {violations.Count - 10}건은 화면의 규칙 확인 목록에서 볼 수 있습니다." : "") + "\n이 내용으로 확정할까요?")) return false;
+        Busy = true; Changed?.Invoke();
+        try
+        {
+            var d = Draft;
+            var value = new ConfirmedRoster(d.YearMonth, d.Cells, d.Snapshot, d.EndPositions, d.Baselines, d.TurnEvents, violations, d.Output);
+            var request = await NewRecalculationRequestAsync(ct);
+            await store.SaveBatchAsync(new Dictionary<string, object?> { [RecalculationName] = request, [ConfirmedPath(YearMonth)] = value }, ct);
+            recalculationFrom = request.FromMonth; RecalculationRequired = true; Confirmed = value;
+            history.RemoveAll(h => h.YearMonth == YearMonth); history.Add(value);
+            await RecalculateFollowingAsync(ct); Inform("확정했습니다." + FollowingMessage()); return true;
+        }
+        catch (Exception ex) when (StorageError(ex) || ex is OperationCanceledException) { RecalculationRequired |= store.HasPendingBatch; Inform((RecalculationRequired ? "재계산 필요 · 저장된 상태의 복구 재시도를 눌러 주세요. " : "확정을 저장하지 못했습니다. ") + ex.Message); return false; }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
+    public async Task<bool> UnconfirmAsync(CancellationToken ct = default)
+    {
+        if (Busy || ReadOnly || RecalculationRequired || Confirmed is null || Draft is null) return false;
+        if (!Confirm("확정을 해제하고 초안으로 바꿀까요?" + FollowingMessage() + " 후속 확정본이 있으면 경계·장부 기준과 현재 경고가 바뀔 수 있습니다.")) return false;
+        Busy = true; Changed?.Invoke();
+        try
+        {
+            var request = await NewRecalculationRequestAsync(ct);
+            await store.SaveBatchAsync(new Dictionary<string, object?> { [RecalculationName] = request, [DraftPath(YearMonth)] = Draft, [ConfirmedPath(YearMonth)] = null }, ct);
+            recalculationFrom = request.FromMonth; RecalculationRequired = true; Confirmed = null;
+            history.RemoveAll(h => h.YearMonth == YearMonth); await RecalculateFollowingAsync(ct);
+            Inform("확정을 해제했습니다." + FollowingMessage()); return true;
+        }
+        catch (Exception ex) when (StorageError(ex) || ex is OperationCanceledException) { RecalculationRequired |= store.HasPendingBatch; Inform((RecalculationRequired ? "재계산 필요 · 저장된 상태의 복구 재시도를 눌러 주세요. " : "확정 해제를 저장하지 못했습니다. ") + ex.Message); return false; }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
+    private string FollowingMessage() => " 영향 달: " + (history.Any(h => string.CompareOrdinal(h.YearMonth, YearMonth) > 0)
+        ? string.Join(", ", history.Where(h => string.CompareOrdinal(h.YearMonth, YearMonth) > 0).Select(h => h.YearMonth).Order(StringComparer.Ordinal)) : "없음");
+    public Task<bool> RetryRecalculationAsync() => OpenMonthAsync(requestedMonth ?? YearMonth);
+    private async Task<RecalculationRequest> NewRecalculationRequestAsync(CancellationToken ct)
+    {
+        var pending = await store.LoadAsync<RecalculationRequest>(RecalculationName, ct);
+        if (pending.ReadOnly) throw new InvalidOperationException(pending.Message);
+        var from = pending.Value is { } old && string.CompareOrdinal(old.FromMonth, YearMonth) < 0 ? old.FromMonth : YearMonth;
+        return new(1, from);
+    }
+    private static async Task<IReadOnlyList<ConfirmedRoster>> ComputeFollowingAsync(IReadOnlyList<ConfirmedRoster> source, string from, CancellationToken ct)
+    {
+        var working = source.ToList(); var updatedMonths = new List<ConfirmedRoster>();
+        foreach (var old in source.Where(h => string.CompareOrdinal(h.YearMonth, from) > 0).OrderBy(h => h.YearMonth, StringComparer.Ordinal))
+        {
+            ct.ThrowIfCancellationRequested();
+            var reviewed = await Task.Run(() => RosterReview.Evaluate(AsDraft(old), working, rebase: true), ct);
+            // Cells, historical input settings and retained violations are deliberately unchanged.
+            var updated = old with { Baselines = reviewed.Draft.Baselines, Snapshot = reviewed.Draft.Snapshot };
+            working[working.FindIndex(h => h.YearMonth == old.YearMonth)] = updated; updatedMonths.Add(updated);
+        }
+        ct.ThrowIfCancellationRequested(); return updatedMonths;
+    }
+    private async Task RecalculateFollowingAsync(CancellationToken ct = default)
+    {
+        foreach (var updated in await ComputeFollowingAsync(history, recalculationFrom ?? YearMonth, ct))
+        {
+            await store.SaveBatchAsync(new Dictionary<string, object?> { [ConfirmedPath(updated.YearMonth)] = updated }, ct);
+            history[history.FindIndex(h => h.YearMonth == updated.YearMonth)] = updated;
+        }
+        await store.DeleteAsync(RecalculationName, ct);
+        recalculationFrom = null; RecalculationRequired = false;
+    }
+    public static DraftRoster AsDraft(ConfirmedRoster c) => new(c.YearMonth, c.Cells, c.Snapshot, c.EndPositions, c.Baselines, c.TurnEvents, c.Output);
+    private static bool StorageError(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException;
+}

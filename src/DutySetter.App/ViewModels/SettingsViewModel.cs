@@ -24,6 +24,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public bool HasPendingInputs => editor?.HasPendingInputs == true;
     public bool Dirty => changed || HasPendingInputs;
     public void AttachEditor(ISettingsEditor value) => editor = value;
+    public void DetachEditor() => editor = null;
     public void InputChanged() => Notify();
     public void DiscardInputs() { editor?.DiscardInputs(); Notify(); }
     public bool ApplyInputs() => editor?.TryApplyInputs() ?? true;

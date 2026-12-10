@@ -72,6 +72,15 @@ public class PositionRecoveryTests
             Workers = s.Workers.Select(w => w.Name == "B" ? w with { UnavailableDates = [D(31)] } : w).ToArray(), DateExceptions = Enumerable.Range(1, 30).Select(day => new DateException(D(day), DateExceptionKind.Off, [], [])).ToArray() };
         var p = OwnPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("B") } };
         var d = Confirm(Generator.Generate(new("2026-12", s, p)).Draft!); d = d with { EndPositions = d.EndPositions with { QueueDeferred = new Dictionary<string, IReadOnlyList<DeferredTurn>>() } };
-        var r = Generator.Generate(new("2027-01", January(s) with { DateExceptions = [] }, History: [d])); Assert.Equal("B", Names(r.Draft!, 4)); Assert.True(r.Draft!.Cells.Single(c => c.Date.Day == 4).FulfillsDeferredTurn);
+        var january = January(s) with { DateExceptions = [] };
+        var r = Generator.Generate(new("2027-01", january, History: [d]));
+        // QA T44 requires replay + confirmation, not silent acceptance of the replay.
+        Assert.Null(r.Draft); Assert.True(r.Recovery!.NeedsConfirmation);
+        Assert.Equal(I("A"), r.Recovery.Suggested.QueueNext[I("week")]);
+        Assert.Equal(new DeferredTurn(I("B"), D(31), 1), Assert.Single(r.Recovery.Suggested.QueueDeferred[I("week")]));
+        var confirmedPositions = EmptyPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("A") },
+            QueueDeferred = new Dictionary<string, IReadOnlyList<DeferredTurn>> { [I("week")] = [new(I("B"), D(31), 1)] } };
+        var accepted = Generator.Generate(new("2027-01", january, confirmedPositions, [d]));
+        Assert.Equal("B", Names(accepted.Draft!, 4)); Assert.True(accepted.Draft!.Cells.Single(c => c.Date.Day == 4).FulfillsDeferredTurn);
     }
 }

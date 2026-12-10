@@ -5,7 +5,7 @@ namespace DutySetter.Storage;
 
 public sealed record StoreRead<T>(T? Value, bool ReadOnly, string Message, bool BackupAvailable = false);
 
-public sealed class JsonStore
+public sealed partial class JsonStore
 {
     public static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -102,5 +102,33 @@ public sealed class JsonStore
             if (temporary is not null && File.Exists(temporary)) File.Delete(temporary);
             gate.Release();
         }
+    }
+
+    public async Task DeleteAsync(string name, CancellationToken ct = default)
+    {
+        var path = FilePath(name);
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (readOnly.Contains(path)) throw new InvalidOperationException("읽기 전용 저장본은 삭제할 수 없습니다.");
+            if (!File.Exists(path)) return;
+            for (var attempt = 0; ; attempt++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    using var transactionLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                    using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
+                    if (SchemaMigrator.Version(document.RootElement) > SchemaMigrator.CurrentVersion)
+                        throw new InvalidOperationException("더 높은 버전의 파일은 삭제할 수 없습니다.");
+                    File.Copy(path, path + ".bak", true);
+                    File.Delete(path);
+                    return;
+                }
+                catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && attempt < 5)
+                { await Task.Delay(100, ct); }
+            }
+        }
+        finally { gate.Release(); }
     }
 }

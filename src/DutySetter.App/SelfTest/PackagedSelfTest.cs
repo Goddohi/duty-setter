@@ -5,6 +5,8 @@ using System.Windows.Threading;
 using DutySetter.Engine;
 using DutySetter.Output;
 using DutySetter.Output.Pdf;
+using DutySetter.Domain.Model;
+using DutySetter.Engine.Ports;
 namespace DutySetter.App.SelfTest;
 public static class PackagedSelfTest
 {
@@ -34,11 +36,15 @@ public static class PackagedSelfTest
         var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(20) };
         timer.Tick += (_, _) => { var now = clock.Elapsed.TotalMilliseconds; intervals.Add(now - last); last = now; };
         timer.Start();
-        long value = await Task.Run(() => { workerThread = Environment.CurrentManagedThreadId; return BackgroundProbe.Run(20000, CancellationToken.None); });
+        var generationInput = GenerationInput();
+        var generated = await Task.Run(() => { workerThread = Environment.CurrentManagedThreadId; return Generator.Generate(generationInput); });
+        if (generated.Draft is null) throw new InvalidOperationException("실제 생성 엔진 self-test 실패");
+        long value = generated.Draft.Cells.Count;
         using var cts = new CancellationTokenSource(); bool canceled = false;
-        var work = Task.Run(() => BackgroundProbe.Run(int.MaxValue, cts.Token));
-        await Task.Delay(500); var cancelClock = Stopwatch.StartNew(); cts.Cancel();
-        try { await work; } catch (OperationCanceledException) { canceled = true; }
+        var work = Task.Run(() => Generator.Generate(generationInput with { Budget = new(Nodes: 2000000, LocalMoves: 2000000) }, cancellationToken: cts.Token));
+        await Task.Delay(100); var cancelClock = Stopwatch.StartNew(); cts.Cancel();
+        canceled = (await work).Status == GenerationStatus.CANCELLED;
+        if (!canceled) throw new InvalidOperationException("실제 생성 엔진 취소 self-test 실패");
         var cancelMs = cancelClock.Elapsed.TotalMilliseconds;
         await Task.Delay(80); timer.Stop();
         var modules = Process.GetCurrentProcess().Modules.Cast<ProcessModule>().Select(m => m.FileName).ToArray();
@@ -48,5 +54,17 @@ public static class PackagedSelfTest
             previewLoaded = window.IsLoaded && window.Preview.Document != null };
         await File.WriteAllTextAsync(Path.Combine(output, "observations.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         await File.WriteAllTextAsync(Path.Combine(output, "page.json"), JsonSerializer.Serialize(page, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static GenerateInput GenerationInput()
+    {
+        var workers = Enumerable.Range(0, 30).Select(i => new Worker(new Guid(i + 1, 0, 0, new byte[8]).ToString(), "근무자" + i, i, false, [], null, null)).ToArray();
+        ShiftType[] shifts = [new(new Guid(1001, 0, 0, new byte[8]).ToString(), "모닝", "모", 8, new(6, 0), new(14, 0), "#55AAFF", false), new(new Guid(1002, 0, 0, new byte[8]).ToString(), "나이트", "나", 10, new(22, 0), new(6, 0), "#6688FF", false)];
+        var s = DutySetter.Domain.Defaults.DefaultSettings.Create() with { Workers = workers, ShiftTypes = shifts, Mode = ScheduleMode.Fairness,
+            Fairness = new(new(true, 1), new(true, 1), new(true, 1), new(true, 600)),
+            DayClasses = Enum.GetValues<DayClass>().Select(c => new DayClassConfig(c, true)).ToArray(),
+            Rules = [new("FAIRNESS", RuleKind.Fairness, true, Severity.Recommended, new NoParams()),
+                new("DAILY_STAFFING", RuleKind.DailyStaffing, true, Severity.Required, new DailyStaffingParams(Enum.GetValues<DayClass>().SelectMany(c => shifts.Select(t => new StaffingDemand(c, null, t.Id, 8))).ToArray()))] };
+        return new("2026-12", s, Seed: 42);
     }
 }
