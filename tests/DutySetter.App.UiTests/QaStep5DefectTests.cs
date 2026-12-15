@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using DutySetter.App.Controls;
 using DutySetter.App.ViewModels;
 using DutySetter.App.Views;
+using DutySetter.App.Simple;
 using DutySetter.Engine.Ports;
 using DutySetter.Storage;
 using static DutySetter.App.UiTests.Step5Fixtures;
@@ -60,11 +61,11 @@ public class QaStep5DefectTests
         using (var locked = new FileStream(Path.Combine(session.Root, "confirmed/2027-01.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             Assert.False(await vm.ConfirmAsync()); Assert.NotNull(vm.Confirmed); Assert.Contains("재계산 필요", vm.Message);
-            Assert.Equal(Visibility.Visible, UiThread.Find<Button>(new RosterPage(vm, _ => { }), "RetryRecalculation").Visibility);
+            Assert.True(vm.RecalculationRequired);
             if (retryButton) { blockedRestart = new(session); Assert.False(await blockedRestart.OpenMonthAsync("2027-01")); Assert.Null(blockedRestart.Evaluation); }
         }
         var restarted = blockedRestart ?? new RosterViewModel(session);
-        if (retryButton) { var page = new RosterPage(restarted, _ => { }); UiThread.Click(page, "RetryRecalculation"); await Wait(restarted); Assert.False(restarted.RecalculationRequired); }
+        if (retryButton) { Assert.True(await restarted.RetryRecalculationAsync()); Assert.False(restarted.RecalculationRequired); }
         else Assert.True(await restarted.OpenMonthAsync("2027-01"), restarted.Message);
         var ledger = restarted.Confirmed!.Snapshot.OpeningBaselines.Single(l => l.MemberWorkerIds.Contains(I("A")));
         Assert.Equal(5, ledger.Baselines.Single(b => b.WorkerId == I("A")).TotalShifts); Assert.Equal(7, ledger.Baselines.Single(b => b.WorkerId == I("B")).TotalShifts);
@@ -75,8 +76,8 @@ public class QaStep5DefectTests
         await Create(vm, EmptyPositions); await Create(vm, EmptyPositions, "2027-01");
         var store = new JsonStore(session.Root); var january = vm.Draft! with { Snapshot = vm.Draft!.Snapshot with { Seed = 100 } }; await store.SaveAsync("drafts/2027-01.json", january);
         Assert.True(await vm.OpenMonthAsync("2026-12")); var december = await File.ReadAllBytesAsync(Path.Combine(session.Root, "drafts/2026-12.json"));
-        var page = new GeneratePage(vm, session, _ => { }); await page.Ready; UiThread.Find<TextBox>(page, "GenerateMonth").Text = "2027-01";
-        UiThread.Click(page, "DifferentResult"); await Wait(vm); Assert.Equal("2027-01", vm.YearMonth); Assert.Equal(101, vm.Draft!.Snapshot.Seed);
+        var page = new SimpleRosterPage(vm, session); await page.Ready; UiThread.Click(page, "NextMonth"); await page.LastOperation;
+        UiThread.Click(page, "GenerateRoster"); await page.LastOperation; Assert.Equal("2027-01", vm.YearMonth); Assert.Equal(101, vm.Draft!.Snapshot.Seed);
         Assert.Equal(december, await File.ReadAllBytesAsync(Path.Combine(session.Root, "drafts/2026-12.json")));
     });
     // T49 QA input: A/C permitted by separate A/B + B/C; period includes Dec2 and Dec3 only.
@@ -85,7 +86,8 @@ public class QaStep5DefectTests
     public Task T49_RelationKindsAndPeriodBoundariesThroughManualUi(RelationKind kind, int day, int count) => UiThread.Run(async () => {
         var s = SingleQueue() with { Tracks = [SingleQueue().Tracks[0] with { PeoplePerDay = kind == RelationKind.Together ? 3 : 2, QueueWorkerIds = kind == RelationKind.Together ? [I("A"), I("B"), I("C")] : [I("A"), I("C")] }],
             Rules = [Rule(RuleKind.WorkRelation, new WorkRelationParams(kind, I("A"), I("B"), D(2), D(3)), id: I("AB")), Rule(RuleKind.WorkRelation, new WorkRelationParams(kind, I("B"), I("C"), D(2), D(3)), id: I("BC"))] };
-        var w = await Window(s, EmptyPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("A") } }); try {
+        // This is the legacy same-day/split contract. Preserve its matrix answers while the simple UI now uses shared seats.
+        var w = new MainWindow(UiThread.Root(),false){ConfirmUnsavedChanges=_=>true};w.Session.SaveTransform=static value=>value;w.Roster.GenerateOperation=DutySetter.Engine.Generator.Generate;Assert.True(w.Session.Change(s,EmptyPositions with {QueueNext=new Dictionary<string,string>{{I("week"),I("A")}}}));Assert.True(await w.Session.SaveAsync());try {
             await Create(w.Roster); w.Navigate("Roster"); Assert.Empty(w.Roster.Evaluation!.Violations);
             var original = kind == RelationKind.Together ? "C" : "A";
             UiThread.Click(w, $"2026-12-{day:00}_{I(original)}_{I("weekday")}");

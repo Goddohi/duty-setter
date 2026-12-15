@@ -1,7 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using DutySetter.Domain.Calendar;
 using DutySetter.Domain.Model;
+using DutySetter.Domain.Rules;
 
 namespace DutySetter.Output;
 
@@ -32,9 +33,9 @@ public sealed record OutputModel(string YearMonth, string Title, bool Confirmed,
             .Select(t => new OutputLegend(t.Id, t.Name, string.IsNullOrEmpty(t.ShortLabel) ? FirstElements(t.Name, 2) : t.ShortLabel, o.ColorOverrides.GetValueOrDefault(t.Id) ?? t.Color)).ToArray();
         var days = DayResolver.ResolveMonth(roster.YearMonth, s).Select(day => new OutputDay(day.Date, day.Working,
             string.Join(" · ", s.Holidays.Where(h => h.Date == day.Date && !h.UserDeleted).Select(h => h.Name)),
-            roster.Cells.Where(c => c.Date == day.Date && c.State != CellState.PatternOff)
+            SharedSeats.Group(roster.Cells.Where(c => c.Date == day.Date && c.State != CellState.PatternOff)
                 .OrderBy(c => people.FindIndex(w => w.Id == c.WorkerId))
-                .ThenBy(c => Array.FindIndex(legend, t => t.Id == c.ShiftTypeId)).Select(cell => new[] { cell })
+                .ThenBy(c => Array.FindIndex(legend, t => t.Id == c.ShiftTypeId)),s)
                 .Select(unit => {
                     var c=unit[0];
                     var type = legend.FirstOrDefault(t => t.Id == c.ShiftTypeId);

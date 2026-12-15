@@ -1,0 +1,83 @@
+﻿using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using DutySetter.App.ViewModels;
+using DutySetter.App.Views;
+using DutySetter.Domain.Model;
+namespace DutySetter.App.Simple;
+
+public sealed class SimpleShiftsPage : SimpleEditor
+{
+    private sealed record Inputs(SimpleShift Shift,TextBox Start,TextBox End,TextBox Count);
+    private sealed class Card(SimpleCard value,StackPanel panel){public SimpleCard Value=value;public StackPanel Panel=panel;public List<Inputs> Inputs=[];}
+    private readonly List<Card> cards=[];
+    private readonly CheckBox night,total,holiday;
+    private readonly ComboBox method;
+    private readonly Grid cardGrid=new();
+    private readonly List<RadioButton> scheduleOptions=[];
+    private ScheduleGrouping grouping;
+    private bool switching;
+    public SimpleShiftsPage(SettingsViewModel session,Action<string> navigate):base(session,"근무 설정","평일 · 토요일 · 휴일마다 몇 교대로 돌릴지만 고르세요. 시간과 필요한 인원은 바꿀 수 있습니다.")
+    {
+        grouping=session.Current.ScheduleGrouping;var modePanel=new StackPanel();modePanel.Children.Add(SimpleUi.Text("일정 방식",16,true));var options=new UniformGrid{Columns=2};
+        string[] labels=["① 평일/토요일/휴일 각각 따로","② 평일 따로, 토요일·휴일 같이","③ 평일·토요일 같이, 휴일 따로","④ 전체 같이"];
+        for(int i=0;i<labels.Length;i++){var value=(ScheduleGrouping)i;var radio=FlowUi.Id(new RadioButton{Content=labels[i],GroupName="ScheduleGrouping",IsChecked=grouping==value,MinHeight=32,Margin=new(0,2,12,2)},"ScheduleMode_"+i);radio.SetResourceReference(StyleProperty,"ScheduleOption");radio.Checked+=(_,_)=>SwitchGrouping(value);scheduleOptions.Add(radio);options.Children.Add(radio);}modePanel.Children.Add(options);modePanel.Children.Add(SimpleUi.Text("묶인 날짜는 한 카드와 이어지는 순번을 공유합니다. 묶을 때 먼저 나온 카드의 설정·다음 차례를 사용합니다.",12));var modeCard=SimpleUi.Card(modePanel);modeCard.Padding=new(14);modeCard.Margin=new(0,0,0,16);Body.Children.Add(modeCard);
+        RenderCards(SimpleSettingsMapper.GroupCards(SimpleSettingsMapper.Read(session.Current),grouping));Body.Children.Add(cardGrid);
+        var rules=SimpleSettingsMapper.ReadRules(session.Current);var rulePanel=new StackPanel();rulePanel.Children.Add(SimpleUi.Text("기본 규칙",17,true));
+        var choices=new WrapPanel();night=Check("NightRest","야간 다음 날은 쉬기",rules.NightRest);total=Check("TotalBalance","근무 횟수 고르게",rules.TotalBalance);holiday=Check("HolidayBalance","휴일 근무 고르게",rules.HolidayBalance);
+        foreach(var box in new[]{night,total,holiday}){choices.Children.Add(box);Watch(box);}rulePanel.Children.Add(choices);
+        method=FlowUi.Choice("AssignmentMethod",[("Auto","필요할 때 자동 조정"),("Strict","명단 순서 엄격")],session.Current.Mode==DutySetter.Domain.Model.ScheduleMode.Fairness?"Auto":"Strict");method.MinWidth=230;method.SelectionChanged+=(_,_)=>Dirty();
+        var methodRow=new WrapPanel();var methodTitle=SimpleUi.Text("배정 방식",14);methodTitle.Margin=new(0,10,16,0);methodRow.Children.Add(methodTitle);methodRow.Children.Add(method);
+        var go=SimpleUi.Button("GoRoster","근무표 만들기 →",async()=>{if(await session.SaveAsync())navigate("Roster");},true);go.HorizontalAlignment=HorizontalAlignment.Right;go.Margin=new(0);var row=new DockPanel();DockPanel.SetDock(go,Dock.Right);row.Children.Add(go);row.Children.Add(methodRow);rulePanel.Children.Add(row);var rulesCard=SimpleUi.Card(rulePanel);rulesCard.Padding=new(16);Body.Children.Add(rulesCard);
+        rulePanel.ToolTip="기존 상세 설정을 저장하면 표시된 교대·규칙·배정 방식으로 바뀝니다. 과거 확정 근무표는 유지됩니다.";Loading=false;
+    }
+    private void RenderCards(IReadOnlyList<SimpleCard> values)
+    {
+        cardGrid.Children.Clear();cardGrid.ColumnDefinitions.Clear();cards.Clear();foreach(var _ in values)cardGrid.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        foreach(var (value,index) in values.Select((v,i)=>(v,i))){var body=new StackPanel();var card=new Card(value,body);cards.Add(card);Render(card);var border=SimpleUi.Card(body);border.Margin=new(0,0,index==values.Count-1?0:16,16);border.Padding=new(14);if(values.Count==1){border.MaxWidth=560;border.HorizontalAlignment=HorizontalAlignment.Left;border.Width=560;}Grid.SetColumn(border,index);cardGrid.Children.Add(border);}
+    }
+    private static TimeOnly Time(TextBox box)=>TimeOnly.TryParseExact(box.Text.Trim(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)?t:throw new ArgumentException("시간은 07:00처럼 시:분으로 입력하세요.");
+    private SimpleCard[] CaptureCards()=>cards.Select(c=>c.Value with {Shifts=c.Inputs.Select(i=>i.Shift with {Start=Time(i.Start),End=Time(i.End),Count=int.Parse(i.Count.Text,CultureInfo.InvariantCulture)}).ToArray()}).ToArray();
+    private void SwitchGrouping(ScheduleGrouping value)
+    {
+        if(Loading||switching||value==grouping)return;
+        try{var expanded=CaptureCards().SelectMany(c=>SimpleSettingsMapper.Days(c).Select(day=>c with {Day=day,Days=[]})).ToArray();grouping=value;RenderCards(SimpleSettingsMapper.GroupCards(expanded,value));Dirty();}
+        catch(Exception ex) when(ex is ArgumentException or FormatException or OverflowException){switching=true;scheduleOptions[(int)grouping].IsChecked=true;switching=false;Session.Inform(ex.Message);}
+    }
+    private static CheckBox Check(string id,string text,bool value)=>FlowUi.Id(new CheckBox{Content=text,IsChecked=value,Margin=new(0,4,20,8),MinHeight=24},id);
+    private void Render(Card card)
+    {
+        var panel=card.Panel;panel.Children.Clear();card.Inputs.Clear();var heading=new DockPanel{Margin=new(0,0,0,8)};var hint=SimpleUi.Text(SimpleSettingsMapper.Days(card.Value).Count>1?"함께 이어지는 순번":card.Value.Day==SimpleDay.Weekday?"월 – 금":card.Value.Day==SimpleDay.Saturday?"토":"일요일 · 공휴일",12);hint.Foreground=SimpleUi.Brush("#5B6270");hint.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(hint,Dock.Right);heading.Children.Add(hint);heading.Children.Add(SimpleUi.Text(SimpleSettingsMapper.Caption(card.Value),20,true));panel.Children.Add(heading);
+        var modes=new UniformGrid{Columns=4,Margin=new(0,0,0,12)};
+        foreach(var (preset,label) in new[]{(ShiftPreset.Three,"3교대"),(ShiftPreset.Two,"2교대"),(ShiftPreset.Duty,"당직"),(ShiftPreset.None,"없음")})
+        {
+            var b=SimpleUi.Button($"Mode_{card.Value.Day}_{preset}",label,()=>{card.Value=SimpleSettingsMapper.Preset(card.Value.Day,preset) with {Days=card.Value.Days};Render(card);Dirty();});b.Padding=new(3);b.Margin=new(0);b.FontSize=12;
+            if(card.Value.Preset==preset){b.Background=SimpleUi.Brush("#2447B8");b.Foreground=SimpleUi.Brush("#FFFFFF");}modes.Children.Add(b);
+        }panel.Children.Add(SimpleUi.Segments(modes.Children.OfType<Button>().ToArray().Select(b=>{modes.Children.Remove(b);return b;}).ToArray()));
+        foreach(var (shift,index) in card.Value.Shifts.Select((v,i)=>(v,i)))
+        {
+            var row=new StackPanel();var line=new DockPanel();var count=SimpleUi.Input($"Count_{card.Value.Day}_{index}",shift.Count.ToString(CultureInfo.InvariantCulture),44);count.MinHeight=34;count.Padding=new(6,4,6,4);count.Margin=new(0);var people=new StackPanel{Orientation=Orientation.Horizontal};people.Children.Add(count);var unit=SimpleUi.Text("명",13);unit.Margin=new(4,0,0,0);unit.VerticalAlignment=VerticalAlignment.Center;people.Children.Add(unit);DockPanel.SetDock(people,Dock.Right);line.Children.Add(people);var label=SimpleUi.Text(shift.Name,14,true);label.VerticalAlignment=VerticalAlignment.Center;label.Margin=new(0);label.Width=40;DockPanel.SetDock(label,Dock.Left);line.Children.Add(label);row.Children.Add(line);
+            var fields=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};var start=SimpleUi.Input($"Start_{card.Value.Day}_{index}",shift.Start.ToString("HH:mm"),58);var end=SimpleUi.Input($"End_{card.Value.Day}_{index}",shift.End.ToString("HH:mm"),58);
+            foreach(var input in new[]{start,end}){input.MinHeight=34;input.FontSize=13;input.Padding=new(4,4,4,4);input.Margin=new(0);}
+            fields.Children.Add(start);var dash=SimpleUi.Text("–",13);dash.Margin=new(3,0,3,0);dash.VerticalAlignment=VerticalAlignment.Center;fields.Children.Add(dash);fields.Children.Add(end);line.Children.Add(fields);
+            var border=new Border{Child=row,CornerRadius=new(8),Background=SimpleUi.Brush("#F8F9FB"),Padding=new(8),Margin=new(0,0,0,8)};panel.Children.Add(border);card.Inputs.Add(new(shift,start,end,count));Watch(start);Watch(end);Watch(count);
+        }
+        if(card.Value.Shifts.Count==0)panel.Children.Add(SimpleUi.Text("이 날은 근무를 넣지 않습니다.",14));
+        panel.Children.Add(new Border{Height=1,Background=SimpleUi.Brush("#EEF0F3"),Margin=new(0,4,0,4)});var sum=SimpleUi.Text($"하루 필요 인원  {card.Value.Shifts.Sum(s=>s.Count)}명",14,true);panel.Children.Add(sum);
+        void UpdateTotal()
+        {
+            int value=0;foreach(var input in card.Inputs){if(!int.TryParse(input.Count.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out int count)||count is <1 or >30){sum.Text="하루 필요 인원  –";return;}value+=count;}
+            sum.Text=$"하루 필요 인원  {value}명";
+        }
+        foreach(var input in card.Inputs)input.Count.TextChanged+=(_,_)=>UpdateTotal();
+    }
+    protected override bool Apply()
+    {
+        var values=CaptureCards();
+        var mapped=SimpleSettingsMapper.Write(Session.Current,Session.Positions,values,new(night.IsChecked==true,total.IsChecked==true,holiday.IsChecked==true),FlowUi.Value(method)=="Auto",grouping);return Session.Change(mapped.Settings,mapped.Positions);
+    }
+}
+
+
+

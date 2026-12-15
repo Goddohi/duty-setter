@@ -37,4 +37,8 @@ public record ForbiddenNextParams(string FromShiftTypeId, string ToShiftTypeId) 
 public record AllowedWorkersParams(string ShiftTypeId, IReadOnlyList<string> WorkerIds) : RuleParams;
 
 public record WorkRelationParams(RelationKind Relation, string WorkerA, string WorkerB,
-                          DateOnly? From, DateOnly? To) : RuleParams;
+                          DateOnly? From, DateOnly? To) : RuleParams
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SharedSlot { get; init; }
+}

@@ -14,11 +14,12 @@ public sealed class StaffingRule(RuleConfig config) : RuleBase(config)
             {
                 var required = demands.Where(d => d.TrackId == track && d.ShiftTypeId == shift).Sum(d => d.Required);
                 var cells = roster.ForDate(day.Date).Where(c => c.TrackId == track && c.ShiftTypeId == shift).ToArray();
-                if (cells.Length == required || ctx.Settings.Staffing == StaffingMode.Minimum && cells.Length > required) continue;
-                var refs = cells.Length < required ? Enumerable.Range(cells.Length, required - cells.Length).Select(i => new CellRef(day.Date, null, shift, i)).ToArray()
+                int assigned=SharedSeats.Enabled(ctx.Settings)?SharedSeats.Group(cells,ctx.Settings).Count:cells.Length;
+                if (assigned == required || ctx.Settings.Staffing == StaffingMode.Minimum && assigned > required) continue;
+                var refs = assigned < required ? Enumerable.Range(assigned, required - assigned).Select(i => new CellRef(day.Date, null, shift, i)).ToArray()
                     : cells.Select(c => new CellRef(day.Date, c.WorkerId, c.ShiftTypeId, null)).ToArray();
                 yield return new(RuleId, Kind, Config.Severity, [day.Date], cells.Select(c => c.WorkerId!).Distinct().Order(StringComparer.Ordinal).ToArray(), refs,
-                    $"[{day.Date}/{track}]: 필요 {required}명, 배정 {cells.Length}명입니다.");
+                    $"{DisplayNames.Date(day.Date)} {DisplayNames.Shift(ctx.Settings.ShiftTypes.FirstOrDefault(t=>t.Id==shift))}: 필요 {required}명, 배정 {assigned}명");
             }
         }
     }

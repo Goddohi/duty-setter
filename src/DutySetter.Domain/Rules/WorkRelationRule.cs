@@ -12,7 +12,8 @@ public sealed class WorkRelationRule(RuleConfig config) : RuleBase(config)
         {
             var cells = roster.ForDate(date).Where(c => c.WorkerId == p.WorkerA || c.WorkerId == p.WorkerB).ToArray();
             var a = cells.Any(c => c.WorkerId == p.WorkerA); var b = cells.Any(c => c.WorkerId == p.WorkerB);
-            if (p.Relation == RelationKind.Together ? a != b : a && b)
+            bool split=p.SharedSlot&&cells.GroupBy(c=>(c.TrackId,c.ShiftTypeId)).Any(g=>!g.Any(c=>c.WorkerId==p.WorkerA)||!g.Any(c=>c.WorkerId==p.WorkerB));
+            if (p.Relation == RelationKind.Together ? a != b||split : a && b)
             {
                 string Name(string id) => ctx.Settings.Workers.First(w => w.Id == id).Name;
                 var message = p.Relation == RelationKind.Together

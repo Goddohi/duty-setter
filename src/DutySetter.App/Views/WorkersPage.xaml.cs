@@ -19,7 +19,7 @@ public partial class WorkersPage : SettingsPage
                     leave.Text.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(DateOnly.Parse).ToArray(), Value(start), Value(end));
                 return Vm.Change(Vm.Current with { Workers = Vm.Current.Workers.Where(w => w.Id != worker.Id).Append(worker).ToArray() });
             })),
-            Button("ArchiveWorker", "선택한 사람 보관", () => { if (selected is not null && MessageBox.Show("순번·가능자·관계·보류에서 이 사람의 참조를 제거합니다. 과거 확정 기록은 유지됩니다. 보관할까요?", "보관 영향 확인", MessageBoxButton.OKCancel) == MessageBoxResult.OK) Apply(() => Vm.ArchiveWorker(selected.Id)); }),
+            Button("ArchiveWorker", "선택한 사람 보관", () => { if (selected is not null && DutySetter.App.Simple.AppModal.Confirm(Window.GetWindow(this),"순번·가능자·관계·보류에서 이 사람의 참조를 제거합니다. 과거 확정 기록은 유지됩니다. 보관할까요?")) Apply(() => Vm.ArchiveWorker(selected.Id)); }),
             Button("WorkerUp", "위로", () => Move(-1)), Button("WorkerDown", "아래로", () => Move(1)));
         if (Vm.Current.Workers.Where(w => !w.Archived).GroupBy(w => w.Name).Any(g => g.Count() > 1)) Note("같은 이름이 있습니다. 이름 옆 번호로 구분하세요.");
         void Move(int delta)

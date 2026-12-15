@@ -7,6 +7,7 @@ public static partial class SettingsValidator
     public static IReadOnlyList<ValidationIssue> ValidateStored(Settings s)
     {
         var issues = new List<ValidationIssue>();
+        if(!Enum.IsDefined(s.ScheduleGrouping))issues.Add(new("ScheduleGrouping","","일정 방식을 확인해 주세요."));
         void Error(string field, object? value, string allowed) => issues.Add(new(field, value?.ToString() ?? "", $"[{field}]의 값 [{value}]을 사용할 수 없습니다. {allowed}을 확인해 주세요."));
         void Text(string field, string value, int min, int max)
         {
@@ -86,6 +87,7 @@ public static partial class SettingsValidator
                 case WorkRelationParams p:
                     if (p.WorkerA == p.WorkerB || !active.Contains(p.WorkerA) || !active.Contains(p.WorkerB)) issues.Add(new(path, "관계", "같이/분리 근무에는 서로 다른 등록 근무자 두 명이 필요합니다."));
                     if (p.From > p.To) Error(path, "기간 역전", "적용 시작일 ≤ 종료일");
+                    if(p.SharedSlot&&(p.Relation!=RelationKind.Together||r.Severity!=Severity.Required))Error(path,"공동 자리","필수 같이 근무 관계");
                     break;
                 case DailyStaffingParams p:
                     foreach (var d in p.Demands)
@@ -99,6 +101,9 @@ public static partial class SettingsValidator
             foreach (var id in ReferencedShifts(r.Params)) if (!shifts.Contains(id)) Error(path, id, "사용 가능한 유형");
         }
         if (s.Rules.Where(r => r.Params is WorkRelationParams).Select(r => (WorkRelationParams)r.Params).GroupBy(p => (p.Relation, Pair: string.Join('|', new[] { p.WorkerA, p.WorkerB }.Order(StringComparer.Ordinal)), p.From, p.To)).Any(g => g.Count() > 1)) Error("Rules.WorkRelation", "중복 관계", "동일 관계·동일 기간 중복 금지");
+        var shared=s.Rules.Where(r=>r.Enabled).Select(r=>r.Params).OfType<WorkRelationParams>().Where(p=>p.SharedSlot).ToArray();
+        for(int i=0;i<shared.Length;i++)for(int j=i+1;j<shared.Length;j++)
+            if(new[]{shared[i].WorkerA,shared[i].WorkerB}.Intersect(new[]{shared[j].WorkerA,shared[j].WorkerB}).Any()&&(shared[i].From??DateOnly.MinValue)<=(shared[j].To??DateOnly.MaxValue)&&(shared[j].From??DateOnly.MinValue)<=(shared[i].To??DateOnly.MaxValue))Error("Rules.SharedSlot","겹치는 짝","같은 기간에 한 사람은 한 명의 상대만 선택");
         foreach (var c in new[] { s.Fairness.Total, s.Fairness.WeekendHoliday, s.Fairness.PerShiftType }) if (c.Tolerance is < 0 or > 1000000) Error("Fairness", c.Tolerance, "0–1000000");
         if (s.Fairness.Hours.ToleranceMinutes is < 0 or > 1440000000L) Error("Fairness.Hours", s.Fairness.Hours.ToleranceMinutes, "0–24000000시간, 1분 단위");
         if (s.DateExceptions.GroupBy(e => e.Date).Any(g => g.Count() > 1)) Error("DateExceptions", "중복 날짜", "날짜당 한 예외");
@@ -116,6 +121,7 @@ public static partial class SettingsValidator
     public static IReadOnlyList<ValidationIssue> ValidateForGeneration(Settings s, string yearMonth)
     {
         var issues = ValidateStored(s).ToList();
+        if(SharedSeats.Enabled(s)&&s.Tracks.Any(t=>t.Form==TrackForm.Pattern))issues.Add(new("Rules.SharedSlot","Pattern","공동 자리는 명단 순환 근무 설정에서 사용해 주세요. 기존 패턴 저장본은 유지됩니다."));
         if (!DateOnly.TryParseExact(yearMonth + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var first) || first.Year is < 2000 or > 2099)
         { issues.Add(new("YearMonth", yearMonth, "[YearMonth]의 값을 사용할 수 없습니다. 2000-01–2099-12를 확인해 주세요.")); return issues; }
         if (issues.Count > 0) return issues;

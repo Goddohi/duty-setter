@@ -21,11 +21,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private ISettingsEditor? editor;
     private bool patternDefaultsPrepared;
     public Func<string,bool> ConfirmInputDiscard { get; set; } = _ => false;
+    public Func<Settings,Settings> SaveTransform {get;set;}=static s=>s;
     public bool HasPendingInputs => editor?.HasPendingInputs == true;
     public bool Dirty => changed || HasPendingInputs;
     public void AttachEditor(ISettingsEditor value) => editor = value;
     public void DetachEditor() => editor = null;
-    public void InputChanged() => Notify();
+    public void InputChanged()
+    {
+        if(HasPendingInputs&&Message.StartsWith("저장했습니다",StringComparison.Ordinal))Message="변경 내용을 저장해 주세요.";
+        Notify();
+    }
     public void DiscardInputs() { editor?.DiscardInputs(); Notify(); }
     public bool ApplyInputs() => editor?.TryApplyInputs() ?? true;
     public bool ConfirmDiscardPendingInputs(string message)
@@ -52,7 +57,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 var errors = SettingsValidator.ValidateStored(snapshot.Settings);
                 if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors.Select(i => i.MessageKo)));
                 Current = snapshot.Settings with { Holidays = HolidayCatalog.Merge(HolidayCatalog.BuiltIn(), snapshot.Settings.Holidays) };
-                Positions = snapshot.OpeningPositions; IsFirstRun = false;
+                Positions = snapshot.OpeningPositions; IsFirstRun = false;changed=false;
             }
             catch (Exception ex) when (ex is InvalidDataException or NullReferenceException or ArgumentException)
             { ReadOnly = true; Message = "저장본의 설정이 불완전합니다. 읽기 전용으로 원본을 보존합니다. " + ex.Message; }
@@ -73,13 +78,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         if (ReadOnly || Busy) { Inform("읽기 전용 또는 저장 중입니다."); return false; }
         if (editor is { HasPendingInputs: true } && !editor.TryApplyInputs()) return false;
-        var issues = SettingsValidator.ValidateStored(Current).Concat(SettingsValidator.ValidatePositions(Current, Positions)).ToArray();
+        var saving=SaveTransform(Current);
+        var issues = SettingsValidator.ValidateStored(saving).Concat(SettingsValidator.ValidatePositions(saving, Positions)).ToArray();
         if (issues.Length > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
         Busy = true; Notify();
         try
         {
             // Existing Step 2 snapshot is the atomic unit: settings and starting state cannot tear.
-            var next = Current with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
+            var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
             var committedPositions = CleanPositions(Current.Tracks, Positions, previousTracks: Current.Tracks, clearLoseTurns: true);
             await store.SaveAsync("configuration.json", new RosterSnapshot(next, committedPositions, [], 0, new([], [])), ct);
             Current = next; Positions = committedPositions; changed = false; IsFirstRun = false; Message = "저장했습니다. 다시 실행해도 이 설정이 유지됩니다."; return true;
@@ -90,6 +96,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         finally { Busy = false; Notify(); }
     }
     public bool SetMode(ScheduleMode mode) => Change(DefaultSettings.SelectMode(Current, mode));
+    public async Task<bool> RevertAsync()
+    {
+        if(ReadOnly||Busy)return false;
+        var saved=new SettingsViewModel(Root);await saved.LoadAsync();
+        if(saved.ReadOnly){Inform(saved.Message);return false;}
+        editor?.DiscardInputs();Current=saved.Current;Positions=saved.Positions;IsFirstRun=saved.IsFirstRun;changed=false;Message="저장하지 않은 입력을 버렸습니다.";Notify();return true;
+    }
     private static Settings WithPatternDefaults(Settings settings)
     {
         var rule=settings.Rules.FirstOrDefault(r=>r.Kind==RuleKind.MaxConsecutiveWork)

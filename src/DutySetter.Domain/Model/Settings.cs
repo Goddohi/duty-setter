@@ -16,4 +16,8 @@ public record Settings(
   bool AllowMultipleShiftsPerDay, int MaxShiftsPerDay, 
   StaffingMode Staffing,               
   DayOfWeek WeekStart,                 
-  OutputDefaults Output);
+  OutputDefaults Output)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ScheduleGrouping ScheduleGrouping {get;init;}
+}

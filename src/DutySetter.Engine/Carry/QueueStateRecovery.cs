@@ -59,13 +59,13 @@ public static class QueueStateRecovery
                 if (settings.Mode == ScheduleMode.Sequential && (manualMismatch || savedMismatch) && oldTrack is not null)
                 {
                     var last = actual.OrderBy(c => c.Date).LastOrDefault();
-                    if (last is not null) { var index = oldTrack.QueueWorkerIds.ToList().IndexOf(last.WorkerId!); next = oldTrack.QueueWorkerIds[(index + 1) % oldTrack.QueueWorkerIds.Count]; }
+                    if (last is not null) { next=SharedSeats.NextAfter(source!.Snapshot.Settings,last.Date,oldTrack.QueueWorkerIds,last.WorkerId!); }
                     else next = source?.Snapshot.OpeningPositions.QueueNext.GetValueOrDefault(track.Id) ?? track.QueueWorkerIds.FirstOrDefault();
                     // A deleted fulfillment must not silently consume a saved deferred turn.
                     // Pair against the complete replay trace: opening debt can already have been
                     // fulfilled, and the same worker can defer and fulfill again within this month.
                     var fulfillmentTurns = source is null ? new Dictionary<(DateOnly, string), DeferredTurn>()
-                        : MatchFulfillments(source.Snapshot.OpeningPositions, oldTrack, replay?.Events ?? source.TurnEvents);
+                        : MatchFulfillments(source.Snapshot.Settings, source.Snapshot.OpeningPositions, oldTrack, replay?.Events ?? source.TurnEvents);
                     foreach (var missing in expected.Where(c => c.FulfillsDeferredTurn && !actual.Any(x => SameAssignment(c, x))))
                     {
                         if (fulfillmentTurns.TryGetValue((missing.Date, missing.WorkerId!), out var turn))
@@ -106,7 +106,7 @@ public static class QueueStateRecovery
     }
 
     private static Dictionary<(DateOnly Date, string WorkerId), DeferredTurn> MatchFulfillments(
-        StartPositions opening, PatternTrack track, IReadOnlyList<TurnEvent> events)
+        Settings settings, StartPositions opening, PatternTrack track, IReadOnlyList<TurnEvent> events)
     {
         var pending = DeferredTurns.Ordered(opening.QueueDeferred.GetValueOrDefault(track.Id) ?? [])
             .ToDictionary(t => t.WorkerId, StringComparer.Ordinal);
@@ -120,7 +120,11 @@ public static class QueueStateRecovery
             switch (e.Kind)
             {
                 case TurnEventKind.Deferred:
-                    pending.TryAdd(e.WorkerId, new(e.WorkerId, e.Date, track.QueueWorkerIds.ToList().IndexOf(e.WorkerId)));
+                    // Reconstruct the seat's original queue position, not the partner's
+                    // individual position. Use the relationship active on the skip date.
+                    var leader = SharedSeats.Units(settings, e.Date, track.QueueWorkerIds)
+                        .FirstOrDefault(unit => unit.Contains(e.WorkerId))?[0] ?? e.WorkerId;
+                    pending.TryAdd(e.WorkerId, new(e.WorkerId, e.Date, track.QueueWorkerIds.ToList().IndexOf(leader)));
                     break;
                 case TurnEventKind.Fulfilled:
                     if (pending.Remove(e.WorkerId, out var turn)) matches[(e.Date, e.WorkerId)] = turn;

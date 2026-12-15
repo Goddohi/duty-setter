@@ -44,6 +44,7 @@ public sealed class RosterViewModel
     // Test-only injection points, deliberately absent from the UI.
     public IFairnessSolver? Solver { get; set; }
     public SearchBudget? Budget { get; set; }
+    public Func<GenerateInput, IFairnessSolver?, CancellationToken, GenerateResult> GenerateOperation { get; set; } = Generator.Generate;
     public RosterViewModel(SettingsViewModel settings) { this.settings = settings; store = new(settings.Root); }
     public static int DefaultSeed(string month, int version) => unchecked((int)StableHash.Compute(month + ":" + version.ToString(CultureInfo.InvariantCulture)));
     private static string DraftPath(string month) => $"drafts/{month}.json";
@@ -151,7 +152,7 @@ public sealed class RosterViewModel
         try
         {
             var input = new GenerateInput(YearMonth, settings.Current, Positions, Prior(), seed, Budget);
-            var result = await Task.Run(() => Generator.Generate(input, Solver, ct), ct);
+            var result = await Task.Run(() => GenerateOperation(input, Solver, ct), ct);
             ct.ThrowIfCancellationRequested();
             Status = result.Status; Report = result.Report;
             if (result.Draft is null) { Inform(string.Join("\n", result.Issues.Select(i => i.FieldPath + ": " + i.MessageKo))); return false; }
@@ -184,11 +185,17 @@ public sealed class RosterViewModel
             after.WorkerId is { } id && !Draft.Snapshot.Settings.Workers.Any(w => w.Id == id) ||
             after.ShiftTypeId is { } shift && !Draft.Snapshot.Settings.ShiftTypes.Any(s => s.Id == shift))) { Inform("이 달의 등록된 사람과 근무 유형을 선택해 주세요."); return false; }
         var cells = Draft.Cells.ToList();
-        if (before is not null && !cells.Remove(before)) return false;
+        if(before is not null){var unit=SharedSeats.Group(cells,Draft.Snapshot.Settings).FirstOrDefault(group=>group.Contains(before));if(unit is null)return false;foreach(var member in unit)cells.Remove(member);}
         if (after is { State: CellState.Shift } && cells.Any(c => c.State == CellState.Shift && c.Date == after.Date && c.WorkerId == after.WorkerId && c.ShiftTypeId == after.ShiftTypeId))
         { Inform("같은 날짜·사람·유형의 근무는 중복 입력할 수 없습니다."); return false; }
-        LastEditedCell = after is null ? null : after with { Origin = CellOrigin.Manual };
-        if (LastEditedCell is not null) cells.Add(LastEditedCell);
+        var editedCell = after is null ? null : after with { Origin = CellOrigin.Manual };
+        if(editedCell is {State:CellState.Shift,WorkerId:{ } person} edited&&SharedSeats.Partner(Draft.Snapshot.Settings,edited.Date,person) is { } partner)
+        {
+            if(cells.Any(c=>c.Date==edited.Date&&c.WorkerId==partner&&c.ShiftTypeId==edited.ShiftTypeId)){Inform("함께 근무할 상대가 이미 같은 근무에 배정되어 있습니다.");return false;}
+            cells.Add(edited with {WorkerId=partner});
+        }
+        LastEditedCell=editedCell;
+        if(editedCell is not null)cells.Add(editedCell);
         return await SaveEditedAsync(Draft with { Cells = cells.OrderBy(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ThenBy(c => c.ShiftTypeId, StringComparer.Ordinal).ToArray() });
     }
     public async Task<bool> ApplyCurrentSettingsAsync()

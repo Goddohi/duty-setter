@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DutySetter.Domain.Defaults;
 using DutySetter.Domain.Model;
 using DutySetter.Output;
@@ -12,6 +12,9 @@ public static class OutputSelfTest
     public static string Id(int n) => new Guid(n, 0, 0, new byte[8]).ToString();
     public static async Task<OutputDocument> RunAsync(MainWindow window, string directory, bool extended = false)
     {
+        // F-OWN is a historical generic-engine oracle; keep its stored same-day semantics.
+        var previousTransform=window.Session.SaveTransform;var previousGenerator=window.Roster.GenerateOperation;window.Session.SaveTransform=static value=>value;window.Roster.GenerateOperation=DutySetter.Engine.Generator.Generate;
+        try {
         string[] names = ["김하늘", "박지훈", "이서연", "최유진", "정하늘"];
         var s = DefaultSettings.Create() with {
             Workers = names.Select((name, i) => new Worker(Id(i + 1), name, i, false, [], null, null)).ToArray(),
@@ -64,6 +67,7 @@ public static class OutputSelfTest
         }
         await File.WriteAllTextAsync(Path.Combine(directory, "confirmed.json"), JsonSerializer.Serialize(window.Roster.Confirmed, DutySetter.Storage.JsonStore.Options));
         return calendar!;
+        }finally{window.Session.SaveTransform=previousTransform;window.Roster.GenerateOperation=previousGenerator;}
     }
 }
 

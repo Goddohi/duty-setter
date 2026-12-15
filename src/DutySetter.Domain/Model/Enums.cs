@@ -15,6 +15,7 @@ public enum TurnEventKind { Deferred, Fulfilled, Removed }
 public enum DateExceptionKind { Work, Off }
 
 public enum RelationKind { Together, Separate }
+public enum ScheduleGrouping { Separate, WeekendTogether, WeekdaySaturdayTogether, AllTogether }
 
 public enum Severity { Required, Recommended }
 

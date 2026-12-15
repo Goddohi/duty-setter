@@ -28,7 +28,9 @@ public static class Generator
             var demand = EngineContext.Demand(ctx);
             int seed = input.Seed ?? OperationalSeed(input.YearMonth, settings, positions);
             Expansion expansion; SolveTrace? trace = null; InfeasibilityReport? report = null;
-            if (settings.Mode == ScheduleMode.Sequential)
+            if(SharedSeats.Enabled(settings))
+                expansion=SequentialExpander.Expand(ctx,cancellationToken);
+            else if (settings.Mode == ScheduleMode.Sequential)
                 expansion = Adjuster.Apply(SequentialExpander.Expand(ctx, cancellationToken), ctx, cancellationToken);
             else
             {

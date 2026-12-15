@@ -24,6 +24,7 @@ public sealed class QueueExpander
     }
     public void Day(PatternTrack track, ResolvedDay day, ResolvedTrackDay resolved, List<RosterCell> cells, EvaluationContext ctx)
     {
+        if(SharedSeats.Enabled(ctx.Settings)){SharedDay(track,day,resolved,cells,ctx);return;}
         if (track.QueueWorkerIds.Count == 0) return;
         var count = resolved.Demand.Sum(d => d.Required);
         if (count == 0) return;
@@ -69,6 +70,44 @@ public sealed class QueueExpander
         }
         while (assigned++ < count) cells.Add(new(day.Date, null, shift, track.Id, CellState.Unfilled, CellOrigin.Generated));
         next[track.Id] = pointer; deferred[track.Id] = DeferredTurns.Ordered(keep).ToList();
+    }
+    private void SharedDay(PatternTrack track,ResolvedDay day,ResolvedTrackDay resolved,List<RosterCell> cells,EvaluationContext ctx)
+    {
+        var ids=track.QueueWorkerIds;if(ids.Count==0)return;
+        var s=ctx.Settings;var date=day.Date;var shift=track.QueueShiftTypeId!;int needed=resolved.Demand.Sum(d=>d.Required);if(needed==0)return;
+        var required=s.Rules.Where(r=>r.Enabled&&r.Severity==Severity.Required).Select(RosterEvaluator.CreateRule).ToArray();
+        bool leave=required.Any(r=>r.Kind==RuleKind.Unavailable),auto=s.Mode==ScheduleMode.Fairness||s.AdjustmentEnabled;
+        string Leader(string id){var other=SharedSeats.Partner(s,date,id);return other is not null&&ids.Contains(other)&&ids.ToList().IndexOf(other)<ids.ToList().IndexOf(id)?other:id;}
+        var leaders=ids.Select(Leader).Distinct(StringComparer.Ordinal).ToArray();
+        string[] Unit(string leader)=>SharedSeats.Partner(s,date,leader) is { } other?new[]{leader,other}:new[]{leader};
+        var pointer=Leader(next.GetValueOrDefault(track.Id,ids[0]));int start=Math.Max(0,Array.IndexOf(leaders,pointer));
+        var keep=deferred.GetValueOrDefault(track.Id,[]);var chosen=new HashSet<string>(StringComparer.Ordinal);int assigned=0;
+        bool Available(string[] unit)=>unit.All(id=>ids.Contains(id)&&s.Workers.FirstOrDefault(w=>w.Id==id) is {Archived:false} w&&EmploymentPeriod.Contains(w,date)&&(!leave||!w.UnavailableDates.Contains(date)));
+        bool Add(string leader,bool fulfillment)
+        {
+            var unit=Unit(leader);if(!Available(unit))return false;
+            var additions=unit.Select(id=>new RosterCell(date,id,shift,track.Id,CellState.Shift,CellOrigin.Generated,fulfillment&&keep.Any(d=>d.WorkerId==id))).ToArray();
+            var trial=cells.ToList();foreach(var c in additions){var candidate=new Candidate(date,c.WorkerId!,shift,track.Id);var prefix=new PartialRoster(trial);if(!new StructuralChecks().CanAssign(prefix,candidate,ctx).Allowed||required.Any(r=>!r.CanAssign(prefix,candidate,ctx).Allowed))return false;trial.Add(c);}
+            if(required.Where(r=>s.Rules.Any(config=>config.RuleId==r.RuleId&&config.Params is WorkRelationParams {SharedSlot:true})).Any(r=>r.Evaluate(new RosterView(trial),ctx).Any(v=>v.Dates.Contains(date)&&v.WorkerIds.Any(unit.Contains))))return false;
+            cells.AddRange(additions);chosen.Add(leader);assigned++;
+            foreach(var id in unit){if(keep.RemoveAll(d=>d.WorkerId==id)>0)Events.Add(new(date,track.Id,id,TurnEventKind.Fulfilled,null));}
+            return true;
+        }
+        if(leave&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)
+            foreach(var turn in DeferredTurns.Ordered(keep).ToArray()){if(assigned>=needed)break;var leader=Leader(turn.WorkerId);if(!chosen.Contains(leader))Add(leader,true);}
+        for(int scan=0;scan<leaders.Length&&assigned<needed;scan++)
+        {
+            int index=(start+scan)%leaders.Length;var leader=leaders[index];if(chosen.Contains(leader))continue;
+            var unit=Unit(leader);
+            if(!Available(unit))
+            {
+                if(leave&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)foreach(var id in unit.Where(id=>s.Workers.Any(w=>w.Id==id&&w.UnavailableDates.Contains(date))))if(!keep.Any(d=>d.WorkerId==id)){keep.Add(new(id,date,ids.ToList().IndexOf(leader)));Events.Add(new(date,track.Id,id,TurnEventKind.Deferred,"공동 자리 휴가·불가일"));}
+                continue;
+            }
+            bool added=Add(leader,false);if(added||!auto){pointer=leaders[(index+1)%leaders.Length];if(!added){cells.Add(new(date,null,shift,track.Id,CellState.Unfilled,CellOrigin.Generated));chosen.Add(leader);assigned++;}}
+        }
+        while(assigned++<needed)cells.Add(new(date,null,shift,track.Id,CellState.Unfilled,CellOrigin.Generated));
+        next[track.Id]=pointer;deferred[track.Id]=DeferredTurns.Ordered(keep).ToList();
     }
     public StartPositions Finish(StartPositions pattern) => pattern with
     {
