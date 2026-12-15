@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>근무 설정</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:inherit;text-decoration:none}
+input,select,button{font:inherit}
+.nav a:hover{background:#E8ECF6}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1B1F27; min-height: 820px; display: flex; flex-wrap: wrap; background: #F4F5F7">
+  <nav class="nav" aria-label="메뉴" style="flex: 1 1 220px; max-width: 240px; background: #FFFFFF; border-right: 1px solid #E3E6EB; padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-size: 20px; font-weight: 700; padding: 0 12px 24px">근무표</div>
+    <a href="Main.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">1. 명단</a>
+    <a href="Holidays.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">2. 휴일 관리</a>
+    <a href="Shifts.dc.html" style="padding: 12px; border-radius: 8px; background: #E8ECF6; color: #2447B8; font-weight: 700">3. 근무 설정</a>
+    <a href="Roster.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">4. 근무표</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 36px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div>
+      <h1 style="margin: 0; font-size: 28px">근무 설정</h1>
+      <p style="margin: 6px 0 0; color: #5B6270; font-size: 15px">평일 · 토요일 · 휴일마다 몇 교대로 돌릴지만 고르세요. 순서는 명단 순서대로 돌아갑니다.</p>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+      <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3">
+        <section style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+            <h2 style="margin: 0; font-size: 20px">{{ c.title }}</h2>
+            <span style="color: #5B6270; font-size: 13px">{{ c.hint }}</span>
+          </div>
+          <div aria-label="교대 방식" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #D5D9E0; border-radius: 8px; overflow: hidden">
+            <sc-for list="{{ c.modes }}" as="m" hint-placeholder-count="4">
+              <button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="height: 44px; border: 0; border-right: 1px solid #E3E6EB; background: {{ m.bg }}; color: {{ m.fg }}; font-weight: {{ m.weight }}; font-size: 14px; cursor: pointer">{{ m.label }}</button>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{ c.shifts }}" as="s" hint-placeholder-count="3">
+              <div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) 76px; gap: 8px; align-items: center; padding: 10px 12px; background: #F8F9FB; border-radius: 8px; font-size: 14px">
+                <span style="font-weight: 700">{{ s.name }}</span>
+                <span style="color: #4A5160; font-variant-numeric: tabular-nums">{{ s.time }}</span>
+                <label style="display: flex; align-items: center; gap: 4px; color: #4A5160">
+                  <input type="number" min="1" max="9" value="{{ s.count }}" aria-label="인원" style="width: 44px; height: 34px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 6px; box-sizing: border-box">명
+                </label>
+              </div>
+            </sc-for>
+            <sc-if value="{{ c.isOff }}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 18px 12px; background: #F8F9FB; border-radius: 8px; color: #5B6270; font-size: 14px; text-align: center">이 날은 근무를 넣지 않습니다.</div>
+            </sc-if>
+          </div>
+          <div style="margin-top: auto; padding-top: 12px; border-top: 1px solid #EEF0F3; color: #4A5160; font-size: 14px">하루 필요 인원 <strong style="color: #1B1F27">{{ c.total }}명</strong></div>
+        </section>
+      </sc-for>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 18px 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center; font-size: 15px">
+      <h2 style="margin: 0; font-size: 16px">기본 규칙</h2>
+      <label style="display: flex; align-items: center; gap: 8px">배정 방식 <select aria-label="배정 방식" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 8px; padding: 0 10px"><option selected>필요할 때 자동 조정</option><option>명단 순서 엄격</option></select></label>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 44px"><input type="checkbox" checked="{{ true }}" style="width: 18px; height: 18px">야간 다음 날은 쉬기</label>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 44px"><input type="checkbox" checked="{{ true }}" style="width: 18px; height: 18px">근무 횟수 고르게</label>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 44px"><input type="checkbox" checked="{{ true }}" style="width: 18px; height: 18px">휴일 근무 고르게</label>
+      <a href="Roster.dc.html" style="margin-left: auto; height: 44px; padding: 0 22px; border-radius: 8px; background: #2447B8; color: #FFFFFF; font-weight: 700; display: inline-flex; align-items: center">근무표 만들기 →</a>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { weekday: 3, saturday: 2, holiday: 2 }; }
+  renderVals() {
+    const presets = {
+      3: [{ name: '주간', time: '07:00 – 15:00', count: 1 }, { name: '저녁', time: '15:00 – 23:00', count: 1 }, { name: '야간', time: '23:00 – 07:00', count: 1 }],
+      2: [{ name: '주간', time: '08:00 – 20:00', count: 1 }, { name: '야간', time: '20:00 – 08:00', count: 1 }],
+      1: [{ name: '당직', time: '09:00 – 다음날 09:00', count: 1 }],
+      0: []
+    };
+    const labels = [[3, '3교대'], [2, '2교대'], [1, '당직'], [0, '없음']];
+    const make = (key, title, hint) => {
+      const v = this.state[key];
+      const shifts = presets[v];
+      return {
+        title, hint, shifts, isOff: v === 0,
+        total: shifts.reduce((a, s) => a + s.count, 0),
+        modes: labels.map(([n, label]) => ({
+          label, pressed: v === n ? 'true' : 'false',
+          bg: v === n ? '#2447B8' : '#FFFFFF', fg: v === n ? '#FFFFFF' : '#4A5160', weight: v === n ? 700 : 400,
+          pick: () => this.setState({ [key]: n })
+        }))
+      };
+    };
+    return {
+      cards: [
+        make('weekday', '평일', '월 – 금'),
+        make('saturday', '토요일', '토'),
+        make('holiday', '휴일', '일요일 · 공휴일')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>휴일 관리</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:inherit;text-decoration:none}
+input,select,button{font:inherit}
+.nav a:hover{background:#E8ECF6}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1B1F27; min-height: 820px; display: flex; flex-wrap: wrap; background: #F4F5F7">
+  <nav class="nav" aria-label="메뉴" style="flex: 1 1 220px; max-width: 240px; background: #FFFFFF; border-right: 1px solid #E3E6EB; padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-size: 20px; font-weight: 700; padding: 0 12px 24px">근무표</div>
+    <a href="Main.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">1. 명단</a>
+    <a href="Holidays.dc.html" style="padding: 12px; border-radius: 8px; background: #E8ECF6; color: #2447B8; font-weight: 700">2. 휴일 관리</a>
+    <a href="Shifts.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">3. 근무 설정</a>
+    <a href="Roster.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">4. 근무표</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 36px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 28px">휴일 관리</h1>
+        <p style="margin: 6px 0 0; color: #5B6270; font-size: 15px">공휴일은 자동으로 들어옵니다. 회사 휴일이나 근무일로 바꿀 날만 추가하세요.</p>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <button type="button" aria-label="이전 해" style="width: 44px; height: 44px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF">‹</button>
+        <div style="font-size: 18px; font-weight: 700; padding: 0 8px">2026년</div>
+        <button type="button" aria-label="다음 해" style="width: 44px; height: 44px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF">›</button>
+      </div>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 18px 24px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+      <h2 style="margin: 0 12px 0 0; font-size: 16px">날짜 추가</h2>
+      <input type="date" aria-label="날짜" value="2026-12-31" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px">
+      <input type="text" aria-label="이름" value="창립기념일" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 12px; width: 180px">
+      <div role="radiogroup" aria-label="종류" style="display: flex; border: 1px solid #D5D9E0; border-radius: 8px; overflow: hidden">
+        <button type="button" aria-pressed="true" style="height: 40px; padding: 0 16px; border: 0; background: #2447B8; color: #FFFFFF; font-weight: 700">휴일로</button>
+        <button type="button" aria-pressed="false" style="height: 40px; padding: 0 16px; border: 0; background: #FFFFFF; color: #4A5160">근무일로</button>
+      </div>
+      <button type="button" style="height: 42px; padding: 0 18px; border: 0; border-radius: 6px; background: #1B1F27; color: #FFFFFF; font-weight: 700">추가</button>
+    </section>
+
+    <div style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 15px; min-width: 640px">
+        <thead>
+          <tr style="background: #F8F9FB; color: #5B6270; text-align: left">
+            <th style="padding: 14px 20px; font-weight: 500; width: 160px">날짜</th>
+            <th style="padding: 14px 12px; font-weight: 500">이름</th>
+            <th style="padding: 14px 12px; font-weight: 500; width: 140px">구분</th>
+            <th style="padding: 14px 20px; font-weight: 500; width: 120px">사용</th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{ days }}" as="d" hint-placeholder-count="10">
+            <tr style="border-top: 1px solid #EEF0F3">
+              <td style="padding: 12px 20px; font-variant-numeric: tabular-nums">{{ d.date }}</td>
+              <td style="padding: 12px 12px; font-weight: 500">{{ d.name }}</td>
+              <td style="padding: 12px 12px"><span style="padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 500; background: {{ d.tagBg }}; color: {{ d.tagFg }}">{{ d.tag }}</span></td>
+              <td style="padding: 8px 20px"><label style="display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer"><input type="checkbox" checked="{{ d.on }}" style="width: 18px; height: 18px"><span style="color: #5B6270; font-size: 14px">{{ d.onText }}</span></label></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pub = { tag: '공휴일', tagBg: '#EEF0F3', tagFg: '#3A414D', on: true, onText: '휴일' };
+    const add = { tag: '직접 추가', tagBg: '#E3EEFF', tagFg: '#1F4AA8', on: true, onText: '휴일' };
+    const work = { tag: '근무일로 변경', tagBg: '#FFF0E0', tagFg: '#8A4A00', on: true, onText: '근무' };
+    return {
+      days: [
+        { date: '2026.10.03 (토)', name: '개천절', ...pub },
+        { date: '2026.10.05 (월)', name: '개천절 대체공휴일', ...pub, on: false, onText: '평일처럼 근무' },
+        { date: '2026.10.09 (금)', name: '한글날', ...pub },
+        { date: '2026.12.19 (토)', name: '연말 특별 근무', ...work },
+        { date: '2026.12.24 (목)', name: '성탄 전날', ...add },
+        { date: '2026.12.25 (금)', name: '성탄절', ...pub },
+        { date: '2026.12.31 (목)', name: '창립기념일', ...add }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
