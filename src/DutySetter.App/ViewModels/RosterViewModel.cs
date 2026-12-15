@@ -112,6 +112,31 @@ public sealed class RosterViewModel
         Positions = positions; PositionsConfirmed = true; Inform("다음 차례·보류 목록·패턴 위치를 확인했습니다."); return true;
     }
     public void Cancel() { generation?.Cancel(); }
+    public async Task<bool> SaveOutputAsync(OutputOptions options)
+    {
+        if (Busy || ReadOnly || RecalculationRequired || Draft is null) return false;
+        try { options = DutySetter.Output.OutputModel.Normalize(options); }
+        catch (ArgumentException ex) { Inform(ex.Message); return false; }
+        Busy = true; Changed?.Invoke();
+        try
+        {
+            if (Confirmed is { } original)
+            {
+                var updated = original with { Output = options };
+                await store.SaveBatchAsync(new Dictionary<string, object?> { [ConfirmedPath(YearMonth)] = updated });
+                Confirmed = updated; Draft = AsDraft(updated);
+                var index = history.FindIndex(h => h.YearMonth == YearMonth); if (index >= 0) history[index] = updated;
+            }
+            else
+            {
+                var updated = Draft with { Output = options };
+                await store.SaveBatchAsync(new Dictionary<string, object?> { [DraftPath(YearMonth)] = updated }); Draft = updated;
+            }
+            Inform("이 달의 제목·색상·출력 형태를 저장했습니다."); return true;
+        }
+        catch (Exception ex) when (StorageError(ex)) { RecalculationRequired |= store.HasPendingBatch; Inform("출력 설정을 저장하지 못했습니다. 원본은 유지됩니다. " + ex.Message); return false; }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
     public async Task<bool> GenerateAsync(bool different = false)
     {
         if (Busy || ReadOnly || settings.ReadOnly || RecalculationRequired) return false;

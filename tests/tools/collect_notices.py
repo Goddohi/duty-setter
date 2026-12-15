@@ -14,8 +14,11 @@ for key,info in sorted(assets['libraries'].items()):
   if f.is_file() and any(x in f.name.lower() for x in ['license','notice','copying']) and f.suffix.lower() not in ['.dll','.xml']:
    (out/f'{name}-{version}-{f.name}').write_bytes(f.read_bytes())
 (root/'publish/win-x64/THIRD-PARTY-NOTICES.md').write_bytes((root/'THIRD-PARTY-NOTICES.md').read_bytes())
-for name in ['microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64']:
- folder=cache/name/'10.0.1'
+config=json.loads((root/'publish/win-x64/DutySetter.App.runtimeconfig.json').read_text(encoding='utf-8'))
+for framework in config['runtimeOptions'].get('includedFrameworks',[]):
+ name={'Microsoft.NETCore.App':'microsoft.netcore.app.runtime.win-x64','Microsoft.WindowsDesktop.App':'microsoft.windowsdesktop.app.runtime.win-x64'}.get(framework['name'])
+ if not name: continue
+ folder=cache/name/framework['version']
  for f in folder.glob('*'):
   if f.is_file() and ('license' in f.name.lower() or 'notice' in f.name.lower()):
    (out/f'{name}-{f.name}').write_bytes(f.read_bytes())

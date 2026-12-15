@@ -29,6 +29,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DutySetter.Storage.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DutySetter.App.UiTests", "tests\DutySetter.App.UiTests\DutySetter.App.UiTests.csproj", "{388D0A5B-25CD-4D8A-8017-CAE7EF0A7309}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DutySetter.Output.Tests", "tests\DutySetter.Output.Tests\DutySetter.Output.Tests.csproj", "{2135F369-1B86-465E-BC63-6BE3511A662F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -171,6 +173,18 @@ Global
 		{388D0A5B-25CD-4D8A-8017-CAE7EF0A7309}.Release|x64.Build.0 = Release|Any CPU
 		{388D0A5B-25CD-4D8A-8017-CAE7EF0A7309}.Release|x86.ActiveCfg = Release|Any CPU
 		{388D0A5B-25CD-4D8A-8017-CAE7EF0A7309}.Release|x86.Build.0 = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|x64.Build.0 = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Debug|x86.Build.0 = Debug|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|x64.ActiveCfg = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|x64.Build.0 = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|x86.ActiveCfg = Release|Any CPU
+		{2135F369-1B86-465E-BC63-6BE3511A662F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -187,5 +201,6 @@ Global
 		{3BE30B21-339D-4AFC-BBB7-58DE0C53B5E1} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{A720DBEA-1CC9-4276-878D-8B0EAF420507} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{388D0A5B-25CD-4D8A-8017-CAE7EF0A7309} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{2135F369-1B86-465E-BC63-6BE3511A662F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

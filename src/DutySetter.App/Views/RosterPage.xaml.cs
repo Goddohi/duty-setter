@@ -34,6 +34,7 @@ public partial class RosterPage : UserControl
         actions.Children.Add(FlowUi.Button("RegenerateRoster", "전체 다시 생성", async () => await vm.GenerateAsync()));
         actions.Children.Add(FlowUi.Button("DifferentRoster", "다른 결과로 다시 생성", async () => await vm.GenerateAsync(true)));
         actions.Children.Add(FlowUi.Button("GoGenerate", "다른 달 선택·만들기", () => navigate("Generate"))); Body.Children.Add(actions);
+        actions.Children.Add(FlowUi.Button("GoOutput", "확정·출력으로", () => navigate("Output")));
         status = FlowUi.Id(FlowUi.Text(""), "RosterMessage"); Body.Children.Add(status);
         var split = new Grid(); split.ColumnDefinitions.Add(new()); split.ColumnDefinitions.Add(new() { Width = new(276) });
         split.Children.Add(grid); Grid.SetColumn(inspector, 1); inspector.Margin = new(24, 0, 0, 0); split.Children.Add(inspector); Body.Children.Add(split); Body.Children.Add(warnings);

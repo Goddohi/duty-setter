@@ -1,5 +1,7 @@
 # Step 3 생성 엔진 — 구현·검증 결과
 
+> TRX 경로의 `*`는 사용자명·PC명이 포함된 자동 생성 접두어를 생략한 glob 표기입니다.
+
 작업일: 2026-12-04. WPF worktree / 브랜치 `WPF`, 시작 커밋 `77df18c` (`4d4a6f8`의 Step 2 위).
 
 근거는 develop worktree의 `docs/plans/duty-setter-plan.md` Step 3와 §5, QA worktree의 `docs/qa/customization-matrix.md`입니다. 두 원문과 시험 기대값은 수정하지 않았습니다. 커밋·푸시·PR은 수행하지 않았습니다.
@@ -95,7 +97,7 @@ T01/T02/T07 등의 기존 Domain 입력 판정은 전체 솔루션 회귀로 유
 ## 현재 앱 실행 명령
 
 ```powershell
-Set-Location '.'
+# 저장소 루트에서 실행
 dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release
 ```
 
@@ -117,8 +119,8 @@ dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release
 
 커버리지 XML: `artifacts/step3/final-coverage2/295cacbb-ab9b-4285-8519-9cbde7a331bb/coverage.cobertura.xml`.
 
-- `artifacts/step3/final-release/최경태_DESKTOP-JOKP432_2026-12-04_02_20_03.trx`: 통과 163, 실패 0, 미실행 0.
-- `artifacts/step3/final-release/최경태_DESKTOP-JOKP432_2026-12-04_02_20_04.trx`: 통과 161, 실패 0, 미실행 0.
+- `artifacts/step3/final-release/*_2026-12-04_02_20_03.trx`: 통과 163, 실패 0, 미실행 0.
+- `artifacts/step3/final-release/*_2026-12-04_02_20_04.trx`: 통과 161, 실패 0, 미실행 0.
 
 최종 일반 실행의 원시 실측(밀리초, 프로파일러/커버리지 미적용):
 
@@ -256,8 +258,8 @@ git diff --check
 
 전체 시험 TRX:
 
-- `artifacts/step3/reinforcement-20261210/최경태_DESKTOP-JOKP432_2026-12-10_01_04_07.trx`: 164 통과 / 0 실패 / 0 미실행.
-- `artifacts/step3/reinforcement-20261210/최경태_DESKTOP-JOKP432_2026-12-10_01_04_08.trx`: 161 통과 / 0 실패 / 0 미실행.
+- `artifacts/step3/reinforcement-20261210/*_2026-12-10_01_04_07.trx`: 164 통과 / 0 실패 / 0 미실행.
+- `artifacts/step3/reinforcement-20261210/*_2026-12-10_01_04_08.trx`: 161 통과 / 0 실패 / 0 미실행.
 
 Step 1 패키지 출력용 `verify_xlsx.py`는 이번 Domain 검증 보강 범위에서 재실행하지 않았습니다. 출력·실제 파일 저장·UI 통합의 미확인 항목과 G1/G2 규모 제한은 앞 절 그대로입니다. 재현 가능한 전체 시험·빌드·아키텍처/금지 API/결정성 검증 결과는 위 표와 같습니다.
 
@@ -316,8 +318,8 @@ git diff --check
 
 전체 솔루션: **374 통과 / 0 실패 / 0 건너뜀** (Domain 164, Engine 210). 아래 로그는 수정 완료 후 한 번의 전체 실행 결과입니다.
 
-- `artifacts/step3/qa-defects/final/최경태_DESKTOP-JOKP432_2026-12-10_01_19_54.trx`: 통과 164 / 실패 0 / 미실행 0.
-- `artifacts/step3/qa-defects/final/최경태_DESKTOP-JOKP432_2026-12-10_01_20_22.trx`: 통과 210 / 실패 0 / 미실행 0.
+- `artifacts/step3/qa-defects/final/*_2026-12-10_01_19_54.trx`: 통과 164 / 실패 0 / 미실행 0.
+- `artifacts/step3/qa-defects/final/*_2026-12-10_01_20_22.trx`: 통과 210 / 실패 0 / 미실행 0.
 
 | 최종 검증 | 실제 결과 |
 |---|---|

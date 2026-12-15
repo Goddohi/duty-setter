@@ -1,5 +1,7 @@
 # Step 4 — 저장소와 설정 화면 결과
 
+> TRX 경로의 `*`는 사용자명·PC명이 포함된 자동 생성 접두어를 생략한 glob 표기입니다.
+
 작업일: 2026-12-10. WPF worktree/브랜치 `WPF`. 시작 시 깨끗한 작업 트리와 Step 3 커밋 `1b25d05`, `4e935ed`, `9ff2272`를 확인했습니다. 커밋·푸시는 하지 않았습니다.
 
 ## 구현과 사용 방법
@@ -7,7 +9,7 @@
 기존 MainWindow를 실제 설정 앱으로 연결했습니다. 첫 실행 안내, Workers·ShiftTypes·DayClasses·Pattern·QueueEditor·Rules·SchedulePolicy·Holidays·DateExceptions·WorkRelations 11개 페이지를 사용할 수 있습니다. 화면의 **반영** 버튼으로 먼저 확인할 수 있으며, 위쪽 **변경 내용 저장**은 반영 전 입력도 검증·반영한 뒤 함께 저장합니다. 반영 전 입력을 버리고 이동하거나 닫으려면 확인이 필요합니다. 저장하지 않은 변경 내용과 저장 실패를 표시하고, 실패한 편집 내용은 남겨 다시 저장할 수 있습니다. 닫을 때 미저장 변경을 확인합니다.
 
 ```powershell
-Set-Location '.'
+# 저장소 루트에서 실행
 dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release
 ```
 
@@ -102,10 +104,10 @@ Step 5 생성·달력·수동 수정·확정·현재 설정 적용, Step 6 제�
 
 전체: **407 통과 / 0 실패 / 0 건너뜀**. Domain 164, Engine 210, Storage 11, WPF UI 22입니다.
 
-- `artifacts/step4/release-final/최경태_DESKTOP-JOKP432_2026-12-10_01_53_59.trx`: 164 통과 / 0 실패 / 0 미실행.
-- `artifacts/step4/release-final/최경태_DESKTOP-JOKP432_2026-12-10_01_54_00.trx`: 11 통과 / 0 실패 / 0 미실행.
-- `artifacts/step4/release-final/최경태_DESKTOP-JOKP432_2026-12-10_01_54_00[1].trx`: 210 통과 / 0 실패 / 0 미실행.
-- `artifacts/step4/release-final/최경태_DESKTOP-JOKP432_2026-12-10_01_54_01.trx`: 22 통과 / 0 실패 / 0 미실행.
+- `artifacts/step4/release-final/*_2026-12-10_01_53_59.trx`: 164 통과 / 0 실패 / 0 미실행.
+- `artifacts/step4/release-final/*_2026-12-10_01_54_00.trx`: 11 통과 / 0 실패 / 0 미실행.
+- `artifacts/step4/release-final/*_2026-12-10_01_54_00[1].trx`: 210 통과 / 0 실패 / 0 미실행.
+- `artifacts/step4/release-final/*_2026-12-10_01_54_01.trx`: 22 통과 / 0 실패 / 0 미실행.
 
 | 최종 검증 | 실제 결과 |
 |---|---|
@@ -237,10 +239,10 @@ dotnet publish src/DutySetter.App/DutySetter.App.csproj -c Release --no-restore 
 
 전체 **432 통과 / 0 실패 / 0 건너뜀** (Domain 164, Engine 210, Storage 16, WPF UI 42). 최종 실행 결과:
 
-- `artifacts/step4/qa-fixes/release-final/최경태_DESKTOP-JOKP432_2026-12-10_02_29_03.trx`: 통과 16 / 실패 0 / 미실행 0.
-- `artifacts/step4/qa-fixes/release-final/최경태_DESKTOP-JOKP432_2026-12-10_02_29_03[1].trx`: 통과 164 / 실패 0 / 미실행 0.
-- `artifacts/step4/qa-fixes/release-final/최경태_DESKTOP-JOKP432_2026-12-10_02_29_03[2].trx`: 통과 210 / 실패 0 / 미실행 0.
-- `artifacts/step4/qa-fixes/release-final/최경태_DESKTOP-JOKP432_2026-12-10_02_29_05.trx`: 통과 42 / 실패 0 / 미실행 0.
+- `artifacts/step4/qa-fixes/release-final/*_2026-12-10_02_29_03.trx`: 통과 16 / 실패 0 / 미실행 0.
+- `artifacts/step4/qa-fixes/release-final/*_2026-12-10_02_29_03[1].trx`: 통과 164 / 실패 0 / 미실행 0.
+- `artifacts/step4/qa-fixes/release-final/*_2026-12-10_02_29_03[2].trx`: 통과 210 / 실패 0 / 미실행 0.
+- `artifacts/step4/qa-fixes/release-final/*_2026-12-10_02_29_05.trx`: 통과 42 / 실패 0 / 미실행 0.
 
 | 확인 | 결과 |
 |---|---|

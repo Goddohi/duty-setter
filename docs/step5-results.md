@@ -130,7 +130,7 @@ docs/step5-results.md
 실행 명령:
 
 ```powershell
-Set-Location '.'
+# 저장소 루트에서 실행
 dotnet run --project .\src\DutySetter.App\DutySetter.App.csproj -c Release
 ```
 
