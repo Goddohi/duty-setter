@@ -76,7 +76,7 @@ public class QaStep5DefectTests
         await Create(vm, EmptyPositions); await Create(vm, EmptyPositions, "2027-01");
         var store = new JsonStore(session.Root); var january = vm.Draft! with { Snapshot = vm.Draft!.Snapshot with { Seed = 100 } }; await store.SaveAsync("drafts/2027-01.json", january);
         Assert.True(await vm.OpenMonthAsync("2026-12")); var december = await File.ReadAllBytesAsync(Path.Combine(session.Root, "drafts/2026-12.json"));
-        var page = new SimpleRosterPage(vm, session); await page.Ready; UiThread.Click(page, "NextMonth"); await page.LastOperation;
+        vm.SelectInitialPositions=p=>Task.FromResult<StartPositions?>(p); var page = new SimpleRosterPage(vm, session); await page.Ready; UiThread.Click(page, "NextMonth"); await page.LastOperation;
         UiThread.Click(page, "GenerateRoster"); await page.LastOperation; Assert.Equal("2027-01", vm.YearMonth); Assert.Equal(101, vm.Draft!.Snapshot.Seed);
         Assert.Equal(december, await File.ReadAllBytesAsync(Path.Combine(session.Root, "drafts/2026-12.json")));
     });
@@ -93,11 +93,11 @@ public class QaStep5DefectTests
             UiThread.Click(w, $"2026-12-{day:00}_{I(original)}_{I("weekday")}");
             if (kind == RelationKind.Together) UiThread.Click(w, "RemoveCell");
             else { UiThread.Find<ComboBox>(w, "EditWorker").SelectedValue = I("B"); UiThread.Click(w, "ApplyCell"); }
-            await Wait(w.Roster); var violations = w.Roster.Evaluation!.Violations; Assert.Equal(count, violations.Count);
+            await ((SimpleRosterPage)((ContentControl)w.FindName("PageHost")).Content).LastOperation; var violations = w.Roster.Evaluation!.Violations; Assert.Equal(count, violations.Count);
             if (count == 1) { var v = Assert.Single(violations); Assert.Equal(I("BC"), v.RuleId); Assert.Equal(new[] { D(day) }, v.Dates); Assert.Equal(new[] { I("B"), I("C") }.Order(), v.WorkerIds.Order());
                 if (kind == RelationKind.Separate) Assert.Equal(new[] { I("B"), I("C") }.Order(), v.Cells.Select(c => c.WorkerId!).Order());
                 Assert.NotNull(UiThread.Find<Button>(w, $"Violation_{I("BC")}_2026-12-{day:00}")); }
-            UiThread.Click(w, "ConfirmRoster"); await Wait(w.Roster); var reload = new RosterViewModel(w.Session); Assert.True(await reload.OpenMonthAsync("2026-12")); Assert.Equal(count, reload.RetainedViolations.Count);
+            UiThread.Click(w, "ConfirmRoster"); await ((SimpleRosterPage)((ContentControl)w.FindName("PageHost")).Content).LastOperation; var reload = new RosterViewModel(w.Session); Assert.True(await reload.OpenMonthAsync("2026-12")); Assert.Equal(count, reload.RetainedViolations.Count);
         } finally { w.Close(); }
     });
     [Fact] public Task T28_UnconfirmFailedFollowingSaveCanRetryWithoutChangingFollowingCells() => UiThread.Run(async () => {

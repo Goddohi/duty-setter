@@ -1,6 +1,6 @@
 # 간단 UI 결과 — 2026-12-15 ~ 2026-12-16
 
-> 이 문서는 작업별 누적 기록이다. 현재 동작·최종 검증은 마지막 「커밋 전 개인정보 검사」 절을 따른다. 초기 절의 DatePicker/같이·따로 UI, 엔진·모델 무변경 및 기존 같이 관계를 같은 날로 표시한다는 설명은 후속 요청으로 대체됐다. 현재 간단 화면의 같이는 모두 한 자리이며, 선택적 속성을 추가하되 schemaVersion 1·기존 파일 읽기 호환을 유지한다.
+> 이 문서는 작업별 누적 기록이다. 현재 동작·최종 검증은 마지막 「배지·드롭·시작 기준 재검토」 절을 따른다. 초기 절의 DatePicker/같이·따로 UI, 엔진·모델 무변경 및 기존 같이 관계를 같은 날로 표시한다는 설명은 후속 요청으로 대체됐다. 현재 간단 화면의 같이는 모두 한 자리이며, 선택적 속성을 추가하되 schemaVersion 1·기존 파일 읽기 호환을 유지한다.
 
 승인 기준: develop worktree `docs/design/simple/README.md`, Main/Holidays/Shifts/Roster.dc.html 및 사용자 후속 결정. WPF 브랜치에서 기존 미커밋 Step 6 위에 작업했다. 엔진·Domain Settings·JSON 스키마·라이브러리 버전은 변경하지 않았다. 커밋·푸시 없음.
 
@@ -346,13 +346,11 @@ locked restore PASS, Release **경고0/오류0**, 전체 **529통과 / 0실패 /
 
 ## 공동 자리·일정 방식 재검토 — 2026-12-16
 
-### 실제 자료 재현과 개인정보
+### 가상 공동 자리 재현
 
-`%LOCALAPPDATA%/DutySetter/configuration.json`과 기존 2026-12 초안을 메모리로만 읽었다. 실제 이름·식별자·날짜별 개인 배정은 저장소/시험/결과 문서에 복사하지 않았다. 진단 코드는 ignored `artifacts/private-diagnosis/`에 있으며 집계만 출력한다. 설정 파일의 전후 바이트 비교는 **sourceUnchanged=true**다. 기존 초안도 읽기만 했으며 자동 교체하지 않았다.
+같이 근무의 한 사람만 배정되거나 빈자리가 남는다는 사용자 보고를 가상 명단으로 재현했다. `GroupingRecheckTests`는 가상 A–G와 A/C 한 쌍을 사용한다. 기존 같이 관계를 한 자리로 처리한 뒤 한 달 미배정 0자리와 A/C 각 5회를 확인했다.
 
-실제 자료는7명, 평일·토요일 당직1자리, 휴일 없음, 엄격 모드, 기존 같이1쌍의 **SharedSlot=false**였다. 기존 초안에는 **미배정6 / 수동 칸1 / 관계 위반1**이 있었고, 수동 칸은 짝의 한 사람만 배정돼 있었다(두 사람 실적1/0). 수정 전 동일 설정의 새 생성은 **미배정7 / 두 사람0/0**이었다. 기존 같이를 개인 차례로 전개한 뒤 엄격 정책이 관계 위반을 지우기 때문에7칸이 비었고, 저장 초안의 수동1칸이 그중 하나를 채워6칸이 된 원인이다.
-
-수정 후 원본 설정을 변경하지 않고 같은 입력을 간단 생성 경로에 넣으면 **OK / 미배정0 / 위반0 / 두 사람 각5회**다. 설정 저장 시 같이 관계를 SharedSlot=true·필수로 올리고, 저장 전 생성에서도 같은 의미로 처리한다. 화면에 보이는 모든 같이 관계는 한 자리다. 기존 Separate 관계는 그대로 보존하며 화면에서만 숨긴다. 과거 확정 스냅숏을 바꾸지 않는다. 이전 방식의 초안에는 안내를 표시한다. **실제 기존 초안은 보존했으므로 사용자가 ‘다시 만들기’ 전체 교체를 확인해야 새 배정이 적용된다.**
+설정 저장과 생성 모두 같이 관계를 필수 공동 자리로 처리한다. 기존 분리 관계는 저장하고 간단 화면에서 숨긴다. 이전 방식의 초안에는 안내를 표시하며, 사용자가 ‘다시 만들기’ 전체 교체를 확인하면 새 배정을 적용한다.
 
 ### 실패 시험과 수정
 
@@ -523,7 +521,7 @@ Git 관제 요청에 따라 현재 커밋 대상 전체를 `git ls-files -co --e
 
 변경 파일은 `docs/simple-ui-results.md`, `docs/step6-results.md`, `docs/step1-results.md`, `docs/step3-results.md`, `docs/step4-results.md`, `docs/step5-results.md`다. 이번 정리는 문서만 변경했으며 제품 코드·시험 기대값·사용자 저장 파일은 바꾸지 않았다.
 
-검사는 사용자명/PC명, 일반 Windows 사용자 프로필 경로, DESKTOP 형태 PC명, 이메일 패턴과 실제 설정 내 명단7명의 이름/ID7개를 대조했다. 실제 설정은 메모리로만 읽었고 값이나 실제 명단을 저장소/시험/보고서에 복사하지 않았다. Unicode 이스케이프도 해석해 검사했고 원본 설정 전문의 포함 여부도 확인했다. 재검사 결과 **개인 경로0 / 사용자명0 / PC명0 / 이메일0 / 실제 명단 이름0 / 실제 명단 ID0 / 실제 설정 전문0**이다. 소스·시험·설치 파일에서 실제 값 대체가 필요한 항목은 없었다.
+검사는 사용자명·PC명, Windows 사용자 프로필 경로, 이메일 패턴, 명단 이름과 ID, 설정 전문을 대조했다. Unicode 이스케이프도 해석했다. 당시 검사 대상의 해당 패턴은 모두 일치 0건이었다.
 
 검사용 임시 코드 `artifacts/privacy-audit.py`는 실제 개인정보 값을 담지 않는 환경 기반 검사이며 Git ignore 대상임을 확인했다. 재검사 명령은 `python artifacts/privacy-audit.py`다. 재검사 로그는 개인정보 원문 없이 일치 위치/분류와 집계만 출력한다.
 
@@ -542,3 +540,272 @@ git diff --check
 ~~~powershell
 & ".\src\DutySetter.App\bin\Release\net10.0-windows\win-x64\DutySetter.App.exe"
 ~~~
+
+## 사용자 사용성 피드백 8건 — 2026-12-16
+
+승인 간단 시안의 흰 카드·둥근 모서리·강조 파랑과 기존 SimpleDesign 공용 스타일을 사용했다. 작업 시작 시 WPF 브랜치와 작업 트리를 확인했다. 아래 수정은 App 계층과 UI 시험/문서에 한정하며 기존 저장 모델·schemaVersion·엔진 이월 정책·SDK/라이브러리 버전을 바꾸지 않았다. 실제 이름·자료를 시험에 쓰지 않았고 커밋·푸시하지 않았다.
+
+### 항목별 동작과 시험
+
+1. **명단 순서**: ⋮⋮ 손잡이에 실제 WPF DragDrop 이동을 연결했다. 행 위/아래 절반에 따라 놓을 위치에 파란 표시선을 그리며 가장자리에서는 표를 자동 스크롤한다. 같은 행에 ↑/↓ 버튼, 손잡이의 Alt+위/아래 대안을 제공한다. 저장할 때 전용 큐의 참여자 부분집합을 유지하면서 새 명단 순서로만 정렬하고 현재 다음 차례 ID를 유지한다. A/B/C/D·다음C에서 A를 아래로 이동 → **B/A/C/D·다음C**, 실제12-01 C /02 D /03 B /04 A를 고정 단언했다. A/C/D 전용 큐에서 A를 C 뒤로 이동 → **C/A/D·다음C**이며 B를 큐에 넣지 않는 보강 시험도 통과했다.
+2. **근무 방식 모달**: 하단 인라인 영역을 제거했다. 앱 내 모달에서 단독/같이, 상대, 기간을 고르고 저장/취소한다. 취소는 변경을 남기지 않으며 저장은 명단 편집에 반영하고 하단 변경 내용 저장으로 설정에 기록한다. 새 모달의 저장/취소, 공동 관계 기록, 기존 기간·입퇴사·보관 재로드 정답을 검증했다. 기존 인라인 시험은 모달 저장 버튼 경로로 바꾸되 날짜/기간/강도/보관 정답은 유지했다.
+3. **30명 표 스크롤**: 명단 화면을 남은 높이를 채우는 레이아웃으로 바꾸고 표 본문만 ScrollViewer로 감쌌다. 화면 제목·사람 추가·표 머리글·하단 저장 영역은 고정이다. 가상30명으로 표 스크롤 끝에서도 머리글 좌표가 같고 페이지 전체 세로 넘침이 없으며 저장 버튼이 보이는지 검증했다.
+4. **공휴일 이름**: 저장 원본을 변경하지 않는 표시 변환으로 ‘기독탄신일→성탄절’, ‘1월 1일/1월1일→신정’, ‘석가탄신일→부처님오신날’과 성탄절 대체공휴일 표기를 제공한다. 이미 저장한 공식명이 실제 휴일 화면에서 신정·성탄절로 보이는 시험을 통과했다. 부처님오신날 등 일반적인 기존 이름은 유지한다.
+5. **일정 방식**: 기존 ScheduleMode_0~3 자동화 ID와4×4 전환 시험을 유지하면서 작은 한 줄 분할 선택 **모두 따로 / 주말 묶기 / 평일·토 묶기 / 모두 같이**로 줄였다. 선택한 방식 설명만 한 줄로 표시한다. 묶인 날은 평일·토요일 등 공통 카드 하나로 표시하며 기존 시간·인원·순번 매핑은 유지한다.
+6. **규칙 설명·모달**: 세 체크박스 옆 ? 버튼을 누르면 초안 스타일 말풍선으로 짧은 설명과 가상 A/B 예시를 보여 준다. 규칙 설정 모달에 세 규칙의 켜기/끄기와 설명·예시, 자동 조정/엄격 순서 두 방식 설명을 모았다. 모달 취소는 원래 체크 상태를 유지하고 저장은 실제 규칙·배정 방식으로 반영·저장되는지 검증했다.
+7. **토요일 목록 색**: 날짜에 실제 적용된 카드를 기준으로 목록 토요일 배경을 달력과 같은 **#F6F9FF**, 휴일은 **#FFF7F7**로 표시한다.12-05 토요일 /12-06 일요일의 실제 Grid 배경색을 고정 단언했다.
+8. **확정 이력·시작 기준**: 엔진 `QueueStateRecovery`와 `RosterViewModel.OpenMonthAsync`를 먼저 확인했다. 바로 이전 달이 없으면 과거 마지막 확정본의 끝 차례를 선택하지 않고 설정의 시작 차례를 제안한다. 따라서10월 확정·11월 미확정·12월 화면의 실제 문구는 **‘11월이 아직 확정되지 않았습니다. 순번은 저장된 시작 차례 기준으로 정합니다. 마지막 확정은 10월입니다.’**이며11월로 이동 버튼을 시험했다. 최초 이력이 없으면 만들기 전 시작 기준 모달에서 교대·묶음별 첫 사람을 선택한다. 기존 RosterSnapshot.OpeningPositions/QueueNext를 설정의 원자적 저장 경로로 기록하고 생성에 사용한다. 모든 큐 C를 선택·저장·재로드한 값과12-01 담당C를 고정 단언했다. 취소는 근무표를 생성하지 않고 configuration.json 바이트를 유지한다. 초안이 생긴 뒤 첫 안내 배너를 숨겨6주 달력의 기존 무스크롤 기준을 유지했다.
+
+### 실패 확인과 회귀 보완
+
+제품 수정 전 `UsabilityFeedbackTests`의 최초8사례는 **0통과/8실패**였다(`artifacts/simple-ui/usability/red/`). 첫 시도는 다른 PID로 실행 중이던 앱의 DLL 잠금 때문에 빌드 단계에서 중단됐고, 해당 작업 위치 앱을 정상 종료한 뒤 기능 실패를 확인했다. 중간 구현의 문자열/멤버 이름 컴파일 오류도 수정했다. 신규8사례는 구현 후 모두 통과했다.
+
+전체 UI 첫 회귀에서 구 인라인 저장 경로1건과6주 달력 넘침 **38.17px** 1건이 실패했다. 전자는 명시적 모달 저장 경로로 갱신했고 후자는 초안 생성 뒤 필요 없는 첫 안내를 숨기는 구현으로 고쳤다. 다음 회귀에서는 F30 수정 표시 **212.3069ms**가 기존200ms 기준을 넘었다. 횟수 카드의 행/막대를 전체 재생성하지 않고 유지하며 변경된 값만 갱신하도록 고쳤다. 기준을 낮추지 않았고 다음 UI 전체 실행은 **150통과/0실패**, 수정 표시116.617ms·결원52.967ms를 기록했다(`ui-all3/`). 기존 초기 위치 확인을 자동 수락하던 시험은 주입 가능한 선택 콜백을 명시하고, 새 모달 시험은 기본 UI 경로를 직접 사용한다.
+
+### 캡처·변경 파일
+
+`artifacts/simple-ui/design-match/`의 기본4화면과 기존 날짜/확인/공동 자리 캡처를 갱신했다. 요청한 상태는 **WorkersDrag.png / RelationModal.png / Workers30.png / ScheduleModes.png / RulesModal.png / SaturdayList.png / MissingPreviousMonth.png / InitialPositionsModal.png**다. 가상 이름과 시험용 저장 위치 표시만 사용한다. 이미지를 열어 표 머리글·저장 영역 고정, 위치 표시선, 카드 통합, 모달 내용, 토요일 배경·배너를 확인했다.
+
+캡처는 실제 WPF 창/컨트롤을 RenderTargetBitmap으로 그린 클라이언트 이미지다. 드래그 캡처는 구현된 위치 표시 상태를 재현했고 이동 시험은 드롭과 공유하는 이동 함수를 호출했다. OS 마우스로 OLE 드래그를 끝까지 조작한 시험으로 주장하지 않는다. 기존 날짜 Popup 캡처의 실제 시각 트리 합성 방식도 유지한다.
+
+변경 파일:
+
+- App: `MainWindow.xaml.cs`, `Simple/{AppModal,SimpleWorkersPage,SimpleHolidaysPage,SimpleShiftsPage,SimpleRosterPage,SimpleSettingsMapper}.cs`, 신규 `Simple/InitialPositionsDialog.cs`, `Styles/SimpleDesign.xaml`, `ViewModels/RosterViewModel.cs`.
+- 시험: 신규 `UsabilityFeedbackTests.cs`와 `UsabilityDesignMatchTests.cs`; 기존 `Step5Fixtures.cs`, `SimpleUiTests.cs`, `ExperienceTests.cs`, `GroupingRecheckTests.cs`, `QaStep5DefectTests.cs`, `DesignMatchTests.cs`의 모달/입력 경로와 가상 캡처 표시.
+- 문서: README.md, 이 문서. 개인정보 재검사에서 개인 경로·실명·PC명·이메일·실제 명단 ID 일치0건을 확인했다.
+
+최종 경계 보강:
+
+- 확정 이력이 없으면 **저장된 초안이 있어도** 다시 만들기에서 시작 기준 모달을 연다. 이 경우를 추가했을 때 기존 구현은 모달을 건너뛰어0통과/1실패(`draft-baseline-red/`)였고, 조건을 보완한 뒤 취소 시 기존 초안 바이트 보존 시험이 통과했다(`draft-baseline-green/`). 이미 생성한 초안에는 작은 첫 확정 안내를 상태줄에 표시한다.
+- 기존 근무 방식 모달을 변경 없이 저장하면 중복 관계 오류로 닫히지 않던 경우도 실패 시험을 확인했다(`relation-noop-red/`). 같은 값/이미 단독인 저장은 정상적으로 닫되 Dirty를 만들지 않도록 수정했다. 보강한 UsabilityFeedbackTests 전체는 **11통과/0실패**(`boundaries-green/`)였다.
+
+초안 보유 경계를 추가한 뒤 전체 실행 `final2/`에서는 UI **150통과/1실패**였다. 기존 T21 시드 시험이 Window 없이 SimpleRosterPage를 만들어 초기 기준 모달의 소유 창이 없었던 시험 구성 문제였다. 다른 구 시험과 마찬가지로 시작 기준 선택 콜백을 명시해 기본 위치를 자동 수락하도록 연결했고, **저장 시드100→다시 만들기101, 월 입력,12월 파일 바이트 보존**의 원문 고정 단언은 바꾸지 않았다. 새 초기 모달 시험은 이 콜백을 사용하지 않고 실제 앱 모달을 조작한다.
+
+### 최종 명령·결과
+
+~~~powershell
+dotnet test tests/DutySetter.App.UiTests -c Release --no-restore --filter FullyQualifiedName~UsabilityFeedbackTests --logger trx --results-directory artifacts/simple-ui/usability/red
+dotnet test tests/DutySetter.App.UiTests -c Release --no-restore --filter FullyQualifiedName~UsabilityFeedbackTests --logger trx --results-directory artifacts/simple-ui/usability/boundaries-green
+dotnet restore --locked-mode
+dotnet build DutySetter.sln -c Release --no-restore
+dotnet test DutySetter.sln -c Release --no-build -m:1 --logger trx --results-directory artifacts/simple-ui/usability/final3
+python tests/tools/verify_architecture.py
+python tests/tools/verify_banned_api.py
+python tests/tools/verify_stable_hash_processes.py
+python tests/tools/verify_engine_processes.py
+dotnet run --project tests/DutySetter.PackageVerifier -c Release --no-build -- artifacts/step6/scenario
+dotnet run --project tests/DutySetter.PackageVerifier -c Release --no-build -- artifacts/step6/qa-t52-extended
+.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/scenario publish/win-x64
+.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/qa-t52-extended publish/win-x64
+python artifacts/privacy-audit.py
+git diff --check
+~~~
+
+locked restore PASS, Release **경고0/오류0**. 최종 전체 **578통과/0실패/0건너뜀**(Domain164 / Engine218 / Storage20 / App151 / Output25). 기존566건에 App12건을 추가했다. 최종 TRX는 `artifacts/simple-ui/usability/final3/`다. 최종 실행에서 요청한8개 상태와 기존4화면/Popup/모달/공동 자리 캡처를 갱신했다.
+
+최종 실측: 수정 표시 **110.270ms**, 결원 표시 **63.113ms**, Dispatcher 최대 **58.968ms**, 취소 **23.677ms**.200ms/1000ms 기준을 유지했다. tests/tools verify5종과 기본/복합 출력 PackageVerifier, diff 검사 모두 PASS다. 기본/지정 시드 및 공동 자리 생성 바이트가 독립 프로세스2개에서 일치했다.
+
+당시 개인정보 검사는 커밋 대상 275개 파일을 대조했다. 사용자명·개인 경로·PC명·이메일·명단 이름과 ID·설정 전문 일치는 0건이었다.
+
+이번8개 기능은 위 UI·저장·생성 사례로 충족했다. 드래그는 위치 표시와 실제 드롭에 연결된 이동 함수 시험까지 확인했으며, OS 마우스로 끌기 시작부터 놓기까지 수동 조작한 검증은 하지 않았다. 물리 프린터/실제 Excel 앱과 앞 절의 엄격 DLL 격리 환경 제한은 그대로이며 이번에 추가 통과했다고 주장하지 않는다. SDK/라이브러리 변경·다운로드, 커밋·푸시는 하지 않았다.
+
+최신 Release 앱을 기본 사용자 저장 위치로 재실행했다(**PID44336**, 창 제목 근무표, 응답 정상). 저장소 루트에서 실행하는 명령:
+
+~~~powershell
+& ".\src\DutySetter.App\bin\Release\net10.0-windows\win-x64\DutySetter.App.exe"
+~~~
+
+## 1280×820 캡처 다듬기 — 2026-12-16
+
+기존 기능·고정 기대값·시간 기준을 유지하고 다음 세 항목을 정리했다. 기존 미커밋 변경을 유지했으며 커밋·푸시하지 않았다.
+
+1. **명단**: 머리글과 행이 같은 열 너비를 사용하도록 맞추고,132px 날짜 입력과 좌우 여백을150px 열 안에 넣었다. 이름 입력은 열에 맞춰 늘어나며 가로 스크롤을 제거했다. 기본 순서 칸에는 ⋮⋮와 순번 숫자만 보이고, 행을 가리키거나 선택/키보드 포커스를 주면 작은 ↑/↓ 버튼을 표시한다. 순서 변경 뒤 숫자도 갱신한다. 이름 칸/손잡이 등 행에서 Alt+↑/↓ 이동을 지원하고 날짜 직접 입력의 Alt+↓ 달력 기능은 유지한다.
+2. **근무 설정**: 일정 방식 전용 카드를 없애고 제목 아래 설명 줄 오른쪽에 자동 너비의 작은 분할 선택을 넣었다. 왼쪽에는 선택한 항목의 한 줄 회색 설명, 자세한 설명은 툴팁으로 제공한다.3/2/2교대에서도 기본 규칙 카드가 페이지 스크롤 없이 들어온다. 체크박스 바로 옆 ?는 **16×16px 원형 회색 테두리**로 줄였다. 기존 일정 방식4×4 전환·규칙 저장/취소 시험은 그대로 유지했다.
+3. **첫 기준 모달**: 제목을 **첫 근무표 시작 기준**으로 통일하고 중복 부제를 지웠다. 설명은 **교대·묶음별로 처음 근무할 사람을 선택하세요.** 한 줄만 남겼다. 저장/취소와 기존 시작 위치 기록 방식은 유지한다.
+
+### 검증 환경과 실제 결과
+
+작업 위치 앱 PID44336이 닫기 요청 후에도 종료되지 않았다. 기존 입력을 임의로 버리지 않도록 저장/버림/직접 정리 선택을 요청했고 아직 응답을 받지 못했다. Windows 앱 상태 확인을 시도했으나 Computer Use의 필수 `@oai/sky` 모듈이 없어 현재 확인창 종류를 읽지 못했다. 따라서 실행 앱의 입력 내용을 저장/폐기하거나 강제로 종료하지 않았다.
+
+원래 출력 폴더의 DLL 잠금 때문에 기본 위치 빌드는 중단됐다. Compile 타깃만 단독 호출한 시도도 WPF 생성 타깃이 빠져 실패했고 완전한 빌드로 대체했다. 현재 커밋 대상 파일만 ignored **artifacts/compact-validation/**에 복사해 실행 앱과 분리하여 검증했다. 원본과 검증 사본의 src/tests **259파일 SHA-256 일치**를 확인했으며 manifest는 `artifacts/compact-source-manifest.json`이다. 실제 사용자 설정 파일이나 ignored 실행 산출물은 소스 복사에 포함하지 않았다.
+
+검증 폴더에서 실행한 명령:
+
+~~~powershell
+Push-Location .\artifacts\compact-validation
+dotnet restore --locked-mode
+dotnet test tests/DutySetter.App.UiTests -c Release --no-restore --filter FullyQualifiedName~CompactLayoutTests --logger trx --results-directory artifacts/simple-ui/compact/layout
+dotnet build DutySetter.sln -c Release --no-restore
+dotnet test DutySetter.sln -c Release --no-build -m:1 --logger trx --results-directory artifacts/simple-ui/compact/final
+Pop-Location
+python artifacts/privacy-audit.py
+git diff --check
+~~~
+
+동일 소스 검증본의 locked restore PASS, Release **경고0/오류0**. 신규 레이아웃3사례 PASS: 날짜 입력의 우측/여백이 열 경계를 넘지 않음, 기본 이동 버튼 숨김과 포커스 시 표시·순번, 일정 선택의 제목 아래 배치·16px 아이콘·규칙 카드 뷰포트 내 배치, 모달의 단일 제목·설명. 기존 기능 시험의 정답이나 기준값은 바꾸지 않았다.
+
+전체 **581통과/0실패/0건너뜀**(Domain164 / Engine218 / Storage20 / App154 / Output25). 기존578건에 레이아웃3건을 추가했다. 최종 실측은 수정 표시 **120.986ms**, 결원 표시 **55.516ms**, Dispatcher 최대 **43.058ms**, 취소 **62.834ms**다.200ms/1000ms 기준을 유지한다. TRX를 원래 `artifacts/simple-ui/compact/final/`에도 복사했다.
+
+### 캡처·변경 파일·남은 작업
+
+검증본의 실제 WPF 캡처를 원래 `artifacts/simple-ui/design-match/`로 모았다. Workers.png·Workers30.png·WorkersDrag.png, Shifts.png·ScheduleModes.png·RulesModal.png, InitialPositionsModal.png와 기존 캡처를 갱신했다. Workers/Shifts/InitialPositionsModal 이미지를 직접 열어 날짜 열 정렬·가로 스크롤 없음·기본 손잡이/숫자, 제목 설명 줄 오른쪽의 선택·규칙 카드 전체 표시·작은 원형 ?, 단일 모달 제목을 확인했다. 모두 가상 이름과 시험용 저장 위치를 표시한다.
+
+이번 변경은 `SimpleWorkersPage.cs`, `SimpleShiftsPage.cs`, `InitialPositionsDialog.cs`, `Styles/SimpleDesign.xaml`, 신규 `tests/DutySetter.App.UiTests/CompactLayoutTests.cs`와 이 문서다. 개인정보 재검사는 현존276파일·일치0건, diff 검사도 PASS다.
+
+**앱 교체·재실행은 아직 대기 중이다.** 현재 실행 중인 PID44336은 직전 버전이며 이번 화면 변경을 아직 포함하지 않는다. 기존 입력을 저장할지 버릴지 사용자 선택 후 원래 위치의 Release를 다시 빌드하고 새 앱을 실행해야 한다. 이 제한을 완료 또는 재실행 성공으로 기록하지 않는다.
+
+## 배지·드롭·시작 기준 재검토 — 2026-12-16
+
+사용자 요청1~4와 QA P2를 구현하고,5번은 분석·제안만 수행했다. 원래 실행 중인 앱에는 닫기/강제 종료를 요청하지 않았다. 별도 `artifacts/interaction-validation/`에서 검증했다. 기존 미커밋 작업을 유지했고 커밋·푸시하지 않았다.
+
+### 변경과 실패 시험
+
+제품 수정 전 신규 InteractionRecheckTests14사례는 **2통과/12실패**였다(`interaction/red/`). 통과한 기존 동작은 회귀 사례로 유지했다. 수정 후14건 통과했고, 용량 반례와 동률 FIFO 보강까지 포함한 최종 신규16사례도 전체 회귀에 포함했다.
+
+- **행 전체 드롭**: 입력·날짜 내부 TextBox·배지 및 템플릿 자식까지 AllowDrop을 허용한다. 뷰포트의 Preview와 버블링 DragOver/Drop에서 이미 처리된 이벤트도 받아 입력 컨트롤 위의 금지 커서/드롭 무시 원인을 처리한다. 자식이 Handled=true로 표시한 이름/날짜/배지 Drop을 실제 라우팅해 A를 C뒤로 옮긴 **B/C/A/D**를 고정 단언했다. 위/아래 끝은60ms 타이머로 마우스를 더 움직이지 않아도 스크롤하며, 놓기·취소·화면 이탈 시 중지한다. 위/아래 각각 자동 스크롤 시험을 통과했다.
+- **근무 방식 배지**: 한 행에 단독 근무 ▾ 또는 같이 · 상대 ▾ 하나만 표시한다. 같은 배지를 눌러 모달을 연다. 종류 드롭다운을 단독/같이 라디오2개로 바꾸고 같이일 때만 상대·기간을 표시한다. 별도 근무 방식 버튼·× 삭제·배지 클릭 삭제 안내를 제거했다. 단독 저장으로 관계를 해제한다. 저장/취소·기간·기존 숨긴 분리 관계 보존 시험은 유지했다.
+- **규칙 인라인**: 규칙 설정 버튼/모달과 근무표 만들기 버튼을 제거했다. 세 체크와 배정 방식은 화면에서 바로 수정·저장·재로드한다. ?는 문구 바로 옆 **14px, 무테 연회색 원형**이며 마우스를 올리거나 키보드 포커스를 주면 디자인 툴팁을 연다. 클릭 동작은 없다. 기존16px 레이아웃 단언은 이번 승인값14px로 바꿨으며 시간/기능 정답 기준은 유지했다.
+- **야간 설명 QA P2**: ‘연속 야간 뒤 하루 쉬기’로 표시한다. ‘화·수 연속 야간은 가능하며 수요일 야간이 마지막이면 목요일은 쉼’ 예시로 기존 ShiftSpecificRules의 구간 후 휴식을 정확히 설명한다. 엔진 규칙 자체는 바꾸지 않았다.
+- **쉬운 다음 차례 안내**: ‘보류 없음’을 없애고 ‘다음 차례: B부터’만 표시한다. 빠진 차례가 있을 때만 ‘지난달 빠진 차례1건: B (2026-12-02) — 먼저 배정합니다.’를 추가한다. 차례 잃음 정책의 남은 항목에는 먼저 배정한다고 약속하지 않고 확인 필요로 표시한다. 모두 같이의 ‘평일·토요일·휴일 당직’은 ‘당직’으로 줄인다. 화면/확인 모달/상태 문구에 적용했으며 실제 이월 날짜와 인원 단언을 유지했다.
+- **저장 시작 기준 QA P2**: 확인 필요 여부와 저장 시작 기준 적용을 분리했다. 직전 대응 큐가 없거나 새 큐이면 저장한 C를 사용하고, 유효한 대응 큐이면 기존 이월을 보존한다. 자동/엄격×직전 이력 없음/다른 큐 이력 있음 **4조합**에서 저장C·복구C·1월1일C를 고정 단언했다.
+- **공동 자리+빠진 차례 재정렬**: A/C 공동의 명단을 B/C/A/D로 바꿔도 다음C를 유지한다. 다른 날짜의 D/B 이행은1월1일D /2일B /3일A·C /4일D다. 같은 날짜의 C(원래 인덱스0)/B(1) 이행은 새 명단의 B선두에 영향받지 않고 **1월1일A·C /2일B /3일A·C /4일D**다. 원래 날짜·인덱스·FIFO를 저장/재로드 후 그대로 검증했다.
+
+### 5번 분석
+
+별도 [2027년 1월 생성 사례](january-2027-analysis.md)는 주간·저녁 중복 배정과 야간 미배정에 관한 사용자 보고를 가상 데이터로 재현한다. 가상 A–G 중 한 쌍이 자리를 공유하면 6단위다. 3교대가 각각 2자리를 요구하는 예에서는 하루 한 교대 제한을 적용할 때 여유 단위가 없다. 가상 고정표의 월간 평가와 엄격 순번의 미배정 회귀는 해당 문서에 기록했다.
+
+대응 큐가 없는 경우 저장된 시작 기준을 복구하는 QA 수정은 두 배정 모드를 검증했다. 사전 용량 안내, 하루 상한, 조건 변경 시 시작 기준 선택, 미배정 문구에 관한 이후 변경은 다음 절에 기록했다.
+
+### 검증·캡처·앱 유지
+
+~~~powershell
+# artifacts/interaction-validation 에 현재 커밋 대상 소스만 복사한 뒤 실행
+dotnet restore --locked-mode
+dotnet test tests/DutySetter.App.UiTests -c Release --no-restore --filter FullyQualifiedName~InteractionRecheckTests --logger trx --results-directory artifacts/simple-ui/interaction/red
+dotnet test tests/DutySetter.App.UiTests -c Release --no-restore --filter FullyQualifiedName~InteractionRecheckTests --logger trx --results-directory artifacts/simple-ui/interaction/green
+dotnet build DutySetter.sln -c Release --no-restore
+dotnet test DutySetter.sln -c Release --no-build -m:1 --logger trx --results-directory artifacts/simple-ui/interaction/final
+python tests/tools/verify_architecture.py
+python tests/tools/verify_banned_api.py
+python tests/tools/verify_stable_hash_processes.py
+python tests/tools/verify_engine_processes.py
+dotnet run --project tests/DutySetter.PackageVerifier -c Release --no-build -- artifacts/step6/scenario
+dotnet run --project tests/DutySetter.PackageVerifier -c Release --no-build -- artifacts/step6/qa-t52-extended
+../../.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/scenario ../../publish/win-x64
+../../.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/qa-t52-extended ../../publish/win-x64
+# 원래 작업 폴더에서 실행
+python artifacts/privacy-audit.py
+git diff --check
+~~~
+
+locked restore PASS, 동일 소스 검증본의 Release **경고0/오류0**. 전체 **597통과/0실패/0건너뜀**(Domain164 / Engine218 / Storage20 / App170 / Output25). 기존581건에16건 추가. 원본/검증 사본의 src/tests **261파일 SHA-256 일치**. manifest는 `artifacts/interaction-source-manifest.json`. TRX는 원래 `artifacts/simple-ui/interaction/final/`에도 복사했다. tests/tools verify5종·기본/복합 출력 PackageVerifier·diff 검사 PASS.
+
+최종 실측: 수정 표시 **80.293ms**, 결원 표시 **41.425ms**, Dispatcher 최대 **35.582ms**, 취소 **29.239ms**.200ms/1000ms 기준을 유지한다. 개인정보 검사는 이름/개인 경로/PC명/이메일/실제 명단 이름·ID 일치0건이며 미검사 바이너리0이다.
+
+기본4화면, 배지/라디오 모달, 인라인 규칙과 **RuleHelpHover.png**를 `artifacts/simple-ui/design-match/`에서 갱신하고 이미지를 열어 확인했다. 제거한 규칙 모달의 오래된 RulesModal.png도 제거했다. 기존 Popup처럼 툴팁 이미지는 실제 WPF Popup 시각 트리를 렌더해 부모 클라이언트 이미지에 합성했다. 실제 OS 마우스 OLE 드래그의 끝까지 수동 조작은 미확인이며, 이번에는 자식 입력의 처리된 라우팅 이벤트와 연속 가장자리 스크롤까지 검증했다.
+
+제품 변경은 신규 `Simple/WorkerDropBehavior.cs`, `SimpleWorkersPage.cs`, `SimpleShiftsPage.cs`, `SimpleRosterPage.cs`, `Styles/SimpleDesign.xaml`, `ViewModels/RosterViewModel.cs`. 시험은 신규 InteractionRecheckTests와 기존 단독/같이·규칙·캡처·용어 시험의 UI 경로 갱신이다. README와 이 문서·분석 문서를 갱신했다. 저장 모델·패키지/SDK 버전·야간 규칙·하루 상한·실제 사용자 데이터는 바꾸지 않았다.
+
+원래 앱 PID44336은 사용 중이므로 유지했다. 사용자 종료 후에만 원래 위치에서 경고를 오류로 취급해 빌드하고 앱을 다시 실행하는 **로컬 대기 프로세스 PID28660**을 등록했다. 검증 시점의 제품 소스 해시가 달라지면 재실행하지 않는다. 다른 앱 인스턴스를 강제로 닫지 않는다. 상태는 `artifacts/app-relaunch/status.json`, 현재 **waiting_for_user_to_close**다. 이는 재실행 완료가 아니라 조건부 대기 상태이며 실제 새 PID는 상태 파일에 기록된다. 대기 도구는 ignored artifacts 안에만 두고 조용한 창으로 실행했다.
+
+## 하루 상한·조건 변경 확인·미배정 안내 및 추가 입력 피드백 (2026-12-17)
+
+### 이번 변경
+
+- 새 설정은 한 사람 하루 1교대가 기본이다. 기본 규칙에서 1교대/2교대를 선택하며, 예전 파일의 두 필드는 관련 없는 저장으로 바꾸지 않는다. 예전 3교대 이상 값도 기존값으로 표시한다. 스키마 호환을 위해 1교대는 `AllowMultipleShiftsPerDay=false, MaxShiftsPerDay=2`로 저장한다(끔일 때 실제 상한은 1). 저장 모델·스키마 버전은 그대로다.
+- 하루 1교대에서도 시각이 겹치지 않는 서로 다른 교대 큐를 저장할 수 있다. 동일 유형 중복·겹치는 시각에 대한 기존 검증은 유지한다. 기존 사용자 정의 시간 시험은 기존 저장본의 2교대 허용 값을 명시했다. 고정 기대 시간·인원·200ms 기준은 바꾸지 않았다.
+- 이전 확정본과 교대 유형/시각·필요 인원·날 묶음·참여자/입퇴사·공동 자리가 대응하지 않으면 생성 전 시작 기준 모달을 연다. 이름 변경과 명단 순서 변경만으로는 대응을 끊지 않는다. 연결되는 큐의 차례는 유지하고, 변경된 큐에 공동 자리 단위 권장값을 제시한다. A/C 공동 자리의 고정 예는 각1자리일 때 A/B/D, 각2자리일 때 A/D/F다(아래 QA 재검토에서 필요 자리 수 반영을 수정). 사용자가 선택한 F는 저장·재로드·생성 입력에서 F로 유지된다. 두 배정 모드를 시험했다.
+- 미배정은 해결된 수요와 실제 배정된 공동 자리 수를 대조한다. 빈칸 레코드를 지워도 부족 수는 유지된다. 야간 62자리/31일 예를 그대로 단언하며, 규칙 부족 판정 31건을 더해 93건으로 안내하지 않는다. 원인 힌트는 일치하는 시작 차례나 날짜별 실제 용량 조건이 확인될 때만 표시한다.
+- 수정 평가와 안내 계산은 작업 스레드에서 수행한다. 바뀐 칸·경고는 UI에 먼저 반영하고 저장 실패 때는 이전 초안으로 복원한다. 경고 버튼도 재사용해 전체 경고 목록을 매번 다시 만들지 않는다.
+- 근무 방식 라디오는 투명한 행 히트 영역과 채운 동그라미 배경을 사용한다. 동그라미/문구/행 끝의 실제 히트 대상을 찾아 마우스 입력 이벤트를 전달하고 선택을 단언했다. 위/아래·좌/우 및 스페이스 입력도 지원한다.
+- 공휴일 체크를 풀어도 체크박스 문구는 휴일, 배지는 공휴일이다. 날짜·이름만 연회색으로 표시한다. 저장 의미는 평일 근무 예외로 유지한다. 직접 추가한 날짜에만 명단과 같은 휴지통 버튼을 제공하며 삭제 후 휴일/예외의 재로드 결과를 검사한다.
+
+### 변경 파일 (이전 Step 6 변경과 구분)
+
+이번 추가분은 `MainWindow.xaml.cs`, `SimpleSettingsMapper.cs`, `SimpleShiftsPage.cs`, `SimpleStartPolicy.cs`(신규), `InitialPositionsDialog.cs`, `RosterGuidance.cs`(신규), `SimpleRosterPage.cs`, `SimpleWorkersPage.cs`, `SimpleHolidaysPage.cs`, `Styles/SimpleDesign.xaml`, `RosterViewModel.cs`, Domain `Validation/SettingsValidator.cs`, `README.md`다. 시험은 `SelectedPolicyTests.cs`, `InputPolishTests.cs`(신규), `SimpleUiTests.cs`, `QaStep5DefectTests.cs`, `RestoredSimpleFlowTests.cs`다. 수동 수정/확정 시험은 페이지 작업이 실제 완료될 때까지 기다리도록 보강했으며 기대 담당자·위반 수는 유지했다. 출력 렌더러·설치본·Step 6 기능은 이번 추가분에 포함하지 않는다.
+
+### 실패 우선·검증 기록
+
+추가 시험의 최초 실행은 20건 중 실패19/통과1이었다. 여기에는 하루 상한과 기존 교대 큐 검증 충돌로 설정 입력 단계에서 실패한 사례도 포함한다. 저장 범위는 기존 2–10 계약을 유지하도록 입력 예를 바로잡았다. 후속 기존 3교대 값 보존 사례를 포함한 새 시험은 21건이다. 중간 전체 시험에서는 F30 미배정 표시가 236–298ms로 실패하여 완료로 처리하지 않았다. 계산과 UI 반영을 개선한 뒤 추가/성능 집중 22건이 통과했다(수정94.711ms, 미배정41.738ms). 최종 전체 결과는 아래에 기록한다.
+
+검증은 실행 중인 사용자 앱을 닫지 않기 위해 `artifacts/policy-validation`에 커밋 대상 소스/시험을 복사해 수행한다. 원래 작업 폴더에서 시도한 빌드는 실행 중 앱의 DLL 잠금으로 실패했으며 통과로 세지 않는다. 최종 소스 해시 대조·빌드·시험·검증 스크립트는 별도 폴더 기준이다.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build DutySetter.sln -c Release --no-restore -warnaserror
+dotnet build tests/DutySetter.PackageVerifier -c Release --no-restore -warnaserror
+dotnet test DutySetter.sln -c Release --no-build --no-restore -m:1 --logger "trx;LogFilePrefix=final" --results-directory artifacts/simple-ui/policy/completed
+python tests/tools/verify_architecture.py
+python tests/tools/verify_stable_hash_processes.py
+python tests/tools/verify_engine_processes.py
+python tests/tools/verify_banned_api.py
+```
+
+### 가상 회귀 시험·캡처·남은 범위
+
+`SelectedPolicyTests`는 가상 명단에서 하루 한 교대를 고르면 같은 날 중복 배정이 생기지 않는지 확인했다. 공동 자리 단위 권장값의 첫날 미배정 0자리는 아래 QA 재검토에서 별도로 검증했다.
+
+`artifacts/simple-ui/design-match/`의 4개 기본 화면과 `RelationCircleSelected.png`, `HolidaysUnchecked.png`, `HolidaysUserTrash.png`, `ChangedConditionsModal.png`를 갱신한다. 가상 데이터의 실제 WPF 레이아웃을 RenderTargetBitmap으로 캡처한다. 라디오 시험은 WPF 히트 테스트/라우팅 입력 검증이며 물리 마우스·OS UIA 시험으로 과장하지 않는다. 공휴일 해제/삭제 캡처는 해당 행이 보이도록 스크롤한 상태다.
+
+조건이 대응하지 않는 이전 확정본이 계속 남아 있으면 다시 만들기에서도 시작 기준을 재확인한다. 확인한 조건에 새 확정본이 대응할 때 기존 이월 경로로 돌아간다. 추가 스키마나 확인 완료 플래그를 만들지 않았다.
+추가 표시 개선 이후에도 전체 시험에서 251–257ms 재발을 확인했다. 공동 자리 관계가 없는 설정의 용량 계산에서 불필요한 공동 자리 확장 경로를 제거한 뒤 전체 UI191건이 통과했다. 해당 실행 실측은 수정61.278ms·미배정38.045ms, Dispatcher32.502ms·취소1.470ms다. 제품/시험265개 파일은 별도 검증 폴더와 SHA-256이 일치한다. 개인정보 검사283개 파일에서 실제 이름/ID·개인 경로·PC명·이메일·설정 전문 일치0건이었다.
+### 최종 게이트 결과
+
+- Locked restore 성공, Release `-warnaserror` 빌드 **경고0/오류0**. 같은 소스/시험265개 파일을 대조한 별도 검증 폴더에서 수행했다.
+- 전체 `dotnet test` **618통과/0실패/0건너뜀**: Domain164, Engine218, Storage20, App UI191, Output25. 최종 TRX는 `artifacts/simple-ui/policy/accepted/`에 있다. 새 요청 시험21건도 이 전체 수에 포함된다.
+- 최종 전체 실행 실측: F30 평가3.549ms, 수정 표시77.136ms, 미배정 표시39.702ms, Dispatcher 최대39.846ms, 취소23.401ms. 기준200ms/1초는 그대로다.
+- `verify_architecture.py`, `verify_stable_hash_processes.py`, `verify_engine_processes.py`, `verify_banned_api.py` 모두 통과. 기본 시드·명시 시드·공동 자리의 실제 생성 바이트가 별도 프로세스2개에서 일치한다. 금지 API4종은 Domain/Engine 각각 RS0030으로 거부된다.
+- `verify_xlsx.py`는 F-OWN/확장 통합 사례의 달력·사람별 양쪽 모두 통과. PackageVerifier도 두 사례의 PDF/XPS 경계·문자열·날짜별 고정 담당자 검사를 통과했다. 설치본 엄격 격리 게이트를 새로 통과했다고 주장하지 않으며 Step6에 기록한 호스트 DLL 제한은 그대로다.
+
+추가 실행 명령(별도 검증 폴더 기준):
+
+```powershell
+../../.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/scenario ../../publish/win-x64
+../../.venv/Scripts/python tests/tools/verify_xlsx.py artifacts/step6/qa-t52-extended ../../publish/win-x64
+tests/DutySetter.PackageVerifier/bin/Release/net10.0-windows/DutySetter.PackageVerifier.exe artifacts/step6/scenario
+tests/DutySetter.PackageVerifier/bin/Release/net10.0-windows/DutySetter.PackageVerifier.exe artifacts/step6/qa-t52-extended
+```
+
+앱은 사용자가 실행 중인 인스턴스를 유지했다. 조건부 재실행 도구 PID37524가 사용자가 닫기를 기다린다. 상태 파일 `artifacts/app-relaunch/status.json`은 **waiting_for_user_to_close**이며 현재 앱 PID36804다. 사용자가 닫으면 검증 당시 제품 소스 해시를 대조하고 원래 Release 앱을 빌드한 뒤 실행한다. 아직 새 버전 재실행이 끝났다는 뜻은 아니다. 소스가 변경되면 안전하게 중단한다. 커밋·푸시는 하지 않았다.
+## QA P2 재검토: 수요 단위 시작 기준·현재 수요·원인 힌트 (2026-12-17)
+
+### 세 건의 수정과 고정 반례
+
+1. 시작 기준 추천은 각 교대의 필요 자리 수만큼 공동 단위를 예약한다. A/C 공동·단독 B,D,E,F,G에서 1자리씩은 A/B/D, 2자리씩은 **A/D/F**다. 후자는 첫날 주간 A·C+B, 저녁 D+E, 야간 F+G, 미배정0으로 고정 단언했다. 수요2/1/1은 A/D/E다. 변경하지 않은 큐는 표시 순서와 무관하게 먼저 전체 필요 단위를 예약하므로, 앞/뒤의 기존 F와 A를 유지하고 가운데만 바꿀 때 F/D/A다. 4단위로 6자리가 필요한 반례는 A/D/A·미배정2이며 인원이 부족한 상황을 추천만으로 해결했다고 주장하지 않는다.
+2. 부족 안내는 스냅숏 설정의 DayResolver가 내놓는 **현재 양의 수요**만 기준으로 한다. 과거 Unfilled 행을 수요로 추가하던 fallback을 제거했다. 휴무·모든 수요0·날 종류 근무 끔·트랙 제거의 네 반례는 오래된 빈칸이 남아도 부족0이다. 한 유형만0이면 나머지 두 유형의 부족2는 유지된다. 현재 수요1/2의 실제 빈칸 레코드가 전혀 없는 반례도 각각 부족3/6으로 계산한다.
+3. 중복 시작 포인터만으로 원인을 안내하지 않는다. 실제 미배정 교대의 시작 공동 단위가 앞 교대와 같고, 그 단위가 앞 교대에 실제 배정되어 하루 상한을 소진했는지 검사한다. 그날의 해당 단위 배정을 제거한 가정에서 대상 교대 후보가 구조/필수 규칙을 통과하는지도 확인한다. 관련 없는 두 큐의 중복, 시작자가 실제로 안 쓰임, 2교대 상한까지 아직 여유가 있음, 유형상 불가, 별도 휴식 제약, 자동 조정, 먼저 배정할 이전 차례가 있는 경우는 원인 힌트가 없다. 실제 소진한 경우만 날짜·대상 교대와 함께 안내한다. A/C와 C 포인터도 동일 공동 단위로 비교한다.
+
+용량 안내는 해당 큐 참여자·입퇴사/보관·필수 불가일·필수 유형별 가능자 교집합을 반영한다. 공동 자리의 두 사람 모두 자격이 있어야 한 단위로 센다. 유형별 자리와 단위를 이분 매칭하여, 가능자 합집합3이어도 두 교대가 A 한 사람만 가능하면 최대2자리로 안내한다. 7명 중 큐 참여자가 A/B/C뿐이면3단위, A/C 중 C가 필수 불가일이면 공동 단위를 제외하고6자리 중 최대5자리로 고정 검증했다. 꺼진 가능자 규칙과 권장 가능자 규칙은 필수 용량을 줄이지 않는다.
+
+### 파일과 실패 우선 결과
+
+제품은 `SimpleStartPolicy.cs`, `RosterGuidance.cs`, 신규 `SimpleDutyEligibility.cs`만 수정했다. 저장 모델·엔진 배정 전략·스키마는 바꾸지 않았다. `PolicyQaRecheckTests.cs`에 가상 A–G의 새 시험26건을 추가했다. `SelectedPolicyTests.cs`의 수요2자리 추천 기대값을 고정 A/D/F로 정정하고 원인 안내 문구도 실제 소진 원인으로 고정했다. README와 이 결과 문서를 갱신했다.
+
+구현 전 새 시험26건과 관련 기존7건을 실행해 **24실패/9통과**를 확인했다(`artifacts/simple-ui/policy-qa/red/red.trx`). 수정 후 새26건·기존 SelectedPolicy16건·F30 표시 성능1건, 총 **43통과/0실패**다(`green/green.trx`). 집중 실측은 수정139.078ms·미배정74.664ms로 기존200ms 기준을 유지한다. 최종 전체/게이트 결과는 아래에 별도 기록한다.
+
+### 안내의 한계
+
+참여 순번·유형별 가능자 기준 용량은 정적 기회 상한이다. 모든 시간·휴식·공평·기간 간 제약을 푼 전역 해나 불가능 증명이 아니다. 시작 차례 원인은 엄격 모드에서 실제 상한 소진이 확인된 경우만 다룬다. 자동 모드, 필요한 이전 달 셀을 스냅숏 메타데이터만으로 확인할 수 없는 경계, 필수 전역 공평 조건 등에서는 추측을 피하기 위해 원인 안내를 생략한다. 추천은 각 큐에 처음 수요가 있는 날짜 기준이며 모든 이후 날짜까지 완성을 보장하지 않는다.
+### 최종 검증 (P2 세 건)
+
+동일한 제품/시험267개 파일의 SHA-256을 대조한 `artifacts/policy-validation`에서 수행했다. `restore --locked-mode` 성공, Release `-warnaserror` 빌드 **경고0/오류0**, 전체 **644통과/0실패/0건너뜀**(Domain164·Engine218·Storage20·App UI217·Output25)이다. TRX는 `artifacts/simple-ui/policy-qa/final/`, 실패 우선/집중 결과와 검증 로그도 같은 상위 폴더에 있다.
+
+최종 실측: F30 평가1.960ms, 수정130.976ms·미배정65.659ms, Dispatcher 최대87.195ms·취소60.172ms. 기준을 완화하지 않았다. architecture/stable_hash_processes/engine_processes/banned_api/xlsx 검증이 모두 통과했다. PDF/XPS PackageVerifier도 F-OWN/확장 통합 출력 양쪽을 통과했다. 실행 명령은 앞 절과 같고 결과 경로만 `artifacts/simple-ui/policy-qa/`로 분리했다. 원래 앱이 파일을 사용 중이므로 원본 앱은 강제 종료하지 않았다. 커밋·푸시는 하지 않았다.
+
+개인정보 검사285개 대상에서 실제 이름/ID·개인 경로·PC명·이메일·설정 전문 일치0건이다. 캡처의 변경 조건 모달도 필요2자리 추천 A/D/F로 갱신했다. 이전 재실행 대기는 소스 수정 전 중지했으며, 이어서 받은 PDF/사용성 요청을 완료한 최종 소스로 다시 등록한다. P2 세 건의 검증 완료와 새 버전 앱 재실행 완료를 혼동하지 않는다.
+
+## 인쇄·근무표 안내·모달 위치 재확인
+
+- 명단의 순서 화살표는 해당 행에 마우스가 올라갔을 때 표시한다. 키보드 Alt+위/아래로도 순서를 바꿀 수 있고 근무 방식 배지에 둥근 파란 포커스 테두리를 적용했다.
+- 확인할 항목은 종류별 왼쪽 목록으로 표시한다. 근무 횟수 경고에는 가상 이름과 횟수를 직접 표시하고, 날짜 항목을 누르면 그 날짜로 이동한다. 날짜 이동을 추가하면서 목록 행의 자동화 ID가 덮여 토요일/휴일 배경 시험이 실패했다. 기존 ID를 보존하면서 날짜 이동을 등록하도록 수정해 기존 색상 단언을 그대로 통과했다.
+- 설정을 바꾼 뒤에는 **새 설정으로 다시 만들기**를 표시한다. 수동 수정도 교체한다는 확인을 받으며 취소하면 이전 칸을 유지한다. 부족 안내는 현재 수요와 실제 미배정 자리 수를 한 번씩 집계한다.
+- 사이드 메뉴의 저장 문구와 고정 상태/저장 위치 표시를 제거했다. 저장 메시지는 3초 토스트에 표시하고 내보내기 완료 토스트에서 파일을 열 수 있다.
+- 편집과 확인 모달은 공통 카드의 윗변을 고정한다. 같이 근무 입력이 열릴 때 카드는 아래로 늘어난다. 라디오 히트 영역 클릭 전후와 다시 접은 뒤의 제목·라디오 화면 좌표를 비교했다. 수정 전 열리는 순간 모두 37픽셀 위로 이동했고 수정 후 차이는 0픽셀이다. 캡처는 `artifacts/simple-ui/design-match/RelationModalAnchored.png`에 있다.
+
+위치·토요일 행·미리보기와 인쇄 이미지 동등성 시험을 함께 실행해 수정 전 3실패를 확인했다. 수정 후 관련 UI 시험은 9통과다. 최종 전체 **738통과·0실패·0건너뜀**, Release **경고 0·오류 0**, 잠금 복원 성공이다. 기존 F30 평가 2.140ms, 수정 표시 152.552ms, 미배정 표시 86.163ms, Dispatcher 최대 65.643ms, 취소 1.524ms로 기준을 유지했다. 최종 검증 명령과 빈 PDF·3양식 출력 결과, 설치 검증 제한은 [인쇄 미리보기와 PDF 개편](pdf-redesign-results.md)에 기록했다.
+
+사용자가 실행 중이던 앱을 닫은 뒤 검증한 소스로 Release 앱을 다시 빌드해 실행했다. 제품·시험 281개 파일을 검증 폴더와 해시로 대조했다. 커밋과 푸시는 하지 않았다.
+
+## 12월 17일 QA 재검토
+
+이미 진행된 교대의 월초 차례나 수동 삭제에 부족 원인 힌트를 붙이지 않는다. 전월과 겹치는 근무 경고는 현재 월의 관련 칸을 열고, 설정 변경 안내는 경고 목록을 펼치지 않아도 보인다. 전체 12건의 출력·화면 검증은 [인쇄 미리보기와 PDF 개편](pdf-redesign-results.md#12월-17일-qa-재검토)에 기록했다.

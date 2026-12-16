@@ -29,6 +29,7 @@ public sealed class RosterViewModel
     public RosterCell? LastEditedCell { get; private set; }
     public ConfirmedRoster? Confirmed { get; private set; }
     public EvaluationResult? Evaluation { get; private set; }
+    public Func<StartPositions,Task<StartPositions?>>? SelectInitialPositions {get;set;}
     public IReadOnlyList<ConfirmedRoster> History => history;
     public IReadOnlyList<Violation> RetainedViolations => Confirmed?.RetainedViolations ?? [];
     public GenerationStatus? Status { get; private set; }
@@ -36,6 +37,8 @@ public sealed class RosterViewModel
     public RecoveryResult? Recovery { get; private set; }
     public StartPositions? Positions { get; private set; }
     public bool PositionsConfirmed { get; private set; }
+    public IReadOnlySet<string> ReviewQueueIds {get;private set;}=new HashSet<string>();
+    public bool NeedsStartBasisReview=>ReviewQueueIds.Count>0;
     public bool Busy { get; private set; }
     public bool Generating => generation is not null;
     public bool ReadOnly { get; private set; }
@@ -87,9 +90,19 @@ public sealed class RosterViewModel
             Report = null; Status = null;
             Recovery = await Task.Run(() => QueueStateRecovery.Recover(month, settings.Current, Prior()));
             Positions = Recovery.Suggested; PositionsConfirmed = !Recovery.NeedsConfirmation;
-            // First-month configured positions are suggestions, never a substitute for explicit confirmation.
-            if (Recovery.NeedsConfirmation && !Prior().Any(h => h.YearMonth == DayResolver.MonthStart(month).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture)))
-                Positions = MergeSuggestions(Positions, settings.Positions);
+            // Confirmation severity is independent of configured starting positions.
+            // Reuse history only for a matching queue; new queues retain their saved baseline.
+            var previousMonth=DayResolver.MonthStart(month).AddMonths(-1).ToString("yyyy-MM",CultureInfo.InvariantCulture);
+            var source=Prior().SingleOrDefault(h=>h.YearMonth==previousMonth);
+            if(settings.Current.Mode==ScheduleMode.Sequential&&source?.Snapshot.Settings.Mode==ScheduleMode.Fairness)
+                source=Prior().Where(h=>h.Snapshot.Settings.Mode==ScheduleMode.Sequential).OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();
+            var comparison=source??Prior().OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();
+            ReviewQueueIds=comparison is null?new HashSet<string>():settings.Current.Tracks.Where(t=>t.Form==TrackForm.Queue&&!Simple.SimpleStartPolicy.Corresponds(comparison.Snapshot.Settings,settings.Current,t)).Select(t=>t.Id).ToHashSet();
+            if(NeedsStartBasisReview)PositionsConfirmed=false;
+            if(source is null)Positions=MergeSuggestions(Positions,settings.Positions);
+            else {var next=Positions.QueueNext.ToDictionary(p=>p.Key,p=>p.Value);foreach(var track in settings.Current.Tracks.Where(t=>t.Form==TrackForm.Queue))
+                if((ReviewQueueIds.Contains(track.Id)&&Draft is not null&&Simple.SimpleStartPolicy.Corresponds(Draft.Snapshot.Settings,settings.Current,track)||!source.Snapshot.Settings.Tracks.Any(t=>t.Id==track.Id&&t.Form==TrackForm.Queue&&t.QueueWorkerIds.Count>0))&&settings.Positions.QueueNext.TryGetValue(track.Id,out var configured)&&track.QueueWorkerIds.Contains(configured))next[track.Id]=configured;
+                Positions=Positions with {QueueNext=next};}
             Message = confirmed is not null ? "확정됨 · 보관한 입력과 위반을 표시합니다." : Draft is not null ? "저장한 초안입니다." : "시작 차례를 확인한 뒤 만들어 주세요.";
             return true;
         }
@@ -110,7 +123,7 @@ public sealed class RosterViewModel
         if (Busy || ReadOnly) return false;
         var issues = SettingsValidator.ValidatePositions(settings.Current, positions);
         if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
-        Positions = positions; PositionsConfirmed = true; Inform("다음 차례·보류 목록·패턴 위치를 확인했습니다."); return true;
+        Positions = positions; PositionsConfirmed = true; Inform("다음 차례·지난달 빠진 차례·패턴 위치를 확인했습니다."); return true;
     }
     public void Cancel() { generation?.Cancel(); }
     public async Task<bool> SaveOutputAsync(OutputOptions options)
@@ -143,7 +156,7 @@ public sealed class RosterViewModel
         if (Busy || ReadOnly || settings.ReadOnly || RecalculationRequired) return false;
         if (settings.Dirty && !await settings.SaveAsync()) { Inform(settings.Message); return false; }
         if (Recovery is null) { if (!await OpenMonthAsync(YearMonth)) return false; }
-        if (!PositionsConfirmed) { Inform("다음 차례와 보류 목록 또는 패턴 시작 위치를 확인해 주세요."); return false; }
+        if (!PositionsConfirmed) { Inform("다음 차례와 지난달 빠진 차례 또는 패턴 시작 위치를 확인해 주세요."); return false; }
         if (Draft is not null && !Confirm(Confirmed is null
             ? "기존 초안의 수동 수정 칸을 포함한 모든 칸을 덮어쓰고 다시 생성할까요?"
             : "확정본을 해제하고 수동 수정 칸을 포함한 모든 칸을 덮어쓸까요? 후속 확정본의 기준도 다시 계산됩니다.")) return false;
@@ -152,7 +165,7 @@ public sealed class RosterViewModel
         try
         {
             var input = new GenerateInput(YearMonth, settings.Current, Positions, Prior(), seed, Budget);
-            var result = await Task.Run(() => GenerateOperation(input, Solver, ct), ct);
+            var result = await Task.Run(() => {var generated=GenerateOperation(input,Solver,ct);if(generated.Draft is { } draft)Simple.RosterGuidance.Prepare(draft);return generated;}, ct);
             ct.ThrowIfCancellationRequested();
             Status = result.Status; Report = result.Report;
             if (result.Draft is null) { Inform(string.Join("\n", result.Issues.Select(i => i.FieldPath + ": " + i.MessageKo))); return false; }
@@ -167,7 +180,7 @@ public sealed class RosterViewModel
             Confirmed = null; Draft = result.Draft; Evaluation = result.Evaluation;
             history.RemoveAll(h => h.YearMonth == YearMonth);
             foreach (var updated in following) history[history.FindIndex(h => h.YearMonth == updated.YearMonth)] = updated;
-            Inform((result.Report?.MessageKo ?? (result.Status == GenerationStatus.OK ? "근무표를 만들고 초안을 저장했습니다." : "초안을 저장했습니다. 확인할 항목을 검토해 주세요.")) + FollowingMessage());
+            Inform(Simple.RosterGuidance.Summary(result.Draft!,result.Evaluation?.Violations??[]) + FollowingMessage());
             return true;
         }
         catch (OperationCanceledException) { Status = GenerationStatus.CANCELLED; Inform("생성을 취소했습니다. 이전 초안·확정본은 그대로 유지됩니다."); return false; }
@@ -211,9 +224,18 @@ public sealed class RosterViewModel
         var previousDraft = Draft; var previousEvaluation = Evaluation;
         try
         {
-            var reviewed = await Task.Run(() => RosterReview.Evaluate(candidate, Prior(), current, rebase));
-            Draft = reviewed.Draft; Evaluation = reviewed.Evaluation; Report = null;
-            Inform("수정 결과와 규칙 경고를 표시했습니다. 초안을 저장하는 중입니다…");
+            var dispatcher=System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var prior=Prior();
+            var reviewed = await Task.Run(async () => {
+                var result=RosterReview.Evaluate(candidate,prior,current,rebase);Simple.RosterGuidance.Prepare(result.Draft);
+                // Publish the changed cells and warnings before queued layout work. Durable saving
+                // still follows below and a storage failure restores the previous draft.
+                await dispatcher.InvokeAsync(()=>{
+                    Draft=result.Draft;Evaluation=result.Evaluation;Report=null;
+                    Inform("수정 결과와 규칙 경고를 표시했습니다. 초안을 저장하는 중입니다…");
+                },System.Windows.Threading.DispatcherPriority.Send);
+                return result;
+            });
             await store.SaveBatchAsync(new Dictionary<string, object?> { [DraftPath(YearMonth)] = reviewed.Draft });
             Inform("수정한 초안을 저장했습니다. 위반이 있어도 확인 후 확정할 수 있습니다."); return true;
         }
@@ -224,8 +246,7 @@ public sealed class RosterViewModel
     {
         if (Busy || ReadOnly || RecalculationRequired || Draft is null || Confirmed is not null) return false;
         var violations = Evaluation?.Violations ?? [];
-        if (!Confirm($"확인할 규칙 위반 {violations.Count}건입니다.\n" + string.Join("\n", violations.Take(10).Select(v => $"{v.RuleId} {string.Join(',', v.Dates)} {v.MessageKo}")) +
-            (violations.Count > 10 ? $"\n나머지 {violations.Count - 10}건은 화면의 규칙 확인 목록에서 볼 수 있습니다." : "") + "\n이 내용으로 확정할까요?")) return false;
+        if (!Confirm(Simple.RosterNoticeFormatter.Confirmation(Draft!,violations))) return false;
         Busy = true; Changed?.Invoke();
         try
         {

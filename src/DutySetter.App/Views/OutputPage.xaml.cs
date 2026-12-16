@@ -129,21 +129,5 @@ public partial class OutputPage : UserControl
         if (HasPendingInputs) await ApplyAsync();
         if (!HasPendingInputs && Model is not null) await PrintAction(Model);
     }
-    public static Task PrintWithDialogAsync(OutputModel model)
-    {
-        var dialog = new PrintDialog { PrintTicket = new PrintTicket {
-            PageMediaSize = new(model.Options.Paper == PaperKind.A4 ? PageMediaSizeName.ISOA4 : PageMediaSizeName.ISOA3),
-            PageOrientation = model.Options.Orientation == DutySetter.Domain.Model.PageOrientation.Landscape ? System.Printing.PageOrientation.Landscape : System.Printing.PageOrientation.Portrait } };
-        if (dialog.ShowDialog() != true) return Task.CompletedTask;
-        var ticket = dialog.PrintTicket; var name = ticket.PageMediaSize?.PageMediaSizeName;
-        if (name is not (PageMediaSizeName.ISOA4 or PageMediaSizeName.ISOA3)) throw new InvalidOperationException("A4 또는 A3 용지를 선택해 주세요.");
-        var options = model.Options with { Paper = name == PageMediaSizeName.ISOA3 ? PaperKind.A3 : PaperKind.A4,
-            Orientation = ticket.PageOrientation == System.Printing.PageOrientation.Portrait ? DutySetter.Domain.Model.PageOrientation.Portrait : DutySetter.Domain.Model.PageOrientation.Landscape };
-        var actual = model with { Options = options }; var area = dialog.PrintQueue.GetPrintCapabilities(ticket).PageImageableArea;
-        var basePage = PageLayouter.Layout(actual).Pages[0];
-        var margins = area is null ? PageMargins.Default : PageMargins.ForPrinter(area.OriginWidth * .75, area.OriginHeight * .75,
-            basePage.Width - (area.OriginWidth + area.ExtentWidth) * .75, basePage.Height - (area.OriginHeight + area.ExtentHeight) * .75);
-        dialog.PrintDocument(FixedDocumentRenderer.Create(PageLayouter.Layout(actual, margins)).DocumentPaginator, model.Title);
-        return Task.CompletedTask;
-    }
+    public static Task PrintWithDialogAsync(OutputModel model)=>new PrintOutputService().PrintAsync(model);
 }

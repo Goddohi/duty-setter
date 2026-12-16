@@ -12,12 +12,15 @@ public sealed record PageMargins(double Left, double Top, double Right, double B
 }
 public static class PageLayouter
 {
+    public static (double Width,double Height) PaperSize(PaperKind paper,PageOrientation orientation)
+    {
+        double width=paper==PaperKind.A4?595.276:841.89,height=paper==PaperKind.A4?841.89:1190.551;
+        return orientation==PageOrientation.Landscape?(height,width):(width,height);
+    }
     public static OutputDocument Layout(OutputModel model, PageMargins? margins = null, MalgunFontResolver? fontResolver = null)
     {
         using var fitter = new TextFitter(fontResolver); var m = margins ?? PageMargins.Default;
-        double width = model.Options.Paper == PaperKind.A4 ? 595.276 : 841.89;
-        double height = model.Options.Paper == PaperKind.A4 ? 841.89 : 1190.551;
-        if (model.Options.Orientation == PageOrientation.Landscape) (width, height) = (height, width);
+        var (width,height)=PaperSize(model.Options.Paper,model.Options.Orientation);
         double usable = width - m.Left - m.Right;
         if (usable < 180 || height - m.Top - m.Bottom < 180) throw new ArgumentException("프린터의 인쇄 가능 영역이 너무 작습니다.");
         var pages = new List<OutputPageData>(); var texts = new List<TextPrim>(); var rects = new List<RectPrim>();

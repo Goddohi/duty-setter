@@ -16,6 +16,7 @@ internal static class Step5Fixtures
     public static async Task<MainWindow> Window(Settings? value = null, StartPositions? positions = null)
     {
         var w = new MainWindow(UiThread.Root(), false) { ConfirmUnsavedChanges = _ => true };
+        w.Roster.SelectInitialPositions=p=>Task.FromResult<StartPositions?>(p);
         Assert.True(w.Session.Change(WithCalendar(value ?? Own()), positions ?? OwnPositions)); Assert.True(await w.Session.SaveAsync()); return w;
     }
     public static async Task Wait(RosterViewModel vm)

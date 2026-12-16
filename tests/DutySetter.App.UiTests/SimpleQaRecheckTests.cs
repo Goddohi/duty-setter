@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Windows.Controls;
 using DutySetter.App.Simple;
 using DutySetter.App.ViewModels;

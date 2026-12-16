@@ -60,7 +60,17 @@ public static partial class SettingsValidator
                 if (t.Steps.Count > 1 && t.Steps.Where((v, i) => v.ShiftTypeId == t.Steps[(i + 1) % t.Steps.Count].ShiftTypeId).Any()) Error(path + ".Steps", "인접 동일 단계", "인접 동일 단계는 합쳐 주세요");
             }
         }
-        if (!s.AllowMultipleShiftsPerDay && s.Tracks.SelectMany(t => t.DayClasses).GroupBy(c => c).Any(g => g.Count() > 1)) Error("Tracks.DayClasses", "중첩", "같은 날짜 종류의 여러 순번은 하루 여러 근무 켬 필요");
+        bool Overlaps(PatternTrack left,PatternTrack right)
+        {
+            if(left.Form!=TrackForm.Queue||right.Form!=TrackForm.Queue||left.QueueShiftTypeId==right.QueueShiftTypeId)return true;
+            var a=s.ShiftTypes.FirstOrDefault(t=>t.Id==left.QueueShiftTypeId);var b=s.ShiftTypes.FirstOrDefault(t=>t.Id==right.QueueShiftTypeId);
+            if(a?.Start is null||a.End is null||b?.Start is null||b.End is null)return true;
+            int startA=a.Start.Value.Hour*60+a.Start.Value.Minute,endA=a.End.Value.Hour*60+a.End.Value.Minute;
+            int startB=b.Start.Value.Hour*60+b.Start.Value.Minute,endB=b.End.Value.Hour*60+b.End.Value.Minute;
+            if(endA<=startA)endA+=1440;if(endB<=startB)endB+=1440;
+            return new[]{-1440,0,1440}.Any(offset=>startA<endB+offset&&startB+offset<endA);
+        }
+        if (!s.AllowMultipleShiftsPerDay && s.Tracks.Any(a=>s.Tracks.Any(b=>a.Id!=b.Id&&a.DayClasses.Intersect(b.DayClasses).Any()&&Overlaps(a,b)))) Error("Tracks.DayClasses", "중첩", "하루 1교대에서는 서로 겹치지 않는 교대 순번을 사용해 주세요");
         foreach (var r in s.Rules)
         {
             var path = $"Rules[{r.RuleId}].Params";

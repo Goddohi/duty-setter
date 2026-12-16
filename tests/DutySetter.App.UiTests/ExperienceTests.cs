@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -39,7 +39,7 @@ public class ExperienceTests
         }finally{w.ConfirmUnsavedChanges=_=>true;w.Close();}
     });
     [Fact] public Task LegacySeparateHiddenAndSoloHasNoPartnerAndPreservesLegacyRule()=>UiThread.Run(async()=>{
-        var legacy=Rule(RuleKind.WorkRelation,new WorkRelationParams(RelationKind.Separate,I("C"),I("D"),D(1),D(31)),Severity.Required,id:"legacy-separate");var w=await Window(Own() with {Rules=[legacy]});try{w.Navigate("Workers");Assert.Throws<KeyNotFoundException>(()=>UiThread.Find<Button>(w,"RemoveRelation_"+I("C")+"_legacy-separate"));UiThread.Click(w,"AddRelation_"+I("A"));var kind=UiThread.Find<ComboBox>(w,"RelationKind");Assert.Equal("Solo",kind.SelectedValue);kind.SelectedValue="Together";UiThread.Find<ComboBox>(w,"RelationPartner").SelectedValue=I("B");Assert.True(await w.Session.SaveAsync(),w.Session.Message);Assert.Contains(w.Session.Current.Rules,r=>r.Params is WorkRelationParams {SharedSlot:true});w.Navigate("Workers");UiThread.Click(w,"AddRelation_"+I("A"));UiThread.Find<ComboBox>(w,"RelationKind").SelectedValue="Solo";UiThread.Click(w,"SaveRelation");Assert.True(await w.Session.SaveAsync());var reload=new DutySetter.App.ViewModels.SettingsViewModel(w.Session.Root);await reload.LoadAsync();Assert.Equal(JsonSerializer.Serialize(legacy),JsonSerializer.Serialize(Assert.Single(reload.Current.Rules,r=>r.Kind==RuleKind.WorkRelation)));
+        var legacy=Rule(RuleKind.WorkRelation,new WorkRelationParams(RelationKind.Separate,I("C"),I("D"),D(1),D(31)),Severity.Required,id:"legacy-separate");var w=await Window(Own() with {Rules=[legacy]});try{w.Navigate("Workers");Assert.Throws<KeyNotFoundException>(()=>UiThread.Find<Button>(w,"RemoveRelation_"+I("C")+"_legacy-separate"));UiThread.Click(w,"AddRelation_"+I("A"));Assert.True(UiThread.Find<RadioButton>(w,"RelationSolo").IsChecked);UiThread.Find<RadioButton>(w,"RelationTogether").IsChecked=true;UiThread.Find<ComboBox>(w,"RelationPartner").SelectedValue=I("B");UiThread.Click(w,"SaveRelation");Assert.True(await w.Session.SaveAsync(),w.Session.Message);Assert.Contains(w.Session.Current.Rules,r=>r.Params is WorkRelationParams {SharedSlot:true});w.Navigate("Workers");UiThread.Click(w,"AddRelation_"+I("A"));UiThread.Find<RadioButton>(w,"RelationSolo").IsChecked=true;UiThread.Click(w,"SaveRelation");Assert.True(await w.Session.SaveAsync());var reload=new DutySetter.App.ViewModels.SettingsViewModel(w.Session.Root);await reload.LoadAsync();Assert.Equal(JsonSerializer.Serialize(legacy),JsonSerializer.Serialize(Assert.Single(reload.Current.Rules,r=>r.Kind==RuleKind.WorkRelation)));
         }finally{w.Close();}
     });
     [Fact] public Task PairOneUiCellCountsAndOutputPersistAndEditTogether()=>UiThread.Run(async()=>{

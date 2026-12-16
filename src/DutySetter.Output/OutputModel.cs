@@ -13,7 +13,7 @@ public sealed record OutputEntry(DateOnly Date, string? WorkerId, string? ShiftT
 }
 public sealed record OutputDay(DateOnly Date, bool Working, string HolidayName, IReadOnlyList<OutputEntry> Entries);
 public sealed record OutputPerson(string Id, string Name);
-public sealed record OutputLegend(string Id, string Name, string Label, string Color);
+public sealed record OutputLegend(string Id, string Name, string Label, string Color,TimeOnly? Start=null,TimeOnly? End=null);
 public sealed record OutputModel(string YearMonth, string Title, bool Confirmed, OutputOptions Options,
     DayOfWeek WeekStart, IReadOnlyList<OutputDay> Days, IReadOnlyList<OutputPerson> People, IReadOnlyList<OutputLegend> Legend)
 {
@@ -30,7 +30,7 @@ public sealed record OutputModel(string YearMonth, string Title, bool Confirmed,
         foreach (var id in roster.Cells.Select(c => c.WorkerId).OfType<string>().Distinct().Where(id => people.All(w => w.Id != id)))
             people.Add(new(id, s.Workers.FirstOrDefault(w => w.Id == id)?.Name ?? id));
         var legend = s.ShiftTypes.Where(t => !t.Archived || roster.Cells.Any(c => c.ShiftTypeId == t.Id))
-            .Select(t => new OutputLegend(t.Id, t.Name, string.IsNullOrEmpty(t.ShortLabel) ? FirstElements(t.Name, 2) : t.ShortLabel, o.ColorOverrides.GetValueOrDefault(t.Id) ?? t.Color)).ToArray();
+            .Select(t => new OutputLegend(t.Id, t.Name, string.IsNullOrEmpty(t.ShortLabel) ? FirstElements(t.Name, 2) : t.ShortLabel, o.ColorOverrides.GetValueOrDefault(t.Id) ?? t.Color,t.Start,t.End)).ToArray();
         var days = DayResolver.ResolveMonth(roster.YearMonth, s).Select(day => new OutputDay(day.Date, day.Working,
             string.Join(" · ", s.Holidays.Where(h => h.Date == day.Date && !h.UserDeleted).Select(h => h.Name)),
             SharedSeats.Group(roster.Cells.Where(c => c.Date == day.Date && c.State != CellState.PatternOff)
@@ -69,8 +69,8 @@ public sealed record OutputModel(string YearMonth, string Title, bool Confirmed,
         day.Entries.Where(e => id == "__unfilled__" ? e.WorkerId is null : e.WorkerId == id||e.MemberIds.Contains(id)).ToArray();
 }
 
-public sealed record TextPrim(string Text, double X, double Baseline, double Size, string Color = "#20262E");
-public sealed record RectPrim(double X, double Y, double Width, double Height, string Fill, string Stroke = "#D7DDE3", double LineWidth = .35);
+public sealed record TextPrim(string Text, double X, double Baseline, double Size, string Color = "#20262E",bool Bold=false,string? RegionKey=null);
+public sealed record RectPrim(double X, double Y, double Width, double Height, string Fill, string Stroke = "#D7DDE3", double LineWidth = .35,double Radius=0);
 public sealed record OutputPageData(double Width, double Height, IReadOnlyList<TextPrim> Texts, IReadOnlyList<RectPrim> Rects);
 public sealed record OutputDocument(IReadOnlyList<OutputPageData> Pages);
 

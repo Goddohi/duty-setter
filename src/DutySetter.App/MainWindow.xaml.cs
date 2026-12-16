@@ -16,6 +16,9 @@ public partial class MainWindow : Window
     public Task LastNavigation {get;private set;}=Task.CompletedTask;
     private readonly Dictionary<string,Button> menu = new();
     private string currentPage = "Workers";
+    private readonly System.Windows.Threading.DispatcherTimer toastTimer=new(){Interval=TimeSpan.FromSeconds(3)};
+    private string? lastSessionMessage,lastRosterMessage,toastFile;
+    public Action<string> OpenExport {get;set;}=path=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
     public MainWindow() : this(null,true) { }
     public MainWindow(string? dataRoot,bool loadOnShow=true)
     {
@@ -30,14 +33,16 @@ public partial class MainWindow : Window
             var button=new Button{Content=label,Style=(Style)FindResource("SideMenu")};
             AutomationProperties.SetAutomationId(button,"Nav"+key);button.Click+=(_,_)=>Navigate(key);Navigation.Children.Add(button);menu[key]=button;
         }
-        Session.Changed+=UpdateStatus; Roster.Changed+=UpdateStatus; DataPath.Text="저장 위치: "+Session.Root;
+        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;toastFile=null;};
+        Closed+=(_,_)=>toastTimer.Stop();
+        Session.Changed+=UpdateStatus; Roster.Changed+=UpdateStatus;
         if(loadOnShow) Loaded+=async(_,_)=>{await Session.LoadAsync();PrepareDefaults();Navigate("Workers");};
         if(!loadOnShow)PrepareDefaults();Navigate("Workers");
     }
     private void PrepareDefaults()
     {
         if(!Session.IsFirstRun||Session.ReadOnly||Session.Current.ShiftTypes.Count>0)return;
-        var mapped=SimpleSettingsMapper.Write(Session.Current,Session.Positions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three),SimpleSettingsMapper.Preset(SimpleDay.Saturday,ShiftPreset.Two),SimpleSettingsMapper.Preset(SimpleDay.Holiday,ShiftPreset.Two)],new(true,true,true),true);
+        var mapped=SimpleSettingsMapper.Write(Session.Current with {AllowMultipleShiftsPerDay=false,MaxShiftsPerDay=2},Session.Positions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three),SimpleSettingsMapper.Preset(SimpleDay.Saturday,ShiftPreset.Two),SimpleSettingsMapper.Preset(SimpleDay.Holiday,ShiftPreset.Two)],new(true,true,true),true);
         Session.Change(mapped.Settings,mapped.Positions);
     }
     public void Navigate(string key)
@@ -64,9 +69,10 @@ public partial class MainWindow : Window
         }
         Session.DetachEditor();
         currentPage=key;
-        PageScroll.VerticalScrollBarVisibility=key=="Roster"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
-        PageScroll.HorizontalScrollBarVisibility=key=="Roster"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        PageScroll.VerticalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        PageScroll.HorizontalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         PageHost.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        PageHost.VerticalContentAlignment=VerticalAlignment.Stretch;
         Preview.Visibility=Visibility.Collapsed;
         PageHost.Content=key switch {"Roster"=>new SimpleRosterPage(Roster,Session),"Workers"=>new SimpleWorkersPage(Session),"Shifts"=>new SimpleShiftsPage(Session,Navigate),"Holidays"=>new SimpleHolidaysPage(Session),_=>throw new ArgumentOutOfRangeException(nameof(key))};
         foreach(var pair in menu){pair.Value.Background=(Brush)FindResource(pair.Key==key?"NavigationSelected":"NavigationBackground");pair.Value.Foreground=(Brush)FindResource(pair.Key==key?"Accent":"TextSecondary");pair.Value.FontWeight=pair.Key==key?FontWeights.Bold:FontWeights.Normal;}
@@ -75,20 +81,21 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         var flow=currentPage=="Roster";
-        SectionTitle.Text="";
         SaveButton.Visibility=flow?Visibility.Collapsed:Visibility.Visible;
-        // The roster already carries this status beside its month toolbar.
-        SaveState.Visibility=Status.Visibility=flow?Visibility.Collapsed:Visibility.Visible;
-        if(flow)
-        {
-            Status.Text=Roster.Message; SaveState.Text=Roster.ReadOnly?"읽기 전용 · 원본 보존":Roster.Generating?"생성 중 · 취소 가능":Roster.Busy?"처리 중…":Roster.Confirmed is not null?"확정됨":Roster.Draft is not null?"초안 · 이 PC에 저장됨":"달 선택·시작 차례 확인";
-        }
-        else
-        {
-        Status.Text=Session.Message;SaveState.Text=Session.ReadOnly?"읽기 전용 · 원본 보존":Session.Busy?"저장 중…":Session.Dirty?"아직 저장하지 않은 변경 내용":Session.IsFirstRun?"처음 시작하기":"이 PC에 저장됨";
-        }
+        SaveButton.Content=Session.HasPendingInputs||Session.Dirty?"변경 내용 저장 · 수정 중":"변경 내용 저장";
+        Title=Session.ReadOnly||Roster.ReadOnly?"근무표 · 읽기 전용":"근무표";
+        if(lastSessionMessage!=Session.Message){lastSessionMessage=Session.Message;if(!flow)ShowToast(Session.Message);}
+        if(lastRosterMessage!=Roster.Message){lastRosterMessage=Roster.Message;if(flow)ShowToast(Roster.Message);}
         SaveButton.IsEnabled=!Session.ReadOnly&&!Session.Busy&&!Roster.Busy; PageHost.IsEnabled=!Session.ReadOnly&&!Session.Busy;
     }
+    public void ShowToast(string message,string? file=null)
+    {
+        toastTimer.Stop();toastFile=file;
+        if(string.IsNullOrWhiteSpace(message)){Toast.Visibility=Visibility.Collapsed;return;}
+        ToastText.Text=Simple.RosterNoticeFormatter.Clean(message,Session.Current);
+        ToastOpen.Visibility=file is null?Visibility.Collapsed:Visibility.Visible;Toast.Visibility=Visibility.Visible;toastTimer.Start();
+    }
+    private void OpenToastFile_Click(object sender,RoutedEventArgs e){if(toastFile is { } file)OpenExport(file);}
     private async void Save_Click(object sender,RoutedEventArgs e)=>await Session.SaveAsync();
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {

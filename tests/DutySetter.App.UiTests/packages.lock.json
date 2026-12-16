@@ -29,6 +29,12 @@
           "Microsoft.TestPlatform.TestHost": "17.14.1"
         }
       },
+      "PdfPig": {
+        "type": "Direct",
+        "requested": "[0.1.11, 0.1.11]",
+        "resolved": "0.1.11",
+        "contentHash": "pGAhccH2pXU5SzNPs94kGD+HnChHWrW/234en2Ky+RSAAui4o7msOiUdePErOmM2FY/wnyfj3MY/WRAhjnlRVw=="
+      },
       "xunit": {
         "type": "Direct",
         "requested": "[2.9.3, 2.9.3]",

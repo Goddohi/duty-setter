@@ -1,4 +1,4 @@
-﻿using DutySetter.Domain.Model;
+using DutySetter.Domain.Model;
 using DutySetter.App.ViewModels;
 
 namespace DutySetter.App.Simple;
@@ -93,7 +93,7 @@ public static class SimpleSettingsMapper
         var candidate = source with { Tracks=tracks,ShiftTypes=types,Rules=fixedRules,Mode=automaticAdjustment?ScheduleMode.Fairness:ScheduleMode.Sequential,
             Carry=rules.TotalBalance||rules.HolidayBalance?CarryMode.Equalize:CarryMode.Continue,AdjustmentEnabled=automaticAdjustment,CorrectLeaveDaysNextMonth=false,
             Fairness=new(new(rules.TotalBalance,1),new(rules.HolidayBalance,1),new(automaticAdjustment,1),new(false,480)),FairnessCriteriaInitialized=true,
-            AllowMultipleShiftsPerDay=true,MaxShiftsPerDay=2,Staffing=StaffingMode.Exact,WeekStart=DayOfWeek.Sunday,
+            Staffing=StaffingMode.Exact,WeekStart=DayOfWeek.Sunday,
             DayClasses=Enum.GetValues<DayClass>().Select(c=>new DayClassConfig(c,cards.Any(card=>Classes(card).Contains(c)&&card.Shifts.Count>0))).ToArray(),
             ScheduleGrouping=mode,PatternVersion=source.PatternVersion+1 };
         if(mode!=source.ScheduleGrouping)candidate=candidate with {DateExceptions=RemapGroupedExceptions(source,candidate)};
@@ -125,8 +125,10 @@ public static class SimpleSettingsMapper
         var oldActive=s.Workers.Where(w=>!w.Archived).Select(w=>w.Id).ToHashSet();
         var added=ids.Where(id=>!oldActive.Contains(id)).ToArray();
         var removed=oldActive.Where(id=>!ids.Contains(id)).ToHashSet();
-        if(added.Length==0&&removed.Count==0)return(s with {Workers=workers},p);
-        var tracks=s.Tracks.Select(t=>t.Form==TrackForm.Queue?t with {QueueWorkerIds=t.QueueWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct().ToArray()}:t with {PatternWorkerIds=t.PatternWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct().ToArray()}).Where(t=>t.Form==TrackForm.Queue?t.QueueWorkerIds.Count>0:t.PatternWorkerIds.Count>0).ToList();
+        var reordered=!s.Workers.Where(w=>!w.Archived&&!removed.Contains(w.Id)).OrderBy(w=>w.DisplayOrder).Select(w=>w.Id).SequenceEqual(ids.Where(oldActive.Contains));
+        if(added.Length==0&&removed.Count==0&&!reordered)return(s with {Workers=workers},p);
+        IReadOnlyList<string> Queue(PatternTrack t){var members=t.QueueWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct();return (reordered?members.OrderBy(id=>Array.IndexOf(ids,id)):members).ToArray();}
+        var tracks=s.Tracks.Select(t=>t.Form==TrackForm.Queue?t with {QueueWorkerIds=Queue(t)}:t with {PatternWorkerIds=t.PatternWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct().ToArray()}).Where(t=>t.Form==TrackForm.Queue?t.QueueWorkerIds.Count>0:t.PatternWorkerIds.Count>0).ToList();
         // First roster: initialize only the missing simple queues, without rewriting policy/rules.
         if(s.Tracks.Count==0&&added.Length>0)
         {

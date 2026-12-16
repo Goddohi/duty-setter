@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -13,23 +13,36 @@ public sealed class SimpleShiftsPage : SimpleEditor
     private sealed class Card(SimpleCard value,StackPanel panel){public SimpleCard Value=value;public StackPanel Panel=panel;public List<Inputs> Inputs=[];}
     private readonly List<Card> cards=[];
     private readonly CheckBox night,total,holiday;
-    private readonly ComboBox method;
+    private readonly ComboBox method,daily;
+    private bool dailyChanged;
     private readonly Grid cardGrid=new();
     private readonly List<RadioButton> scheduleOptions=[];
     private ScheduleGrouping grouping;
     private bool switching;
+    private readonly TextBlock groupingHint=SimpleUi.Text("",12);
+    private static readonly string[] ModeHints=["날 종류마다 별도 카드와 순번을 사용합니다.","평일은 따로, 토요일·휴일은 카드와 순번을 공유합니다.","평일·토요일은 카드와 순번을 공유하고 휴일은 따로입니다.","모든 날이 하나의 카드와 순번을 공유합니다."];
     public SimpleShiftsPage(SettingsViewModel session,Action<string> navigate):base(session,"근무 설정","평일 · 토요일 · 휴일마다 몇 교대로 돌릴지만 고르세요. 시간과 필요한 인원은 바꿀 수 있습니다.")
     {
-        grouping=session.Current.ScheduleGrouping;var modePanel=new StackPanel();modePanel.Children.Add(SimpleUi.Text("일정 방식",16,true));var options=new UniformGrid{Columns=2};
-        string[] labels=["① 평일/토요일/휴일 각각 따로","② 평일 따로, 토요일·휴일 같이","③ 평일·토요일 같이, 휴일 따로","④ 전체 같이"];
-        for(int i=0;i<labels.Length;i++){var value=(ScheduleGrouping)i;var radio=FlowUi.Id(new RadioButton{Content=labels[i],GroupName="ScheduleGrouping",IsChecked=grouping==value,MinHeight=32,Margin=new(0,2,12,2)},"ScheduleMode_"+i);radio.SetResourceReference(StyleProperty,"ScheduleOption");radio.Checked+=(_,_)=>SwitchGrouping(value);scheduleOptions.Add(radio);options.Children.Add(radio);}modePanel.Children.Add(options);modePanel.Children.Add(SimpleUi.Text("묶인 날짜는 한 카드와 이어지는 순번을 공유합니다. 묶을 때 먼저 나온 카드의 설정·다음 차례를 사용합니다.",12));var modeCard=SimpleUi.Card(modePanel);modeCard.Padding=new(14);modeCard.Margin=new(0,0,0,16);Body.Children.Add(modeCard);
+        grouping=session.Current.ScheduleGrouping;
+        var labelsPanel=(StackPanel)Heading.Children[0];labelsPanel.Children.RemoveAt(1);labelsPanel.Margin=new(0,0,0,4);
+        var meta=new Grid();meta.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});meta.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+        var options=FlowUi.Id(new UniformGrid{Rows=1,Columns=4,HorizontalAlignment=HorizontalAlignment.Right},"ScheduleSelector");Grid.SetColumn(options,1);meta.Children.Add(options);
+        string[] labels=["모두 따로","주말 묶기","평일·토 묶기","모두 같이"];
+        for(int i=0;i<labels.Length;i++){var value=(ScheduleGrouping)i;var radio=FlowUi.Id(new RadioButton{Content=labels[i],GroupName="ScheduleGrouping",IsChecked=grouping==value,MinHeight=28,FontSize=12,Margin=new(0,0,0,0)},"ScheduleMode_"+i);radio.SetResourceReference(StyleProperty,"ScheduleOption");radio.Checked+=(_,_)=>SwitchGrouping(value);scheduleOptions.Add(radio);options.Children.Add(radio);}groupingHint.Text=ModeHints[(int)grouping];groupingHint.Margin=new(0,0,12,0);groupingHint.Foreground=SimpleUi.Brush("#8A919E");groupingHint.VerticalAlignment=VerticalAlignment.Center;groupingHint.TextWrapping=TextWrapping.NoWrap;groupingHint.TextTrimming=TextTrimming.CharacterEllipsis;
+        meta.Children.Add(groupingHint);labelsPanel.Children.Add(meta);Heading.ToolTip="묶인 날은 하나의 카드와 순번을 공유합니다. 묶을 때 먼저 나온 카드의 설정·다음 차례를 사용합니다.";
         RenderCards(SimpleSettingsMapper.GroupCards(SimpleSettingsMapper.Read(session.Current),grouping));Body.Children.Add(cardGrid);
         var rules=SimpleSettingsMapper.ReadRules(session.Current);var rulePanel=new StackPanel();rulePanel.Children.Add(SimpleUi.Text("기본 규칙",17,true));
-        var choices=new WrapPanel();night=Check("NightRest","야간 다음 날은 쉬기",rules.NightRest);total=Check("TotalBalance","근무 횟수 고르게",rules.TotalBalance);holiday=Check("HolidayBalance","휴일 근무 고르게",rules.HolidayBalance);
-        foreach(var box in new[]{night,total,holiday}){choices.Children.Add(box);Watch(box);}rulePanel.Children.Add(choices);
+        var choices=new WrapPanel();night=Check("NightRest","연속 야간 뒤 하루 쉬기",rules.NightRest);total=Check("TotalBalance","근무 횟수 고르게",rules.TotalBalance);holiday=Check("HolidayBalance","휴일 근무 고르게",rules.HolidayBalance);
+        foreach(var (box,key,help) in new[]{(night,"NightRest","연속 야간이 끝난 뒤 하루 쉽니다. 예: 화·수 연속 야간은 가능하며, 수요일 야간이 마지막이면 목요일은 쉽니다."),(total,"TotalBalance","월 근무 횟수 차이를 줄입니다. 예: A와 B의 전체 근무 횟수를 가깝게 맞춥니다."),(holiday,"HolidayBalance","휴일 근무를 골고루 나눕니다. 예: 일요일·공휴일 당직이 한 사람에게 몰리지 않게 합니다.")}){var pair=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(0,4,20,8)};box.Margin=new(0,0,4,0);box.VerticalAlignment=VerticalAlignment.Center;pair.Children.Add(box);Watch(box);var bubble=new ToolTip{Content=SimpleUi.Text(help,13),MaxWidth=320};bubble.SetResourceReference(StyleProperty,"HelpBubble");var info=SimpleUi.Button("Help"+key,"?",()=>{});info.Cursor=System.Windows.Input.Cursors.Help;info.ToolTip=bubble;bubble.PlacementTarget=info;bubble.Placement=PlacementMode.Bottom;bubble.VerticalOffset=6;ToolTipService.SetIsEnabled(info,false);info.MouseEnter+=(_,_)=>bubble.IsOpen=true;info.MouseLeave+=(_,_)=>bubble.IsOpen=false;info.GotKeyboardFocus+=(_,_)=>bubble.IsOpen=true;info.LostKeyboardFocus+=(_,_)=>bubble.IsOpen=false;info.Unloaded+=(_,_)=>bubble.IsOpen=false;info.SetResourceReference(StyleProperty,"RuleHelpIcon");info.Width=14;info.MinHeight=14;info.Height=14;info.Padding=new(0);info.Margin=new(0);info.VerticalAlignment=VerticalAlignment.Center;pair.Children.Add(info);choices.Children.Add(pair);}rulePanel.Children.Add(choices);
         method=FlowUi.Choice("AssignmentMethod",[("Auto","필요할 때 자동 조정"),("Strict","명단 순서 엄격")],session.Current.Mode==DutySetter.Domain.Model.ScheduleMode.Fairness?"Auto":"Strict");method.MinWidth=230;method.SelectionChanged+=(_,_)=>Dirty();
         var methodRow=new WrapPanel();var methodTitle=SimpleUi.Text("배정 방식",14);methodTitle.Margin=new(0,10,16,0);methodRow.Children.Add(methodTitle);methodRow.Children.Add(method);
-        var go=SimpleUi.Button("GoRoster","근무표 만들기 →",async()=>{if(await session.SaveAsync())navigate("Roster");},true);go.HorizontalAlignment=HorizontalAlignment.Right;go.Margin=new(0);var row=new DockPanel();DockPanel.SetDock(go,Dock.Right);row.Children.Add(go);row.Children.Add(methodRow);rulePanel.Children.Add(row);var rulesCard=SimpleUi.Card(rulePanel);rulesCard.Padding=new(16);Body.Children.Add(rulesCard);
+        var dailyOptions=new List<(string,string)>{("One","하루 1교대만(기본)"),("Two","하루 2교대까지")};
+        bool legacy=session.Current.AllowMultipleShiftsPerDay&&session.Current.MaxShiftsPerDay!=2;
+        if(legacy)dailyOptions.Add(("Existing",$"하루 {session.Current.MaxShiftsPerDay}교대까지(기존값)"));
+        daily=FlowUi.Choice("DailyWorkLimit",dailyOptions,legacy?"Existing":session.Current.AllowMultipleShiftsPerDay?"Two":"One");daily.MinWidth=190;daily.SelectionChanged+=(_,_)=>{dailyChanged=true;Dirty();};
+        var dailyTitle=SimpleUi.Text("한 사람 하루 근무",14);dailyTitle.Margin=new(16,10,8,0);methodRow.Children.Add(dailyTitle);methodRow.Children.Add(daily);
+        var dailyHelp=SimpleUi.Button("HelpDailyWorkLimit","?",()=>{});dailyHelp.SetResourceReference(StyleProperty,"RuleHelpIcon");dailyHelp.Width=14;dailyHelp.Height=14;dailyHelp.MinHeight=14;dailyHelp.Padding=new(0);dailyHelp.Margin=new(4,10,0,0);dailyHelp.ToolTip=new ToolTip{Content=SimpleUi.Text("주간 07–15 후 같은 날 저녁 15–23 근무를 허용할지 정합니다. 1교대는 하루 한 번만, 2교대는 두 번까지입니다.",13),MaxWidth=320};((ToolTip)dailyHelp.ToolTip).SetResourceReference(StyleProperty,"HelpBubble");methodRow.Children.Add(dailyHelp);
+        rulePanel.Children.Add(methodRow);var rulesCard=FlowUi.Id(SimpleUi.Card(rulePanel),"RulesCard");rulesCard.Padding=new(16);Body.Children.Add(rulesCard);
         rulePanel.ToolTip="기존 상세 설정을 저장하면 표시된 교대·규칙·배정 방식으로 바뀝니다. 과거 확정 근무표는 유지됩니다.";Loading=false;
     }
     private void RenderCards(IReadOnlyList<SimpleCard> values)
@@ -42,7 +55,7 @@ public sealed class SimpleShiftsPage : SimpleEditor
     private void SwitchGrouping(ScheduleGrouping value)
     {
         if(Loading||switching||value==grouping)return;
-        try{var expanded=CaptureCards().SelectMany(c=>SimpleSettingsMapper.Days(c).Select(day=>c with {Day=day,Days=[]})).ToArray();grouping=value;RenderCards(SimpleSettingsMapper.GroupCards(expanded,value));Dirty();}
+        try{var expanded=CaptureCards().SelectMany(c=>SimpleSettingsMapper.Days(c).Select(day=>c with {Day=day,Days=[]})).ToArray();grouping=value;groupingHint.Text=ModeHints[(int)grouping];RenderCards(SimpleSettingsMapper.GroupCards(expanded,value));Dirty();}
         catch(Exception ex) when(ex is ArgumentException or FormatException or OverflowException){switching=true;scheduleOptions[(int)grouping].IsChecked=true;switching=false;Session.Inform(ex.Message);}
     }
     private static CheckBox Check(string id,string text,bool value)=>FlowUi.Id(new CheckBox{Content=text,IsChecked=value,Margin=new(0,4,20,8),MinHeight=24},id);
@@ -75,7 +88,7 @@ public sealed class SimpleShiftsPage : SimpleEditor
     protected override bool Apply()
     {
         var values=CaptureCards();
-        var mapped=SimpleSettingsMapper.Write(Session.Current,Session.Positions,values,new(night.IsChecked==true,total.IsChecked==true,holiday.IsChecked==true),FlowUi.Value(method)=="Auto",grouping);return Session.Change(mapped.Settings,mapped.Positions);
+        var mapped=SimpleSettingsMapper.Write(Session.Current,Session.Positions,values,new(night.IsChecked==true,total.IsChecked==true,holiday.IsChecked==true),FlowUi.Value(method)=="Auto",grouping);var settings=dailyChanged&&FlowUi.Value(daily)!="Existing"?mapped.Settings with {AllowMultipleShiftsPerDay=FlowUi.Value(daily)=="Two",MaxShiftsPerDay=2}:mapped.Settings;return Session.Change(settings,mapped.Positions);
     }
 }
 

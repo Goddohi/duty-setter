@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -34,7 +34,7 @@ public class SimpleUiTests
     });
     [Theory][InlineData("Auto",ScheduleMode.Fairness)][InlineData("Strict",ScheduleMode.Sequential)]
     public Task MethodRulesAndCustomTimesPersist(string method,ScheduleMode expected)=>UiThread.Run(async()=>{
-        var w=await Window();try{w.Navigate("Shifts");UiThread.Click(w,"Mode_Weekday_Two");UiThread.Find<TextBox>(w,"Start_Weekday_0").Text="06:30";UiThread.Find<TextBox>(w,"Count_Weekday_0").Text="2";UiThread.Find<ComboBox>(w,"AssignmentMethod").SelectedValue=method;UiThread.Find<CheckBox>(w,"HolidayBalance").IsChecked=false;await Save(w);
+        var w=await Window(Own() with {AllowMultipleShiftsPerDay=true,MaxShiftsPerDay=2});try{w.Navigate("Shifts");UiThread.Click(w,"Mode_Weekday_Two");UiThread.Find<TextBox>(w,"Start_Weekday_0").Text="06:30";UiThread.Find<TextBox>(w,"Count_Weekday_0").Text="2";UiThread.Find<ComboBox>(w,"AssignmentMethod").SelectedValue=method;UiThread.Find<CheckBox>(w,"HolidayBalance").IsChecked=false;await Save(w);
             var reload=new SettingsViewModel(w.Session.Root);await reload.LoadAsync();Assert.Equal(expected,reload.Current.Mode);var c=SimpleSettingsMapper.Read(reload.Current)[0];Assert.Equal(new TimeOnly(6,30),c.Shifts[0].Start);Assert.Equal(2,c.Shifts[0].Count);Assert.False(SimpleSettingsMapper.ReadRules(reload.Current).HolidayBalance);Assert.Empty(SettingsValidator.ValidateStored(reload.Current));
         }finally{w.Close();}
     });
@@ -42,9 +42,9 @@ public class SimpleUiTests
     public Task InvalidShiftsDoNotWrite(string time,string count)=>UiThread.Run(async()=>{
         var w=await Window();try{var path=Path.Combine(w.Session.Root,"configuration.json");var before=await File.ReadAllBytesAsync(path);w.Navigate("Shifts");UiThread.Click(w,"Mode_Weekday_Three");UiThread.Find<TextBox>(w,"Start_Weekday_0").Text=time;UiThread.Find<TextBox>(w,"Count_Weekday_0").Text=count;Assert.False(await w.Session.SaveAsync());Assert.Equal(before,await File.ReadAllBytesAsync(path));Assert.True(w.Session.Dirty);}finally{w.Close();}
     });
-    [Fact] public Task InlinePeopleDatesRelationsSaveReloadAndArchive()=>UiThread.Run(async()=>{
+    [Fact] public Task ModalPeopleDatesRelationsSaveReloadAndArchive()=>UiThread.Run(async()=>{
         var w=await Window();try{w.Navigate("Workers");UiThread.Find<TextBox>(w,"WorkerName_"+I("A")).Text="가상근무자A";UiThread.Find<DateInput>(w,"EmploymentStart_"+I("A")).SelectedDate=D(2).ToDateTime(TimeOnly.MinValue);UiThread.Find<DateInput>(w,"EmploymentEnd_"+I("A")).SelectedDate=D(20).ToDateTime(TimeOnly.MinValue);
-            UiThread.Click(w,"AddRelation_"+I("A"));UiThread.Find<ComboBox>(w,"RelationKind").SelectedValue="Together";UiThread.Find<ComboBox>(w,"RelationPartner").SelectedValue=I("B");UiThread.Find<DateInput>(w,"RelationFrom").SelectedDate=D(3).ToDateTime(TimeOnly.MinValue);UiThread.Find<DateInput>(w,"RelationTo").SelectedDate=D(9).ToDateTime(TimeOnly.MinValue);await Save(w);
+            UiThread.Click(w,"AddRelation_"+I("A"));UiThread.Find<RadioButton>(w,"RelationTogether").IsChecked=true;UiThread.Find<ComboBox>(w,"RelationPartner").SelectedValue=I("B");UiThread.Find<DateInput>(w,"RelationFrom").SelectedDate=D(3).ToDateTime(TimeOnly.MinValue);UiThread.Find<DateInput>(w,"RelationTo").SelectedDate=D(9).ToDateTime(TimeOnly.MinValue);UiThread.Click(w,"SaveRelation");await Save(w);
             var reload=new SettingsViewModel(w.Session.Root);await reload.LoadAsync();var person=reload.Current.Workers.Single(w=>w.Id==I("A"));Assert.Equal("가상근무자A",person.Name);Assert.Equal(D(2),person.EmploymentStart);Assert.Equal(D(20),person.EmploymentEnd);var rule=Assert.Single(reload.Current.Rules,r=>r.Kind==RuleKind.WorkRelation);Assert.True(rule.Enabled);Assert.Equal(Severity.Required,rule.Severity);Assert.Equal(new WorkRelationParams(RelationKind.Together,I("A"),I("B"),D(3),D(9)){SharedSlot=true},rule.Params);
             UiThread.Click(w,"DeleteWorker_"+I("B"));await Save(w);Assert.True(w.Session.Current.Workers.Single(x=>x.Id==I("B")).Archived);Assert.DoesNotContain(w.Session.Current.Rules,r=>r.Kind==RuleKind.WorkRelation);
         }finally{w.Close();}

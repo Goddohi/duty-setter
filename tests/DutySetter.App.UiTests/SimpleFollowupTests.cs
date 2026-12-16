@@ -54,12 +54,12 @@ public class SimpleFollowupTests
         var w=await Window(Own() with {Workers=Own().Workers.Select(x=>x with {EmploymentStart=new DateOnly(2024,3,2)}).ToArray()});w.Show();try{
             foreach(var page in new[]{"Workers","Holidays","Shifts","Workers"}){
                 w.Navigate(page);await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
-                Assert.False(w.Session.Dirty);Assert.False(w.Session.HasPendingInputs);Assert.Equal("이 PC에 저장됨",((TextBlock)w.FindName("SaveState")).Text);
+                Assert.False(w.Session.Dirty);Assert.False(w.Session.HasPendingInputs);Assert.Null(w.FindName("SaveState"));Assert.Equal("변경 내용 저장",((Button)w.FindName("SaveButton")).Content);
             }
         }finally{w.Close();}
     });
     [Fact] public Task GenuineEditCannotDisplayOldSaveSuccess()=>UiThread.Run(async()=>{
-        var w=await Window();try{w.Navigate("Workers");UiThread.Find<TextBox>(w,"WorkerName_"+I("A")).Text="이름 변경";Assert.True(w.Session.Dirty);Assert.Equal("아직 저장하지 않은 변경 내용",((TextBlock)w.FindName("SaveState")).Text);Assert.DoesNotContain("저장했습니다",((TextBlock)w.FindName("Status")).Text);}finally{w.Close();}
+        var w=await Window();try{w.Navigate("Workers");UiThread.Find<TextBox>(w,"WorkerName_"+I("A")).Text="이름 변경";Assert.True(w.Session.Dirty);Assert.Equal("변경 내용 저장 · 수정 중",((Button)w.FindName("SaveButton")).Content);Assert.Equal("변경 내용을 저장해 주세요.",UiThread.Find<TextBlock>(w,"ToastText").Text);}finally{w.Close();}
     });
     [Fact] public Task RequiredPeopleTotalUpdatesImmediately()=>UiThread.Run(async()=>{
         var mapped=SimpleSettingsMapper.Write(Basic(6),EmptyPositions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three)],new(false,false,false));var w=await Window(mapped.Settings,mapped.Positions);try{

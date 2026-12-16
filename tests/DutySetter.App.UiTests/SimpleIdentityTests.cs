@@ -1,4 +1,4 @@
-﻿using DutySetter.App.Simple;
+using DutySetter.App.Simple;
 namespace DutySetter.App.UiTests;
 public class SimpleIdentityTests
 {
