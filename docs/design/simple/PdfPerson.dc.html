@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>PDF 사람별</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#9AA0AA}
+.g td,.g th{border-right:1px solid #E3E6EB;border-bottom:1px solid #E3E6EB;text-align:center;padding:0}
+.t{display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;border-radius:3px;font-size:9px;font-weight:700;margin-right:4px}
+</style>
+</helmet>
+<div style="width: 1123px; height: 794px; background: #FFFFFF; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1B1F27; box-sizing: border-box; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 14px">
+  <header style="display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid #1B1F27; padding-bottom: 10px">
+    <div style="display: flex; align-items: baseline; gap: 14px">
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.5px">2026년 12월 근무표 <span style="font-size: 16px; font-weight: 500; color: #4A5160">· 사람별</span></h1>
+      <span style="font-size: 12px; font-weight: 700; color: #8A4A00; border: 1.5px solid #8A4A00; border-radius: 4px; padding: 1px 8px">초안 · 미확정</span>
+    </div>
+    <div style="display: flex; gap: 14px; font-size: 11px; color: #4A5160; align-items: center">
+      <span><span class="t" style="background: #FFE9C7; color: #7A4A00">주</span>주간 07–15</span>
+      <span><span class="t" style="background: #E7E0FF; color: #4B2FA8">저</span>저녁 15–23</span>
+      <span><span class="t" style="background: #DCE8FB; color: #1F4AA8">야</span>야간 23–07</span>
+      <span style="color: #8A919E">빈칸 = 휴무</span>
+    </div>
+  </header>
+
+  <table class="g" style="border-collapse: separate; border-spacing: 0; border-top: 1px solid #B7BECA; border-left: 1px solid #B7BECA; font-size: 11px; width: 100%">
+    <thead>
+      <tr>
+        <th rowspan="2" style="width: 84px; background: #F4F5F7; text-align: left; padding-left: 8px; font-weight: 700; border-bottom: 1px solid #B7BECA">이름</th>
+        <sc-for list="{{ days }}" as="d" hint-placeholder-count="31"><th style="background: {{ d.hbg }}; color: {{ d.c }}; font-weight: 700; height: 20px">{{ d.n }}</th></sc-for>
+        <th colspan="4" style="background: #F4F5F7; font-weight: 700">횟수</th>
+      </tr>
+      <tr>
+        <sc-for list="{{ days }}" as="d" hint-placeholder-count="31"><th style="background: {{ d.hbg }}; color: {{ d.c }}; font-weight: 400; font-size: 9px; height: 16px; border-bottom: 1px solid #B7BECA">{{ d.w }}</th></sc-for>
+        <th style="background: #F4F5F7; font-size: 9px; border-bottom: 1px solid #B7BECA">주</th><th style="background: #F4F5F7; font-size: 9px; border-bottom: 1px solid #B7BECA">저</th><th style="background: #F4F5F7; font-size: 9px; border-bottom: 1px solid #B7BECA">야</th><th style="background: #EEF0F3; font-size: 9px; font-weight: 700; border-bottom: 1px solid #B7BECA">계</th>
+      </tr>
+    </thead>
+    <tbody>
+      <sc-for list="{{ people }}" as="p" hint-placeholder-count="6">
+        <tr>
+          <td style="text-align: left; padding-left: 8px; font-weight: 500; height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ p.name }}</td>
+          <sc-for list="{{ p.cells }}" as="c" hint-placeholder-count="31"><td style="background: {{ c.bg }}; color: {{ c.fg }}; font-weight: 700">{{ c.k }}</td></sc-for>
+          <td>{{ p.a }}</td><td>{{ p.b }}</td><td>{{ p.c }}</td><td style="background: #F8F9FB; font-weight: 700">{{ p.t }}</td>
+        </tr>
+      </sc-for>
+    </tbody>
+  </table>
+
+  <div style="font-size: 10.5px; color: #4A5160; line-height: 1.6">
+    <div><b style="color: #1B1F27">같이 근무</b> 김하늘·이도윤은 한 자리를 함께 채웁니다 (12.01 ~ 02.28).</div>
+    <div><b style="color: #B4231A">미배정</b> 12월 18일(금) 저녁 1자리</div>
+  </div>
+
+  <footer style="margin-top: auto; display: flex; justify-content: space-between; font-size: 10px; color: #8A919E">
+    <span>사람이 많으면 이름 행을 나눠 다음 쪽에 이어서 출력합니다 (머리글 반복).</span>
+    <span>2026-12-20 출력 · 1 / 1</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1123,"height":794}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = { 주: ['#FFE9C7', '#7A4A00'], 저: ['#E7E0FF', '#4B2FA8'], 야: ['#DCE8FB', '#1F4AA8'] };
+    const W = ['일', '월', '화', '수', '목', '금', '토'];
+    const days = [];
+    for (let n = 1; n <= 31; n++) {
+      const col = (n + 1) % 7; // Dec 1 = Tue(2)
+      const hol = col === 0 || n === 25;
+      days.push({ n, w: W[col], c: hol ? '#C0392B' : col === 6 ? '#2447B8' : '#1B1F27', hbg: hol ? '#FDECEA' : col === 6 ? '#EAF0FC' : '#F4F5F7', cbg: hol ? '#FFF6F5' : col === 6 ? '#F5F8FF' : '#FFFFFF', hol, col });
+    }
+    const names = ['김하늘', '이도윤', '박서준', '최유나', '정민재', '한지우'];
+    const units = [[0, 1], [2], [3], [4], [5]];
+    const grid = names.map(() => days.map(() => ''));
+    let p = 0;
+    days.forEach((d, i) => {
+      const kinds = d.hol || d.col === 6 ? ['주', '야'] : ['주', '저', '야'];
+      kinds.forEach(k => { if (d.n === 18 && k === '저') return; units[p++ % units.length].forEach(x => grid[x][i] = k); });
+    });
+    const people = names.map((name, x) => {
+      const cells = days.map((d, i) => { const k = grid[x][i]; return k ? { k, bg: S[k][0], fg: S[k][1] } : { k: '', bg: d.cbg, fg: '#1B1F27' }; });
+      const cnt = k => grid[x].filter(v => v === k).length;
+      return { name, cells, a: cnt('주'), b: cnt('저'), c: cnt('야'), t: grid[x].filter(Boolean).length };
+    });
+    return { days, people };
+  }
+}
+</script>
+</body>
+</html>
