@@ -26,6 +26,47 @@ public class GroupingRecheckTests
                 Assert.Equal(I(person.ToString()),reload.Positions.QueueNext[Assert.Single(reload.Current.Tracks,t=>t.DayClasses.Contains(day)).Id]);
         }finally{w.Close();}
     });
+
+    [Fact]
+    public Task WeekendGroupingInheritsSaturdayParticipantsAndStartWhenReusingHolidayId() => UiThread.Run(async () =>
+    {
+        var cards = Enum.GetValues<SimpleDay>().Select(day => SimpleSettingsMapper.Preset(day, ShiftPreset.Duty)).ToArray();
+        var setup = SimpleSettingsMapper.Write(Basic(4), EmptyPositions, cards, new(false, false, false), grouping: ScheduleGrouping.WeekdaySaturdayTogether);
+        var weekdaySaturday = Assert.Single(setup.Settings.Tracks, t => t.DayClasses.Contains(DayClass.Saturday)) with { QueueWorkerIds = [I("A"), I("C")] };
+        var holiday = Assert.Single(setup.Settings.Tracks, t => t.DayClasses.Contains(DayClass.Holiday)) with { QueueWorkerIds = [I("B"), I("D")] };
+        var opening = setup.Positions with { QueueNext = new Dictionary<string, string> { [weekdaySaturday.Id] = I("C"), [holiday.Id] = I("D") } };
+        var w = await Window(setup.Settings with { Tracks = [weekdaySaturday, holiday] }, opening);
+        try
+        {
+            w.Navigate("Shifts");
+            await w.LastNavigation;
+            UiThread.Find<RadioButton>(w, "ScheduleMode_1").IsChecked = true;
+            Assert.True(await w.Session.SaveAsync(), w.Session.Message);
+
+            var reload = new DutySetter.App.ViewModels.SettingsViewModel(w.Session.Root);
+            await reload.LoadAsync();
+            Assert.Equal(ScheduleGrouping.WeekendTogether, reload.Current.ScheduleGrouping);
+            Assert.Equal(ScheduleMode.Sequential, reload.Current.Mode);
+            var weekday = Assert.Single(reload.Current.Tracks, t => t.DayClasses.Contains(DayClass.Weekday));
+            var weekend = Assert.Single(reload.Current.Tracks, t => t.DayClasses.Contains(DayClass.Saturday));
+            Assert.Equal(weekdaySaturday.Id, weekday.Id);
+            Assert.Equal(holiday.Id, weekend.Id);
+            Assert.Equal([DayClass.Saturday, DayClass.Sunday, DayClass.Holiday], weekend.DayClasses);
+            foreach (var track in new[] { weekday, weekend })
+            {
+                Assert.Equal([I("A"), I("C")], track.QueueWorkerIds);
+                Assert.Equal(I("C"), reload.Positions.QueueNext[track.Id]);
+            }
+
+            var result = SimpleGenerationPolicy.Generate(new("2026-12", reload.Current, reload.Positions, Seed: 42), null, default);
+            Assert.NotNull(result.Draft);
+            Assert.Equal(I("C"), Assert.Single(result.Draft.Cells, c => c.Date == D(5) && c.TrackId == weekend.Id).WorkerId);
+            Assert.Equal(I("A"), Assert.Single(result.Draft.Cells, c => c.Date == D(6) && c.TrackId == weekend.Id).WorkerId);
+            Assert.DoesNotContain(result.Draft.Cells, c => c.WorkerId == I("B") || c.WorkerId == I("D"));
+        }
+        finally { w.Close(); }
+    });
+
     [Theory][InlineData(0,3,"C")][InlineData(1,2,"D")][InlineData(2,2,"C")]
     public Task SplittingSharedScheduleInheritsCForEveryNewQueue(int mode,int count,string sunday)=>UiThread.Run(async()=>{
         var m=SimpleSettingsMapper.Write(Basic(4),EmptyPositions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Duty)],new(false,false,false),grouping:ScheduleGrouping.AllTogether);var opening=m.Positions with {QueueNext=m.Settings.Tracks.ToDictionary(t=>t.Id,_=>I("C"))};

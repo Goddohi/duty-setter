@@ -19,6 +19,8 @@ public sealed class SimpleRosterPage : UserControl
     private readonly DockPanel display=new();
     private readonly StackPanel continuity=new();
     private readonly Border settingsBanner;
+    private readonly TextBlock settingsNotice=SimpleUi.Text("",13);
+    private readonly Button regenerateWithSettings;
     private string? continuityKey;
     private readonly Expander warningSection=new(){Header="확인할 항목",Visibility=Visibility.Collapsed,Margin=new(0,6,0,0)};
     private readonly TextBlock month=SimpleUi.Text("",24,true),message=SimpleUi.Text("",14);
@@ -50,10 +52,10 @@ public sealed class SimpleRosterPage : UserControl
         confirm=Button("ConfirmRoster","확정",async()=>{if(vm.Confirmed is null)await vm.ConfirmAsync();else await vm.UnconfirmAsync();});confirm.SetResourceReference(StyleProperty,"PrimaryButton");bar.Children.Add(confirm);body.Children.Add(bar);
         cancel=SimpleUi.Button("CancelGeneration","생성 취소",vm.Cancel);body.Children.Add(cancel);body.Children.Add(progress);body.Children.Add(message);body.Children.Add(continuity);body.Children.Add(recovery);
         var updateSettings=new WrapPanel();
-        var updateText=SimpleUi.Text("이 근무표를 만든 뒤 근무 설정이 바뀌었습니다.",13);
-        updateText.VerticalAlignment=VerticalAlignment.Center;
-        updateSettings.Children.Add(updateText);
-        updateSettings.Children.Add(Button("RegenerateWithCurrentSettings","새 설정으로 다시 만들기",Generate));
+        settingsNotice.VerticalAlignment=VerticalAlignment.Center;
+        updateSettings.Children.Add(settingsNotice);
+        regenerateWithSettings=Button("RegenerateWithCurrentSettings","새 설정으로 다시 만들기",Generate);
+        updateSettings.Children.Add(regenerateWithSettings);
         settingsBanner=SimpleUi.Card(updateSettings);settingsBanner.Padding=new(10,2,4,2);settingsBanner.Margin=new(0,4,0,8);
         body.Children.Add(settingsBanner);
         var split=new Grid();split.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});split.ColumnDefinitions.Add(new(){Width=new(220)});
@@ -81,7 +83,7 @@ public sealed class SimpleRosterPage : UserControl
     public async Task Generate()
     {
         if(session.Dirty&&!await session.SaveAsync()){vm.Inform(session.Message);return;}
-        if(!await vm.OpenMonthAsync(vm.YearMonth))return;
+        if(!await vm.RefreshForGenerationAsync())return;
         if(vm.NeedsStartBasisReview||!vm.History.Any())
         {
             var opening=vm.NeedsStartBasisReview?SimpleStartPolicy.Recommend(session.Current,vm.YearMonth,vm.Positions!,vm.ReviewQueueIds):vm.Positions!;
@@ -130,12 +132,22 @@ public sealed class SimpleRosterPage : UserControl
     }
     private void UpdateContinuity()
     {
-        var key=vm.YearMonth+"|"+(vm.Draft is null)+"|"+string.Join(",",vm.History.Select(h=>h.YearMonth).Order(StringComparer.Ordinal));if(key==continuityKey)return;continuityKey=key;continuity.Children.Clear();
+        var key=vm.YearMonth+"|"+(vm.Draft is null)+"|"+(vm.Confirmed is not null)+"|"+vm.TurnSourceMonth+"|"+vm.NeedsStartBasisReview+"|"+string.Join(",",vm.History.Select(h=>h.YearMonth).Order(StringComparer.Ordinal));if(key==continuityKey)return;continuityKey=key;continuity.Children.Clear();
         if(!vm.History.Any()){if(vm.Draft is not null)return;var first=FlowUi.Id(SimpleUi.Text("처음 만드는 근무표입니다. 시작 기준을 정합니다",13),"FirstRosterNotice");var card=SimpleUi.Card(first);card.Background=SimpleUi.Brush("#E8ECF6");card.Padding=new(12);card.Margin=new(0,0,0,8);continuity.Children.Add(card);return;}
+        string? review=vm.NeedsStartBasisReview?"근무 조건이 바뀐 교대의 시작 차례를 만들기 전에 확인합니다.":null;
+        var following=vm.History.Where(h=>string.CompareOrdinal(h.YearMonth,vm.YearMonth)>0).MinBy(h=>h.YearMonth,StringComparer.Ordinal);
+        if(vm.Confirmed is null&&following is not null)
+        {
+            var nextMonth=DayResolver.MonthStart(following.YearMonth).ToString("yyyy년 M월",CultureInfo.InvariantCulture);
+            var start=review??(vm.TurnSourceMonth is null?"저장된 시작 차례로 만들어요.":"앞선 확정본에서 이어갈 수 있는 차례를 사용하고, 나머지는 시작 차례를 확인합니다.");
+            var notice=FlowUi.Id(SimpleUi.Text($"이미 확정된 {nextMonth}보다 앞선 달입니다. {start} 이후 확정본의 배정은 유지되며, 이 달을 확정하면 이월 기준을 다시 계산합니다.",13),"EarlierMonthNotice");
+            var card=SimpleUi.Card(notice);card.Background=SimpleUi.Brush("#E8ECF6");card.Padding=new(12);card.Margin=new(0,0,0,8);continuity.Children.Add(card);
+        }
         var previous=DayResolver.MonthStart(vm.YearMonth).AddMonths(-1);var previousKey=previous.ToString("yyyy-MM",CultureInfo.InvariantCulture);if(vm.History.Any(h=>h.YearMonth==previousKey))return;
         var last=vm.History.Where(h=>string.CompareOrdinal(h.YearMonth,vm.YearMonth)<0).OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();if(last is null)return;
         var panel=new DockPanel();var jump=Button("GoPreviousUnconfirmed",previous.Month+"월로 이동",()=>vm.OpenMonthAsync(previousKey));jump.MinHeight=32;jump.Padding=new(10,4,10,4);jump.Margin=new(12,0,0,0);DockPanel.SetDock(jump,Dock.Right);panel.Children.Add(jump);
-        panel.Children.Add(FlowUi.Id(SimpleUi.Text($"{previous.Month}월이 아직 확정되지 않았습니다. 순번은 저장된 시작 차례 기준으로 정합니다. 마지막 확정은 {DayResolver.MonthStart(last.YearMonth).Month}월입니다.",13),"PreviousMonthWarning"));
+        var gapStart=review??"순번은 저장된 시작 차례 기준으로 정합니다.";
+        panel.Children.Add(FlowUi.Id(SimpleUi.Text($"{previous.Month}월이 아직 확정되지 않았습니다. {gapStart} 마지막 확정은 {DayResolver.MonthStart(last.YearMonth).Month}월입니다.",13),"PreviousMonthWarning"));
         var banner=SimpleUi.Card(panel);banner.Background=SimpleUi.Brush("#FFF1D6");banner.Padding=new(12);banner.Margin=new(0,0,0,8);continuity.Children.Add(banner);
     }
     private void Changed()
@@ -160,8 +172,35 @@ public sealed class SimpleRosterPage : UserControl
     }
     private void UpdateSettingsBanner()
     {
-        settingsBanner.Visibility=vm.Confirmed is null&&vm.Draft is { } draft
-            &&draft.Snapshot.Settings.SettingsVersion!=session.Current.SettingsVersion?Visibility.Visible:Visibility.Collapsed;
+        var previous=vm.Draft?.Snapshot.Settings;
+        var current=session.Current;
+        if(vm.Confirmed is not null||previous is null||previous.SettingsVersion==current.SettingsVersion)
+        {
+            settingsBanner.Visibility=Visibility.Collapsed;
+            return;
+        }
+        bool reordered=WorkerOrderChanged(previous,current);
+        settingsNotice.Text=reordered?"명단 순서가 바뀌었습니다":"이 근무표를 만든 뒤 근무 설정이 바뀌었습니다.";
+        regenerateWithSettings.Content=reordered?"새 순서로 다시 만들기":"새 설정으로 다시 만들기";
+        settingsBanner.Visibility=Visibility.Visible;
+    }
+
+    private static bool WorkerOrderChanged(Settings before,Settings after)
+    {
+        static IEnumerable<string> WorkerIds(Settings settings)=>settings.Workers.Where(w=>!w.Archived).OrderBy(w=>w.DisplayOrder).Select(w=>w.Id);
+        static bool Reordered(IEnumerable<string> before,IEnumerable<string> after)
+        {
+            var current=after.ToArray();
+            var currentIds=current.ToHashSet();
+            var retained=before.Where(currentIds.Contains).ToArray();
+            // A person inserted before a retained member changes succession. An appended row leaves the prefix intact.
+            return !retained.SequenceEqual(current.Take(retained.Length));
+        }
+        if(Reordered(WorkerIds(before),WorkerIds(after)))return true;
+
+        // Repairing a saved queue can change the effective order with no change to the displayed list.
+        var oldQueues=before.Tracks.Where(t=>t.Form==TrackForm.Queue).ToDictionary(t=>t.Id);
+        return after.Tracks.Any(track=>track.Form==TrackForm.Queue&&oldQueues.TryGetValue(track.Id,out var old)&&Reordered(old.QueueWorkerIds,track.QueueWorkerIds));
     }
     private void Render(IReadOnlyList<DateOnly>? changedDates=null)
     {

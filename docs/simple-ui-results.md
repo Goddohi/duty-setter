@@ -809,3 +809,30 @@ tests/DutySetter.PackageVerifier/bin/Release/net10.0-windows/DutySetter.PackageV
 ## 12월 17일 QA 재검토
 
 이미 진행된 교대의 월초 차례나 수동 삭제에 부족 원인 힌트를 붙이지 않는다. 전월과 겹치는 근무 경고는 현재 월의 관련 칸을 열고, 설정 변경 안내는 경고 목록을 펼치지 않아도 보인다. 전체 12건의 출력·화면 검증은 [인쇄 미리보기와 PDF 개편](pdf-redesign-results.md#12월-17일-qa-재검토)에 기록했다.
+
+## 명단 순번 정렬과 이전 달 생성
+
+- 간단 화면에서 설정을 저장하면 각 대기열의 참여자를 명단 표시 순서대로 정렬한다. 근무 기간은 날짜별 배정 가능 여부에만 쓰인다. 일부 인원만 참여하는 대기열의 기존 참여 범위, 공동 근무 관계, 남아 있는 다음 차례 사람을 유지한다. 예전에 순서가 어긋난 설정도 다음 **변경 내용 저장**에서 바로잡는다.
+- 이전 순서로 만든 초안은 **명단 순서가 바뀌었습니다**와 **새 순서로 다시 만들기**를 표시한다. 기존 초안은 사용자가 전체 교체를 확인할 때까지 유지한다.
+- 이미 확정된 달보다 앞선 초안을 만들 때는 더 이른 확정본에서 이어갈 수 있는 차례를 사용한다. 이어갈 확정본을 찾지 못하면 저장된 시작 차례를 사용한다. 이후 확정본의 기존 배정은 그대로 유지한다. 앞선 달을 확정하면 이후 확정본의 경계·장부 이월 기준을 다시 계산한다. 안내는 이 동작에 맞춰 표시한다.
+
+회귀 시험은 가상 인원으로만 작성했다. 새로 들어온 근무 기간이 있는 사람의 위치, 기존 저장 자료 복구와 부분 대기열·공동 근무·다음 차례 보존, 초안 재생성 확인, 이전 달 생성과 이후 확정 배정 보존을 확인했다. 수정 전 4실패를 확인했고 수정 후 같은 회귀 시험은 4통과다.
+
+원본과 제품·시험 파일 해시가 일치하는 `artifacts/roster-order-validation/`에서 `dotnet restore DutySetter.sln --locked-mode`, `dotnet build DutySetter.sln -c Release --no-restore -warnaserror`, `dotnet test DutySetter.sln -c Release --no-build --no-restore -m:1`을 실행했다. Release 경고·오류 0건, 전체 782통과·0실패·0건너뜀이다. 구성별 통과 수는 Domain 164, Engine 218, Storage 20, App UI 355, Output 25다. 시험 로그는 해당 폴더 아래 `artifacts/roster-order/`에 있다.
+
+`tests/tools/`의 아키텍처, 안정 해시·배정의 별도 프로세스 결정성, 금지 API, PDF와 XLSX 출력 검증을 실행했다. PDF 72개와 페이지 PNG 77개가 통과했고 PackageVerifier의 기본·확장 사례도 통과했다. 새 게시본 self-test는 종료 코드 0, Dispatcher 최대 43.310ms, 취소 179.575ms였다. XLSX 독립 검사는 통과했다. 게시본의 엄격 모듈 격리 검사는 기존 호스트 보안 DLL 때문에 실패했고, 호스트 모듈 허용 실행에서 출력과 백그라운드 왕복을 확인했다.
+
+## 12월 20일 QA 재검토
+
+| 번호 | 수정과 검증 |
+| --- | --- |
+| 1 · P1 | 미확정 월 생성·재생성은 해당 초안만 저장한다. 후속 확정본과 기존 백업의 바이트·수정 시각·존재 여부를 확인했다. 열린 근무표에서 후속 파일이 잠긴 상태로 생성하고, 생성 도중 다른 창에서 해제한 확정본이 다시 생기지 않는지도 확인했다. 확정본을 해제하며 재생성할 때는 별도 시험에서 후속 장부 재계산과 배정 보존을 확인했다. |
+| 2 · P1 | 기존 교대 설정을 바꿀 때는 해당 대기열의 참여자를 유지한다. 가상 토요일 전용 대기열은 시간 변경 후 재로드하면 B·C·D, 다음 차례 D로 저장된다. 엄격 모드 12월 토요일 담당은 D·B·C·D다. 명단에 새 사람을 추가하는 별도 경로는 기존처럼 참여자 정보를 갱신한다. |
+| 3 · P2 | 새 사람을 기존 두 사람 사이에 옮겨 저장하면 이전 초안에 **명단 순서가 바뀌었습니다**와 **새 순서로 다시 만들기**를 표시한다. 재생성을 취소하면 초안이 유지된다. 끝에 행만 추가한 비교 사례에는 일반 설정 변경 안내를 표시한다. |
+| 4 · P2 | 앞선 달 안내와 직전 달 미확정 안내는 교대 조건이 달라 시작 차례 선택이 필요하면 그 사실을 표시한다. 가상 단일 대기열에서 모달의 권장 A, 사용자 선택 B의 저장·재로드·첫날 배정, 조건이 같을 때 모달 없이 저장된 C의 적용을 대조했다. |
+
+`December20QaTests.cs`의 회귀 시험은 구현 전에 7건 실패·3건 통과였다. 실제 버튼에서 후속 파일 잠금이 읽기 단계에도 영향을 주는 사례를 추가해 수정 전에 1건 더 실패를 확인했다. 기존 `SelectedPolicyTests.cs`의 인원 변경 입력은 화면이 사용하는 명단 매핑 경로로 바꿨고 고정 기대값은 유지했다.
+
+수정 후 새 회귀 시험 11건과 관련 시험을 포함한 집중 실행에서 80건이 통과했다. 원본과 제품·시험 파일 289개의 해시를 대조해 일치한 `artifacts/roster-order-qa-validation/`에서 `dotnet restore DutySetter.sln --locked-mode`, `dotnet build DutySetter.sln -c Release --no-restore -warnaserror`, `dotnet test DutySetter.sln -c Release --no-build --no-restore -m:1`을 실행했다. Release 경고·오류 0건, 전체 793통과·0실패·0건너뜀이다. 구성별로 Domain 164, Engine 218, Storage 20, App UI 366, Output 25다. 시험 로그는 검증 폴더 아래 `artifacts/december20-qa/`에 있다.
+
+`verify_architecture.py`, `verify_stable_hash_processes.py`, `verify_engine_processes.py`, `verify_banned_api.py`, `verify_pdf_redesign.py`와 기본·확장 PackageVerifier를 통과했다. PDF 72개와 페이지 PNG 77개를 검증했다. `verify_xlsx.py`에서 게시본의 엄격 모듈 격리는 기존 호스트 보안 DLL 때문에 종료 코드 1이었다. 호스트 모듈 허용 실행과 확장 사례의 독립 출력 검사는 각각 통과했다. 새 게시본 self-test 종료 코드 0, Dispatcher 최대 42.052ms, 취소 65.102ms다.

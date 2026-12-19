@@ -86,7 +86,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             // Existing Step 2 snapshot is the atomic unit: settings and starting state cannot tear.
             var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
-            var committedPositions = CleanPositions(Current.Tracks, Positions, previousTracks: Current.Tracks, clearLoseTurns: true);
+            var committedPositions = CleanPositions(next.Tracks, Positions, previousTracks: Current.Tracks, clearLoseTurns: true);
             await store.SaveAsync("configuration.json", new RosterSnapshot(next, committedPositions, [], 0, new([], [])), ct);
             Current = next; Positions = committedPositions; changed = false; IsFirstRun = false; Message = "저장했습니다. 다시 실행해도 이 설정이 유지됩니다."; return true;
         }

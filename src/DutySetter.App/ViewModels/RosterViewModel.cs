@@ -35,6 +35,7 @@ public sealed class RosterViewModel
     public GenerationStatus? Status { get; private set; }
     public InfeasibilityReport? Report { get; private set; }
     public RecoveryResult? Recovery { get; private set; }
+    public string? TurnSourceMonth { get; private set; }
     public StartPositions? Positions { get; private set; }
     public bool PositionsConfirmed { get; private set; }
     public IReadOnlySet<string> ReviewQueueIds {get;private set;}=new HashSet<string>();
@@ -54,19 +55,32 @@ public sealed class RosterViewModel
     private static string ConfirmedPath(string month) => $"confirmed/{month}.json";
     public void Inform(string message) { Message = message; Changed?.Invoke(); }
     private static bool ValidMonth(string month) => DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d.Year is >= 2000 and <= 2099;
-    private async Task LoadHistoryAsync()
+    private async Task LoadHistoryAsync(string? throughMonth = null, CancellationToken ct = default)
     {
-        history.Clear();
         var directory = Path.Combine(store.Root, "confirmed");
-        if (!Directory.Exists(directory)) return;
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json").Order(StringComparer.Ordinal))
+        var loaded = new List<ConfirmedRoster>();
+        var files = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.json") : [];
+        foreach (var file in files.Order(StringComparer.Ordinal))
         {
-            var read = await store.LoadAsync<ConfirmedRoster>("confirmed/" + Path.GetFileName(file));
+            var month = Path.GetFileNameWithoutExtension(file);
+            if (throughMonth is not null && string.CompareOrdinal(month, throughMonth) > 0)
+            {
+                // Draft generation only needs earlier months. Keep any already loaded notice data.
+                if (history.Find(h => h.YearMonth == month) is { } cached) loaded.Add(cached);
+                continue;
+            }
+            var read = await store.LoadAsync<ConfirmedRoster>("confirmed/" + Path.GetFileName(file), ct);
             if (read.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(read.Message); }
-            if (read.Value is { } value) history.Add(value);
+            if (read.Value is { } value) loaded.Add(value);
         }
+        history.Clear();
+        history.AddRange(loaded);
     }
-    public async Task<bool> OpenMonthAsync(string month)
+
+    public Task<bool> OpenMonthAsync(string month) => OpenMonthAsync(month, forGeneration: false);
+    public Task<bool> RefreshForGenerationAsync() => OpenMonthAsync(YearMonth, forGeneration: true);
+
+    private async Task<bool> OpenMonthAsync(string month, bool forGeneration)
     {
         if (Busy) return false;
         if (!ValidMonth(month)) { Inform("생성 연월은 2000-01–2099-12에서 골라 주세요."); return false; }
@@ -76,11 +90,15 @@ public sealed class RosterViewModel
             requestedMonth = month;
             ReadOnly = settings.ReadOnly;
             await store.RecoverBatchAsync();
-            await LoadHistoryAsync();
             var pending = await store.LoadAsync<RecalculationRequest>(RecalculationName);
             if (pending.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(pending.Message); }
             recalculationFrom = pending.Value?.FromMonth; RecalculationRequired = recalculationFrom is not null;
             if (RecalculationRequired) await RecalculateFollowingAsync();
+            else
+            {
+                await LoadHistoryAsync(forGeneration ? month : null);
+                if (forGeneration && history.Any(h => h.YearMonth == month)) await LoadHistoryAsync();
+            }
             var confirmed = history.FirstOrDefault(h => h.YearMonth == month);
             var read = await store.LoadAsync<DraftRoster>(DraftPath(month));
             if (read.ReadOnly) { ReadOnly = true; throw new InvalidOperationException(read.Message); }
@@ -96,6 +114,7 @@ public sealed class RosterViewModel
             var source=Prior().SingleOrDefault(h=>h.YearMonth==previousMonth);
             if(settings.Current.Mode==ScheduleMode.Sequential&&source?.Snapshot.Settings.Mode==ScheduleMode.Fairness)
                 source=Prior().Where(h=>h.Snapshot.Settings.Mode==ScheduleMode.Sequential).OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();
+            TurnSourceMonth = source?.YearMonth;
             var comparison=source??Prior().OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();
             ReviewQueueIds=comparison is null?new HashSet<string>():settings.Current.Tracks.Where(t=>t.Form==TrackForm.Queue&&!Simple.SimpleStartPolicy.Corresponds(comparison.Snapshot.Settings,settings.Current,t)).Select(t=>t.Id).ToHashSet();
             if(NeedsStartBasisReview)PositionsConfirmed=false;
@@ -169,18 +188,23 @@ public sealed class RosterViewModel
             ct.ThrowIfCancellationRequested();
             Status = result.Status; Report = result.Report;
             if (result.Draft is null) { Inform(string.Join("\n", result.Issues.Select(i => i.FieldPath + ": " + i.MessageKo))); return false; }
-            var nextHistory = history.Where(h => h.YearMonth != YearMonth).ToList();
-            var following = await ComputeFollowingAsync(nextHistory, YearMonth, ct);
             var changes = new Dictionary<string, object?> { [DraftPath(YearMonth)] = result.Draft };
-            if (Confirmed is not null) changes[ConfirmedPath(YearMonth)] = null;
-            foreach (var updated in following) changes[ConfirmedPath(updated.YearMonth)] = updated;
+            bool replacesConfirmation = Confirmed is not null;
+            IReadOnlyList<ConfirmedRoster> following = [];
+            if (replacesConfirmation)
+            {
+                var nextHistory = history.Where(h => h.YearMonth != YearMonth).ToList();
+                following = await ComputeFollowingAsync(nextHistory, YearMonth, ct);
+                changes[ConfirmedPath(YearMonth)] = null;
+                foreach (var updated in following) changes[ConfirmedPath(updated.YearMonth)] = updated;
+            }
             // Draft replacement, confirmed deletion and dependent writes commit or roll back together.
             // The same token reaches every Save/Delete and the final commit point.
             await store.SaveBatchAsync(changes, ct);
             Confirmed = null; Draft = result.Draft; Evaluation = result.Evaluation;
             history.RemoveAll(h => h.YearMonth == YearMonth);
             foreach (var updated in following) history[history.FindIndex(h => h.YearMonth == updated.YearMonth)] = updated;
-            Inform(Simple.RosterGuidance.Summary(result.Draft!,result.Evaluation?.Violations??[]) + FollowingMessage());
+            Inform(Simple.RosterGuidance.Summary(result.Draft!,result.Evaluation?.Violations??[]) + (replacesConfirmation ? FollowingMessage() : ""));
             return true;
         }
         catch (OperationCanceledException) { Status = GenerationStatus.CANCELLED; Inform("생성을 취소했습니다. 이전 초안·확정본은 그대로 유지됩니다."); return false; }
@@ -302,6 +326,7 @@ public sealed class RosterViewModel
     }
     private async Task RecalculateFollowingAsync(CancellationToken ct = default)
     {
+        await LoadHistoryAsync(ct: ct);
         foreach (var updated in await ComputeFollowingAsync(history, recalculationFrom ?? YearMonth, ct))
         {
             await store.SaveBatchAsync(new Dictionary<string, object?> { [ConfirmedPath(updated.YearMonth)] = updated }, ct);

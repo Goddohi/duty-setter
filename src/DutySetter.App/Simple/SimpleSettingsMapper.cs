@@ -16,6 +16,21 @@ public record SimpleRules(bool NightRest, bool TotalBalance, bool HolidayBalance
 public static class SimpleSettingsMapper
 {
     public static Settings ForSimpleMode(Settings s)=>!s.Rules.Any(r=>r.Params is WorkRelationParams {Relation:RelationKind.Together,SharedSlot:false})?s:s with {Rules=s.Rules.Select(r=>r.Params is WorkRelationParams {Relation:RelationKind.Together} p?r with {Severity=Severity.Required,Params=p with {SharedSlot=true}}:r).ToArray()};
+
+    public static Settings ForSave(Settings settings) => OrderQueues(ForSimpleMode(settings));
+
+    private static Settings OrderQueues(Settings settings)
+    {
+        var rank = settings.Workers.Where(w => !w.Archived).OrderBy(w => w.DisplayOrder)
+            .Select((worker, index) => (worker.Id, index)).ToDictionary(entry => entry.Id, entry => entry.index);
+        var tracks = settings.Tracks.Select(track =>
+        {
+            if (track.Form != TrackForm.Queue) return track;
+            var ordered = track.QueueWorkerIds.OrderBy(id => rank.GetValueOrDefault(id, int.MaxValue)).ToArray();
+            return track.QueueWorkerIds.SequenceEqual(ordered) ? track : track with { QueueWorkerIds = ordered };
+        }).ToArray();
+        return settings with { Tracks = tracks };
+    }
     private static string LocalName(SimpleDay day,string name)
     {
         return DutySetter.Domain.Rules.DisplayNames.Strip(name);
@@ -63,23 +78,25 @@ public static class SimpleSettingsMapper
                 var candidates=source.Tracks.Where(t=>t.Form==TrackForm.Queue&&t.DayClasses.Intersect(Classes(card)).Any()).ToArray();
                 PatternTrack? Match(IEnumerable<PatternTrack> items)=>items.FirstOrDefault(t=>source.ShiftTypes.FirstOrDefault(x=>x.Id==t.QueueShiftTypeId) is { } type&&LocalName(card.Day,type.Name)==LocalName(card.Day,shift.Name))
                     ??items.FirstOrDefault(t=>source.ShiftTypes.FirstOrDefault(x=>x.Id==t.QueueShiftTypeId)?.ShortLabel==shift.Label);
-                var old=Match(candidates.Where(t=>!usedTracks.Contains(t.Id)));
-                // Identity reuse and turn inheritance are independent. The first day
-                // shown on the new card supplies its pointer even if that source ID
-                // was already reused by another card during this transition.
-                var predecessor=Match(candidates.Where(t=>t.DayClasses.Intersect(Classes(card.Day)).Any()));
+                var reusable=Match(candidates.Where(t=>!usedTracks.Contains(t.Id)));
+                // The first day on the card supplies both participants and next turn,
+                // even if another card already reused that track's identity.
+                var inherited=Match(candidates.Where(t=>t.DayClasses.Intersect(Classes(card.Day)).Any()))??reusable;
                 // Reserve every old identity before assigning a new role: evening must never consume night.
                 // With no queues (first run), reuse the already stored preset types by role as well.
-                var stored=old is null?source.ShiftTypes.FirstOrDefault(t=>!types.Any(v=>v.Id==t.Id)&&LocalName(card.Day,t.Name)==LocalName(card.Day,shift.Name)&&t.Name.StartsWith(Caption(card)+" ",StringComparison.Ordinal)):null;
-                string id=old?.QueueShiftTypeId??stored?.Id??Allocate(card.Day,index);
-                string trackId=old?.Id??id;
+                var stored=reusable is null?source.ShiftTypes.FirstOrDefault(t=>!types.Any(v=>v.Id==t.Id)&&LocalName(card.Day,t.Name)==LocalName(card.Day,shift.Name)&&t.Name.StartsWith(Caption(card)+" ",StringComparison.Ordinal)):null;
+                string id=reusable?.QueueShiftTypeId??stored?.Id??Allocate(card.Day,index);
+                string trackId=reusable?.Id??id;
                 demands.AddRange(Classes(card).Select(c=>new StaffingDemand(c,null,id,shift.Count)));
                 int minutes = (int)(shift.End.ToTimeSpan()-shift.Start.ToTimeSpan()).TotalMinutes; if(minutes<=0)minutes+=1440;
                 types.Add(new(id,Caption(card)+" "+LocalName(card.Day,shift.Name),shift.Label,Math.Max(.5m,Math.Round(minutes/60m*2,0,MidpointRounding.AwayFromZero)/2),shift.Start,shift.End,shift.Color,false));
                 if(workers.Length>0)
                 {
-                    tracks.Add(new(trackId,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],workers,id,shift.Count,LeaveTurnPolicy.LoseTurn));usedTracks.Add(trackId);
-                    next[trackId]=predecessor is not null&&opening.QueueNext.TryGetValue(predecessor.Id,out var pointer)&&workers.Contains(pointer)?pointer:workers[offset%workers.Length];
+                    var members=inherited is null?workers:workers.Where(inherited.QueueWorkerIds.Contains).ToArray();
+                    if(members.Length==0)throw new ArgumentException("이 순번에 참여하는 근무자가 없습니다.");
+                    tracks.Add(new(trackId,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],members,id,shift.Count,LeaveTurnPolicy.LoseTurn));usedTracks.Add(trackId);
+                    next[trackId]=inherited is not null&&opening.QueueNext.TryGetValue(inherited.Id,out var pointer)&&members.Contains(pointer)
+                        ?pointer:members[offset%members.Length];
                     offset+=shift.Count;
                 }
             }
@@ -101,7 +118,7 @@ public static class SimpleSettingsMapper
         if(candidate.DateExceptions.Any(e=>e.TrackIds.Any(id=>tracks.All(t=>t.Id!=id))||e.Demand.Any(d=>types.All(t=>t.Id!=d.ShiftTypeId)||d.TrackId is { } tid&&tracks.Any(t=>t.Id==tid&&t.QueueShiftTypeId!=d.ShiftTypeId))))
             throw new ArgumentException("기존 날짜 예외가 사용하는 순번·근무 유형을 보존할 수 없습니다. 해당 예외를 정리한 뒤 근무 방식을 바꿔 주세요. 기존 저장본은 유지됩니다.");
 
-        return (candidate,new(new Dictionary<string,IReadOnlyDictionary<string,TrackPosition>>(),next,tracks.ToDictionary(t=>t.Id,t=>(IReadOnlyList<DeferredTurn>)(opening.QueueDeferred.GetValueOrDefault(t.Id)?.Where(d=>workers.Contains(d.WorkerId)).ToArray()??[]))));
+        return (candidate,new(new Dictionary<string,IReadOnlyDictionary<string,TrackPosition>>(),next,tracks.ToDictionary(t=>t.Id,t=>(IReadOnlyList<DeferredTurn>)(opening.QueueDeferred.GetValueOrDefault(t.Id)?.Where(d=>t.QueueWorkerIds.Contains(d.WorkerId)).ToArray()??[]))));
     }
     private static IReadOnlyList<DateException> RemapGroupedExceptions(Settings old,Settings current)
     {
@@ -125,10 +142,9 @@ public static class SimpleSettingsMapper
         var oldActive=s.Workers.Where(w=>!w.Archived).Select(w=>w.Id).ToHashSet();
         var added=ids.Where(id=>!oldActive.Contains(id)).ToArray();
         var removed=oldActive.Where(id=>!ids.Contains(id)).ToHashSet();
-        var reordered=!s.Workers.Where(w=>!w.Archived&&!removed.Contains(w.Id)).OrderBy(w=>w.DisplayOrder).Select(w=>w.Id).SequenceEqual(ids.Where(oldActive.Contains));
-        if(added.Length==0&&removed.Count==0&&!reordered)return(s with {Workers=workers},p);
-        IReadOnlyList<string> Queue(PatternTrack t){var members=t.QueueWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct();return (reordered?members.OrderBy(id=>Array.IndexOf(ids,id)):members).ToArray();}
-        var tracks=s.Tracks.Select(t=>t.Form==TrackForm.Queue?t with {QueueWorkerIds=Queue(t)}:t with {PatternWorkerIds=t.PatternWorkerIds.Where(id=>!removed.Contains(id)).Concat(added).Distinct().ToArray()}).Where(t=>t.Form==TrackForm.Queue?t.QueueWorkerIds.Count>0:t.PatternWorkerIds.Count>0).ToList();
+        if(added.Length==0&&removed.Count==0)return(OrderQueues(s with {Workers=workers}),p);
+        string[] UpdateMembers(IReadOnlyList<string> members)=>members.Where(id=>!removed.Contains(id)).Concat(added).Distinct().ToArray();
+        var tracks=s.Tracks.Select(t=>t.Form==TrackForm.Queue?t with {QueueWorkerIds=UpdateMembers(t.QueueWorkerIds)}:t with {PatternWorkerIds=UpdateMembers(t.PatternWorkerIds)}).Where(t=>t.Form==TrackForm.Queue?t.QueueWorkerIds.Count>0:t.PatternWorkerIds.Count>0).ToList();
         // First roster: initialize only the missing simple queues, without rewriting policy/rules.
         if(s.Tracks.Count==0&&added.Length>0)
         {
@@ -150,7 +166,8 @@ public static class SimpleSettingsMapper
         var rules=s.Rules.Where(r=>r.Params is not WorkRelationParams w||ids.Contains(w.WorkerA)&&ids.Contains(w.WorkerB))
             .Select(r=>r.Params is AllowedWorkersParams a?r with {Params=a with {WorkerIds=a.WorkerIds.Where(ids.Contains).ToArray()}}:r)
             .Select(r=>r.Params is DailyStaffingParams d?r with {Params=d with {Demands=d.Demands.Where(x=>x.TrackId is null||valid.Contains(x.TrackId)).ToArray()}}:r).ToArray();
-        return(s with {Workers=workers,Tracks=tracks.ToArray(),Rules=rules,DateExceptions=s.DateExceptions.Select(e=>e with {TrackIds=e.TrackIds.Where(valid.Contains).ToArray(),Demand=e.Demand.Where(d=>d.TrackId is null||valid.Contains(d.TrackId)).ToArray()}).Where(e=>e.Kind==DateExceptionKind.Off||e.TrackIds.Count>0||tracks.Count==0).ToArray()},CompleteNewPatternPositions(tracks,SettingsViewModel.CleanPositions(tracks,p,previousTracks:s.Tracks),added));
+        var updated=OrderQueues(s with {Workers=workers,Tracks=tracks.ToArray(),Rules=rules,DateExceptions=s.DateExceptions.Select(e=>e with {TrackIds=e.TrackIds.Where(valid.Contains).ToArray(),Demand=e.Demand.Where(d=>d.TrackId is null||valid.Contains(d.TrackId)).ToArray()}).Where(e=>e.Kind==DateExceptionKind.Off||e.TrackIds.Count>0||tracks.Count==0).ToArray()});
+        return(updated,CompleteNewPatternPositions(updated.Tracks,SettingsViewModel.CleanPositions(updated.Tracks,p,previousTracks:s.Tracks),added));
     }
     private static StartPositions CompleteNewPatternPositions(IReadOnlyList<PatternTrack> tracks,StartPositions positions,IReadOnlyList<string> added)
     {

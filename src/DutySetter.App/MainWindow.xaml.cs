@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Session=new(dataRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DutySetter"));
-        Session.SaveTransform=SimpleSettingsMapper.ForSimpleMode;
+        Session.SaveTransform=SimpleSettingsMapper.ForSave;
         Session.ConfirmInputDiscard=message=>ConfirmUnsavedChanges(message);
         Roster=new(Session) { Confirm=message=>ConfirmUnsavedChanges(message), GenerateOperation=SimpleGenerationPolicy.Generate };
         (string Key,string Label)[] pages=[("Workers","1. 명단"),("Holidays","2. 휴일 관리"),("Shifts","3. 근무 설정"),("Roster","4. 근무표")];
