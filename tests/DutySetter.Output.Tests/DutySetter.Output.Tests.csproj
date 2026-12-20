@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+ <ItemGroup>
+  <ProjectReference Include="../../src/DutySetter.Domain/DutySetter.Domain.csproj"/>
+  <ProjectReference Include="../../src/DutySetter.Output/DutySetter.Output.csproj"/>
+  <ProjectReference Include="../DutySetter.TestFixtures/DutySetter.TestFixtures.csproj"/>
+  <PackageReference Include="Microsoft.NET.Test.Sdk"/><PackageReference Include="xunit"/><PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all"/>
+  <PackageReference Include="PdfPig"/><PackageReference Include="coverlet.collector" PrivateAssets="all"/>
+ </ItemGroup>
+</Project>

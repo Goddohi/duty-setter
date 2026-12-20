@@ -1,0 +1,6 @@
+P:System.DateTime.Now; Inject time as input.
+P:System.DateTime.UtcNow; Inject time as input.
+T:System.Random; Inject deterministic input.
+T:System.IO.File; Pure projects cannot access files.
+T:System.Net.Http.HttpClient; No runtime network.
+T:System.Net.Sockets.Socket; No runtime network.
