@@ -41,8 +41,14 @@ internal static class SimpleUi
         Text=text,FontSize=size,FontWeight=bold?FontWeights.Bold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,
         LineStackingStrategy=LineStackingStrategy.BlockLineHeight,LineHeight=size switch {26=>36,20 or 19=>28,18=>26,16=>24,15 or 14=>22,13=>20,_=>16}
     };
-    public static Border Card(UIElement child){var card=new Border{Child=child};card.SetResourceReference(FrameworkElement.StyleProperty,"Card");return card;}
+    public static Border Card(UIElement child){var card=new Border{Child=child};card.SetResourceReference(FrameworkElement.StyleProperty,"RaisedCard");return card;}
     public static Border CardAt(UIElement child,int column){var card=Card(child);Grid.SetColumn(card,column);return card;}
+    public static Border TableHeading(FrameworkElement columns)
+    {
+        columns.SetResourceReference(FrameworkElement.MarginProperty,"ScrollHeaderInset");
+        var corners=(CornerRadius)Application.Current.FindResource("CardRadius");
+        return new Border{Child=columns,Background=Tone("TableHeader"),CornerRadius=new(corners.TopLeft,corners.TopRight,0,0)};
+    }
     public static Button Button(string id,string text,Action action,bool primary=false){var b=FlowUi.Button(id,text,action,primary);b.Padding=new(14,0,14,0);return b;}
     public static Button Decorate(Button button,string role,bool iconOnly=false,string? style=null)
     {

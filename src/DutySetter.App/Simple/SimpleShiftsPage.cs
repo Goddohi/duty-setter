@@ -60,12 +60,38 @@ public sealed class SimpleShiftsPage : SimpleEditor
         rulePanel.Children.Add(methodRow);var rulesCard=FlowUi.Id(SimpleUi.Card(rulePanel),"RulesCard");rulesCard.Padding=new(24,20,24,20);Body.Children.Add(rulesCard);
         System.Windows.Automation.AutomationProperties.SetHelpText(method,
             "기존 상세 설정을 저장하면 표시된 교대·규칙·배정 방식으로 바뀝니다. 과거 확정 근무표는 유지됩니다.");
+        cardGrid.SizeChanged+=(_,_)=>ArrangeCards();
         Loading=false;
     }
     private void RenderCards(IReadOnlyList<SimpleCard> values)
     {
-        cardGrid.Children.Clear();cardGrid.ColumnDefinitions.Clear();cards.Clear();foreach(var _ in values)cardGrid.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
-        foreach(var (value,index) in values.Select((v,i)=>(v,i))){var body=new StackPanel();var card=new Card(value,body);cards.Add(card);Render(card);var border=SimpleUi.Card(body);border.Margin=new(0,0,index==values.Count-1?0:16,16);border.Padding=new(18,20,18,20);border.MinHeight=348;if(values.Count==1){border.MaxWidth=560;border.HorizontalAlignment=HorizontalAlignment.Left;border.Width=560;}Grid.SetColumn(border,index);cardGrid.Children.Add(border);}
+        cardGrid.Children.Clear();cards.Clear();
+        foreach(var value in values)
+        {
+            var body=new StackPanel();var card=new Card(value,body);cards.Add(card);Render(card);
+            var border=SimpleUi.Card(body);border.Padding=new(18,20,18,20);border.MinHeight=348;
+            if(values.Count==1){border.MaxWidth=560;border.HorizontalAlignment=HorizontalAlignment.Left;border.MinWidth=320;}
+            cardGrid.Children.Add(border);
+        }
+        ArrangeCards();
+    }
+
+    private void ArrangeCards()
+    {
+        int columns=cardGrid.ActualWidth is >0 and <790?1:Math.Max(1,cards.Count);
+        int rows=(cards.Count+columns-1)/columns;
+        if(cardGrid.ColumnDefinitions.Count!=columns||cardGrid.RowDefinitions.Count!=rows)
+        {
+            cardGrid.ColumnDefinitions.Clear();cardGrid.RowDefinitions.Clear();
+            for(int i=0;i<columns;i++)cardGrid.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+            for(int i=0;i<rows;i++)cardGrid.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        }
+        for(int i=0;i<cards.Count;i++)
+        {
+            var card=(Border)cardGrid.Children[i];
+            Grid.SetColumn(card,i%columns);Grid.SetRow(card,i/columns);
+            card.Margin=new(0,0,i%columns==columns-1?0:16,16);
+        }
     }
     private static TimeOnly Time(TextBox box)=>TimeOnly.TryParseExact(box.Text.Trim(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)
         ?t:throw InputFeedback.Invalid(box,"시간은 07:00처럼 시:분으로 입력하세요.");
@@ -114,7 +140,7 @@ public sealed class SimpleShiftsPage : SimpleEditor
 
             var title=new DockPanel{VerticalAlignment=VerticalAlignment.Center};
             var role=shift.Label switch {"저"=>"Evening","야"=>"Night","당"=>"Duty",_=>"Day"};
-            title.Children.Add(new Border{Width=3,Height=16,CornerRadius=new(2),Background=SimpleUi.Tone(role+"ShiftLine"),Margin=new(0,0,5,0),VerticalAlignment=VerticalAlignment.Center});
+            title.Children.Add(new Border{Width=8,Height=8,CornerRadius=new(4),Background=SimpleUi.Tone(role+"ShiftLine"),Margin=new(0,0,5,0),VerticalAlignment=VerticalAlignment.Center});
             var name=SimpleUi.Copy(shift.Name,13,true);
             name.TextWrapping=TextWrapping.NoWrap;
             name.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -130,11 +156,11 @@ public sealed class SimpleShiftsPage : SimpleEditor
         }
         if(card.Value.Shifts.Count==0)panel.Children.Add(SimpleUi.Copy("이 날은 근무를 넣지 않습니다.",14));
         panel.Children.Add(new Border{Height=Math.Max(0,(3-card.Value.Shifts.Count)*48-(card.Value.Shifts.Count==0?22:0))});
-        panel.Children.Add(new Border{Height=1,Background=SimpleUi.Tone("BorderDefault"),Margin=new(0,12,0,12)});
+
         var total=new DockPanel();
         var sum=FlowUi.Id(SimpleUi.Copy($"{card.Value.Shifts.Sum(s=>s.Count)}명",16,true),"RequiredPeople_"+card.Value.Day);
         DockPanel.SetDock(sum,Dock.Right);total.Children.Add(sum);
-        var totalLabel=SimpleUi.Copy("하루 필요 인원",13);totalLabel.Foreground=SimpleUi.Tone("TextSecondary");totalLabel.VerticalAlignment=VerticalAlignment.Center;total.Children.Add(totalLabel);panel.Children.Add(total);
+        var totalLabel=SimpleUi.Copy("하루 필요 인원",13);totalLabel.Foreground=SimpleUi.Tone("TextSecondary");totalLabel.VerticalAlignment=VerticalAlignment.Center;total.Children.Add(totalLabel);panel.Children.Add(new Border{Child=total,CornerRadius=new(10),Padding=new(10,8,10,8),Margin=new(0,10,0,0),Background=SimpleUi.Tone("SummarySurface")});
         void UpdateTotal()
         {
             int value=0;foreach(var input in card.Inputs){if(!int.TryParse(input.Count.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out int count)||count is <1 or >30){sum.Text="–";return;}value+=count;}

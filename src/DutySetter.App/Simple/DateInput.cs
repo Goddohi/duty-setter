@@ -38,15 +38,30 @@ public sealed class DateInput : UserControl
         AutomationProperties.SetAutomationId(input,"DateText");AutomationProperties.SetName(input,"날짜 직접 입력, 예: 2026-12-01 또는 20261201");
         var grid=new Grid();grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=new(30)});grid.Children.Add(input);grid.Children.Add(placeholder);
         var button=SimpleUi.Decorate(SimpleUi.Button("DateOpen","날짜 선택",()=>IsCalendarOpen=!IsCalendarOpen),"Calendar",true,"GhostButton");button.Margin=new(0);button.MinHeight=0;Grid.SetColumn(button,1);grid.Children.Add(button);
-        var frame=FlowUi.Id(new Border{Child=grid,BorderThickness=new(1),CornerRadius=new(8),MinHeight=36},"DateInputFrame");
-        frame.SetResourceReference(Border.BackgroundProperty,"Surface");
+        TonalMotion.SetEmbeddedField(input,true);
+        var underline=new Border{Height=2,CornerRadius=new(1),Margin=new(4,0,4,0),VerticalAlignment=VerticalAlignment.Bottom,Visibility=Visibility.Collapsed,IsHitTestVisible=false};
+        underline.SetResourceReference(Border.BackgroundProperty,"FocusBorder");
+        Grid.SetColumnSpan(underline,2);grid.Children.Add(underline);
+        var frame=FlowUi.Id(new Border{Child=grid,MinHeight=36},"DateInputFrame");
+        frame.SetResourceReference(Border.BorderThicknessProperty,"ChromeBorderThickness");
+        frame.SetResourceReference(Border.CornerRadiusProperty,"FieldRadius");
+        frame.SetResourceReference(Border.BackgroundProperty,"FieldSurface");
         frame.SetResourceReference(Border.BorderBrushProperty,"BorderInput");
         placeholder.SetResourceReference(TextBlock.ForegroundProperty,"Placeholder");
         var root=new Grid();root.Children.Add(frame);root.Children.Add(popup);popup.PlacementTarget=frame;
         field.Children.Add(root);Content=field;
-        CalendarCard=SimpleUi.Card(calendar);CalendarCard.Width=300;CalendarCard.Padding=new(16);CalendarCard.Margin=new(8);CalendarCard.SetResourceReference(EffectProperty,"ToastShadow");popup.Child=CalendarCard;
+        CalendarCard=SimpleUi.Card(calendar);CalendarCard.Width=300;CalendarCard.Padding=new(16);CalendarCard.Margin=new(8);CalendarCard.SetResourceReference(EffectProperty,"PopupShadow");popup.Child=CalendarCard;TonalMotion.SetPopupDuration(popup,170);
         input.TextChanged+=(_,_)=>{placeholder.Visibility=string.IsNullOrEmpty(Text)?Visibility.Visible:Visibility.Collapsed;editing=true;try{if(string.IsNullOrWhiteSpace(Text))SelectedDate=null;else if(TryParse(Text,out var date))SelectedDate=date.ToDateTime(TimeOnly.MinValue);}finally{editing=false;}TextChanged?.Invoke(this,EventArgs.Empty);};
-        frame.IsKeyboardFocusWithinChanged+=(_,_)=>frame.SetResourceReference(Border.BorderBrushProperty,frame.IsKeyboardFocusWithin?"FocusBorder":"BorderInput");
+        void RefreshField()
+        {
+            bool active=frame.IsKeyboardFocusWithin||popup.IsOpen;
+            frame.SetResourceReference(Border.BackgroundProperty,active?"FieldFocused":frame.IsMouseOver?"FieldHover":"FieldSurface");
+            frame.SetResourceReference(Border.BorderBrushProperty,active?"FocusBorder":"BorderInput");
+            underline.Visibility=active?Visibility.Visible:Visibility.Collapsed;
+        }
+        frame.IsKeyboardFocusWithinChanged+=(_,_)=>RefreshField();
+        frame.MouseEnter+=(_,_)=>RefreshField();frame.MouseLeave+=(_,_)=>RefreshField();
+        popup.Opened+=(_,_)=>RefreshField();popup.Closed+=(_,_)=>RefreshField();
         input.LostKeyboardFocus+=(_,_)=>{if(TryParse(Text,out var date))Text=date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);};
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){IsCalendarOpen=false;e.Handled=true;}else if(e.Key==Key.Down&&(Keyboard.Modifiers&ModifierKeys.Alt)!=0){IsCalendarOpen=true;e.Handled=true;}};
         IsEnabledChanged+=(_,_)=>{if(!IsEnabled)IsCalendarOpen=false;};Unloaded+=(_,_)=>popup.IsOpen=false;

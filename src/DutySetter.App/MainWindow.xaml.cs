@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     public MainWindow(string? dataRoot,bool loadOnShow=true)
     {
         InitializeComponent();
+        TonalMotion.ObserveInput(this);
         NavigationColumn.Width=new((double)FindResource("NavigationWidth"));
         Session=new(dataRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DutySetter"));
         Session.SaveTransform=SimpleSettingsMapper.ForSave;
@@ -79,10 +80,10 @@ public partial class MainWindow : Window
         Session.DetachEditor();
         currentPage=key;
         WorkspaceHintText.Text=key switch {"Workers"=>"손잡이를 끌거나 Alt+위/아래로 순서를 바꿉니다. 현재 다음 차례 사람은 유지됩니다.",
-            "Holidays"=>"직접 추가한 날짜만 삭제할 수 있습니다.","Shifts"=>"변경한 설정은 근무표를 새로 만들 때 적용됩니다.",_=>""};
+            "Holidays"=>"휴일 체크를 끄면 해당 날짜를 근무일로 처리합니다. 직접 추가한 날짜만 삭제할 수 있습니다.","Shifts"=>"변경한 설정은 근무표를 새로 만들 때 적용됩니다.",_=>""};
         WorkspaceHint.Visibility=key=="Roster"?Visibility.Collapsed:Visibility.Visible;
-        PageScroll.VerticalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
-        PageScroll.HorizontalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        PageScroll.VerticalScrollBarVisibility=key=="Shifts"?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+        PageScroll.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
         PageHost.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         PageHost.VerticalContentAlignment=VerticalAlignment.Stretch;
         Preview.Visibility=Visibility.Collapsed;
@@ -95,15 +96,18 @@ public partial class MainWindow : Window
     {
         double side=ActualWidth>0&&ActualWidth<1180?16:32;
         bool compact=ActualWidth>0&&(ActualWidth<1070||ActualHeight<610);
+        bool shortHolidays=currentPage=="Holidays"&&ActualHeight is >0 and <500;
         NavigationColumn.Width=new(compact?156:(double)FindResource("NavigationWidth"));
-        WorkspaceHint.Margin=new(0,12,compact?200:0,0);
+        WorkspaceHint.Margin=new(0,12,200,0);
         if(PageHost.Content is SimpleRosterPage schedule)
         {
-            schedule.SetCompactLayout(compact);
-            PageScroll.VerticalScrollBarVisibility=compact?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+            bool stack=compact||ActualHeight is >0 and <670;
+            schedule.SetCompactLayout(stack);
+            PageScroll.VerticalScrollBarVisibility=stack?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
         }
+        if(PageHost.Content is SimpleHolidaysPage holidays)holidays.SetCompactHeight(shortHolidays);
         bool roster=currentPage=="Roster";
-        Workspace.Margin=new(side,roster?24:28,side,roster&&Roster.Confirmed is not null?80:24);
+        Workspace.Margin=new(side,shortHolidays?12:roster?24:28,side,shortHolidays?10:roster&&Roster.Confirmed is not null?80:24);
         Toast.Margin=new(24,0,side,roster?24:72);
     }
     private void FitWorkArea()

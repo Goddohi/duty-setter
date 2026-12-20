@@ -13,6 +13,57 @@ namespace DutySetter.App.UiTests;
 public class UiV2CaptureTests
 {
     [Fact]
+    public Task TonalSelectionKeepsCalendarGeometryAndWeekendColors() => UiThread.Run(async () =>
+    {
+        var weekday = SimpleSettingsMapper.Preset(SimpleDay.Weekday, ShiftPreset.Three);
+        var mapped = SimpleSettingsMapper.Write(People(), EmptyPositions, [weekday], new(false, false, false), grouping: ScheduleGrouping.AllTogether);
+        var window = await Window(mapped.Settings, mapped.Positions);
+        ShowAtReferenceSize(window);
+        try
+        {
+            window.Navigate("Workers");
+            await window.LastNavigation;
+            var workers = Assert.IsType<SimpleWorkersPage>(((ContentControl)window.FindName("PageHost")).Content);
+            workers.ShowDropIndicator(I("E"), after: true);
+            CloseToast(window);
+            await Capture(window, "TonalWorkersDrag");
+            workers.ShowDropIndicator(null);
+            UiThread.Click(window, "AddRelation_" + I("A"));
+            UiThread.Find<RadioButton>(window, "RelationTogether").IsChecked = true;
+            UiThread.Find<ComboBox>(window, "RelationPartner").SelectedValue = I("B");
+            await Capture(window, "TonalRelationModal");
+            UiThread.Click(window, "ModalCancel");
+            window.Session.DiscardInputs();
+
+            var store = new JsonStore(window.Session.Root);
+            var draft = DemoDraft(window.Session.Current, mapped.Positions);
+            await store.SaveAsync("drafts/2026-12.json", draft);
+            Assert.True(await window.Roster.OpenMonthAsync("2026-12"));
+            await OpenRoster(window);
+            CloseToast(window);
+            var saturday = UiThread.Find<Border>(window, "RosterDate_2026-12-05");
+            var sunday = UiThread.Find<Border>(window, "RosterDate_2026-12-06");
+            Assert.Equal(Color.FromRgb(245, 248, 255), Assert.IsType<SolidColorBrush>(saturday.Background).Color);
+            Assert.Equal(Color.FromRgb(255, 247, 247), Assert.IsType<SolidColorBrush>(sunday.Background).Color);
+            var slot = Assert.IsType<Button>(((StackPanel)((StackPanel)saturday.Child).Children[1]).Children[0]);
+            slot.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.True(UiChrome.GetSelected(slot));
+            Assert.Equal(Color.FromRgb(220, 232, 255), Assert.IsType<SolidColorBrush>(saturday.Background).Color);
+            Assert.Equal(new Thickness(0, 1, 1, 0), saturday.BorderThickness);
+            Assert.Equal(new CornerRadius(0), saturday.CornerRadius);
+            await Capture(window, "TonalRosterSelection");
+            UiThread.Click(window, "CancelCell");
+            sunday.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.UIElement.PreviewMouseLeftButtonDownEvent });
+            Assert.False(UiChrome.GetSelected(slot));
+            Assert.Equal(Color.FromRgb(245, 248, 255), Assert.IsType<SolidColorBrush>(saturday.Background).Color);
+            Assert.Equal(Color.FromRgb(220, 232, 255), Assert.IsType<SolidColorBrush>(sunday.Background).Color);
+        }
+        finally { CloseWindow(window); }
+    });
+
+    [Fact]
     public Task SettingsScreensUseTheV2ShellAtReferenceSize() => UiThread.Run(async () =>
     {
         var people = People();

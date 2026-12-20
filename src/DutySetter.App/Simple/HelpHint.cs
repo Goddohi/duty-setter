@@ -24,7 +24,7 @@ internal static class HelpHint
         AutomationProperties.SetHelpText(anchor,message);
 
         var text=SimpleUi.Copy(message,13);
-        text.SetResourceReference(TextBlock.ForegroundProperty,"Surface");
+        text.SetResourceReference(TextBlock.ForegroundProperty,"HelpText");
         var card=new Border{Child=text,MaxWidth=320,IsHitTestVisible=false};
         card.SetResourceReference(FrameworkElement.StyleProperty,"HelpPopupCard");
         var popup=FlowUi.Id(new Popup
@@ -37,6 +37,7 @@ internal static class HelpHint
             ],
             AllowsTransparency=true,StaysOpen=true,IsHitTestVisible=false,Focusable=false
         },id+"_Popup");
+        TonalMotion.SetPopupDuration(popup,140);
         var host=new Grid{VerticalAlignment=VerticalAlignment.Center};
         host.Children.Add(anchor);host.Children.Add(popup);
 

@@ -95,7 +95,8 @@ public sealed class PrintPreviewPanel : UserControl,IDisposable
         var paperLayer=new Grid{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,Margin=new(24,18,24,18)};
         var paperShadow=new Border{Background=SimpleUi.Tone("Surface"),IsHitTestVisible=false};paperShadow.SetResourceReference(EffectProperty,"PaperShadow");paperLayer.Children.Add(paperShadow);
         paperLayer.Children.Add(FlowUi.Id(image,"PdfPageImage"));viewport.Content=paperLayer;right.Children.Add(FlowUi.Id(viewport,"PdfViewport"));
-        zoom.ValueChanged+=(_,_)=>{if(!initialized||updatingZoom)return;zoomFit=ZoomFit.Manual;MarkFit();DisplaySize();};viewport.SizeChanged+=(_,_)=>DisplaySize();
+        zoom.ValueChanged+=(_,_)=>{if(!initialized||updatingZoom)return;zoomFit=ZoomFit.Manual;MarkFit();DisplaySize();};
+        viewport.ScrollChanged+=(_,e)=>{if(e.OriginalSource==viewport&&(e.ViewportWidthChange!=0||e.ViewportHeightChange!=0))DisplaySize();};
         var footer=new DockPanel{Margin=new(24,0,24,0),Height=67};
         var method=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         var methodLabel=SimpleUi.Copy("출력 방식",13,true);methodLabel.VerticalAlignment=VerticalAlignment.Center;methodLabel.Margin=new(0,0,12,0);
@@ -151,7 +152,7 @@ public sealed class PrintPreviewPanel : UserControl,IDisposable
         if(Prepared is null)return;
         var page=Prepared.Layout.Document.Pages[index];
         double baseWidth=page.Width*4/3,baseHeight=page.Height*4/3;
-        double widthRatio=(viewport.ActualWidth-60)/baseWidth,heightRatio=(viewport.ActualHeight-40)/baseHeight;
+        double widthRatio=(viewport.ViewportWidth-60)/baseWidth,heightRatio=(viewport.ViewportHeight-40)/baseHeight;
         double percent=zoomFit switch {ZoomFit.Page=>Math.Clamp(Math.Min(widthRatio,heightRatio)*100,5,200),ZoomFit.Width=>Math.Clamp(widthRatio*100,5,200),_=>zoom.Value};
         if(zoomFit!=ZoomFit.Manual)
         {
@@ -180,8 +181,8 @@ public sealed class PrintPreviewPanel : UserControl,IDisposable
         if(owner.Content is not Grid host)throw new InvalidOperationException("미리보기를 열 수 없습니다.");
         var done=new TaskCompletionSource();var prior=Keyboard.FocusedElement;var overlay=AppModal.CreateOverlay();
         var preview=new PrintPreviewPanel(model,printing);var card=AppModal.Surface(preview);card.Margin=new(24);overlay.Children.Add(card);
-        void Close(){preview.Dispose();host.Children.Remove(overlay);prior?.Focus();done.TrySetResult();}
-        preview.Closed+=Close;overlay.PreviewKeyDown+=(_,e)=>AppModal.HandleEscape(overlay,e,preview.Close);KeyboardNavigation.SetTabNavigation(overlay,KeyboardNavigationMode.Cycle);host.Children.Add(overlay);
+        void Close()=>TonalMotion.CloseModal(overlay,()=>{preview.Dispose();host.Children.Remove(overlay);prior?.Focus();done.TrySetResult();});
+        preview.Closed+=Close;overlay.PreviewKeyDown+=(_,e)=>AppModal.HandleEscape(overlay,e,preview.Close);KeyboardNavigation.SetTabNavigation(overlay,KeyboardNavigationMode.Cycle);host.Children.Add(overlay);TonalMotion.ShowModal(overlay);
         preview.form.Focus();return done.Task;
     }
 }

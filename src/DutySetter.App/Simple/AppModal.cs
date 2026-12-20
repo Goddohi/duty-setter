@@ -20,7 +20,7 @@ public static class AppModal
         var body=new DockPanel();
         var heading=Heading(title);heading.Margin=new(0,0,0,8);DockPanel.SetDock(heading,Dock.Top);body.Children.Add(heading);
         var error=SimpleUi.Copy("",13);error.Foreground=SimpleUi.Tone("ErrorText");
-        void Finish(bool saved){host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(saved);}
+        void Finish(bool saved)=>TonalMotion.CloseModal(overlay,()=>{host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(saved);});
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         var cancel=ActionButton("ModalCancel","취소",()=>Finish(false));actions.Children.Add(cancel);
         var save=ActionButton(saveId,saveText,()=>{try{if(apply())Finish(true);}catch(Exception ex) when(ex is ArgumentException or FormatException or OverflowException){error.Text=ex.Message;}},true);
@@ -30,7 +30,7 @@ public static class AppModal
         body.Children.Add(new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=Math.Clamp(owner.ActualHeight-390,215,410)});
         overlay.Children.Add(Card(body,owner,anchored:true));
         KeyboardNavigation.SetTabNavigation(overlay,KeyboardNavigationMode.Cycle);overlay.PreviewKeyDown+=(_,e)=>HandleEscape(overlay,e,()=>Finish(false));
-        host.Children.Add(overlay);cancel.Focus();return done.Task;
+        host.Children.Add(overlay);TonalMotion.ShowModal(overlay);cancel.Focus();return done.Task;
     }
     private static T FlowUiId<T>(T value,string id) where T:DependencyObject {AutomationProperties.SetAutomationId(value,id);return value;}
     public static Task<ModalChoice> OpenAsync(Window owner,string title,string message,bool unsaved=false,string confirmText="확인",string? confirmIcon=null)
@@ -42,7 +42,7 @@ public static class AppModal
         var text=SimpleUi.Copy(message);text.Foreground=SimpleUi.Tone("TextSecondary");text.Margin=new(0,8,0,0);
         body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=360});
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        void Finish(ModalChoice choice){host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(choice);}
+        void Finish(ModalChoice choice)=>TonalMotion.CloseModal(overlay,()=>{host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(choice);});
         void Action(string id,string caption,ModalChoice choice,bool primary=false)=>actions.Children.Add(ActionButton(id,caption,()=>Finish(choice),primary));
         if(unsaved){Action("ModalSave","저장하고 이동",ModalChoice.Save,true);Action("ModalDiscard","저장 안 하고 이동",ModalChoice.Discard);}
         var cancel=ActionButton("ModalCancel","취소",()=>Finish(ModalChoice.Cancel));actions.Children.Add(cancel);
@@ -54,7 +54,7 @@ public static class AppModal
         }
         body.Children.Add(Footer(actions));overlay.Children.Add(Card(body,owner,anchored:false));
         KeyboardNavigation.SetTabNavigation(overlay,KeyboardNavigationMode.Cycle);overlay.PreviewKeyDown+=(_,e)=>HandleEscape(overlay,e,()=>Finish(ModalChoice.Cancel));
-        host.Children.Add(overlay);cancel.Focus();return done.Task;
+        host.Children.Add(overlay);TonalMotion.ShowModal(overlay);cancel.Focus();return done.Task;
     }
     private static DockPanel Heading(string title)
     {
@@ -96,14 +96,15 @@ public static class AppModal
 
     private static Border Footer(UIElement content)
     {
-        var footer=new Border{Child=content,Padding=new(0,20,0,0),Margin=new(0,20,0,0),BorderThickness=new(0,1,0,0),BorderBrush=SimpleUi.Tone("BorderDefault")};
+        var footer=new Border{Child=content,Margin=new(0,28,0,0)};
         DockPanel.SetDock(footer,Dock.Bottom);return footer;
     }
 
     internal static Grid Surface(UIElement body)
     {
         var layer=new Grid();
-        var shadow=new Border{Background=SimpleUi.Tone("Surface"),CornerRadius=new(16),IsHitTestVisible=false};
+        var shadow=new Border{Background=SimpleUi.Tone("Surface"),IsHitTestVisible=false};
+        shadow.SetResourceReference(Border.CornerRadiusProperty,"ModalRadius");
         shadow.SetResourceReference(UIElement.EffectProperty,"ModalShadow");layer.Children.Add(shadow);
         var surface=new Border{Child=body};surface.SetResourceReference(FrameworkElement.StyleProperty,"ModalSurface");layer.Children.Add(surface);
         return layer;

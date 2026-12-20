@@ -64,6 +64,19 @@ public partial class App : Application
             colors[key] = windowText;
         foreach (var key in new[] { "Accent", "AccentHover", "AccentPressed", "Bar", "NavigationSelected", "ScrollThumb", "ScrollThumbHover", "DayShiftLine", "EveningShiftLine", "NightShiftLine", "DutyShiftLine" })
             colors[key] = highlight;
+        foreach (var key in new[] { "CalendarHeader", "SummarySurface", "TableFooter", "FieldSurface", "FieldHover", "FieldFocused", "SecondarySurface", "RowHover", "CheckOff", "HelpBackground", "Overlay" })
+            colors[key] = window;
+        foreach (var key in new[] { "CalendarSelected", "CalendarHover", "RowSelected", "RowDragging" })
+            colors[key] = highlight;
+        colors["CalendarSelectedText"] = highlightText;
+        colors["CalendarHoverText"] = colors["CalendarSaturdayHoverText"] = colors["CalendarSundayHoverText"] = highlightText;
+        colors["EmptyDateText"] = colors["HelpText"] = windowText;
+        colors["ChromeBorderThickness"] = new Thickness(1);
+        colors["UiHighContrast"] = true;
+        colors["AppScrollBar"] = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar));
+        colors["ScrollHeaderInset"] = new Thickness(0, 0, SystemParameters.VerticalScrollBarWidth + 12, 0);
+        foreach (var key in new[] { "CardShadow", "PopupShadow", "ModalShadow", "ToastShadow", "PaperShadow" })
+            colors[key] = new System.Windows.Media.Effects.DropShadowEffect { Opacity = 0 };
         colors["SelectionBackground"] = colors["FocusBorder"] = highlight;
         colors["SelectionText"] = colors["OnAccent"] = colors["NavigationSelectedText"] = highlightText;
         colors["DisabledText"] = ColorFor(SystemColors.GrayTextBrushKey,SystemColors.GrayTextBrush);
