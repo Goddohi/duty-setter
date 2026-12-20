@@ -1,0 +1,383 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "사용자 화면 흐름 · 예정 업무 여정",
+    "locale": "ko",
+    "output": "docs/design/04-user-flow.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Goddohi/duty-setter.git",
+      "revision": "26700af41ac170cfde27e94b479eb57a2c5a7986",
+      "link_mode": "local-only"
+    }
+  },
+  "lanes": [
+    {
+      "id": "setup",
+      "label": "첫 실행·설정"
+    },
+    {
+      "id": "work",
+      "label": "월별 생성·검토"
+    },
+    {
+      "id": "finish",
+      "label": "확정·출력"
+    },
+    {
+      "id": "support",
+      "label": "보완·오류 안내",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "first",
+      "lane": "setup",
+      "col": 0,
+      "type": "frontend",
+      "label": "첫 실행 안내",
+      "sublabel": "FirstRunPage 예정",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 412,
+          "end_line": 412
+        }
+      ]
+    },
+    {
+      "id": "workers",
+      "lane": "setup",
+      "col": 1,
+      "type": "frontend",
+      "label": "명단·근무 유형",
+      "sublabel": "근무자 최대 30명",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 184,
+          "end_line": 185
+        }
+      ]
+    },
+    {
+      "id": "days",
+      "lane": "setup",
+      "col": 2,
+      "type": "frontend",
+      "label": "날짜 종류",
+      "sublabel": "평일·토요일 켬 / 휴일 끔",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 412,
+          "end_line": 412
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "lane": "setup",
+      "col": 3,
+      "type": "frontend",
+      "label": "순번·다음 차례",
+      "sublabel": "평일 / 토요일 별도 목록",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 412,
+          "end_line": 412
+        }
+      ]
+    },
+    {
+      "id": "policy",
+      "lane": "setup",
+      "col": 4,
+      "type": "frontend",
+      "label": "선택 규칙·이월",
+      "sublabel": "기본 순환·조정 끔·휴가 끔",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 613,
+          "end_line": 630
+        }
+      ]
+    },
+    {
+      "id": "generate",
+      "lane": "work",
+      "col": 4,
+      "type": "frontend",
+      "label": "연월 선택·생성",
+      "sublabel": "진행 표시 / 취소",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 415,
+          "end_line": 418
+        }
+      ]
+    },
+    {
+      "id": "calendar",
+      "lane": "work",
+      "col": 3,
+      "type": "frontend",
+      "label": "달력 검토·수정",
+      "sublabel": "칸 변경 → Evaluate",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 314,
+          "end_line": 318
+        }
+      ]
+    },
+    {
+      "id": "warning",
+      "lane": "work",
+      "col": 2,
+      "type": "security",
+      "label": "위반 칸·목록",
+      "sublabel": "즉시 경고 / 되돌리면 해소",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 316,
+          "end_line": 318
+        }
+      ]
+    },
+    {
+      "id": "confirm",
+      "lane": "finish",
+      "col": 2,
+      "type": "security",
+      "label": "확정 확인",
+      "sublabel": "위반 있어도 확인 후 허용",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 318,
+          "end_line": 318
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "lane": "finish",
+      "col": 3,
+      "type": "database",
+      "label": "확정본 저장",
+      "sublabel": "스냅숏·위반·이월 기준",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 496,
+          "end_line": 505
+        }
+      ]
+    },
+    {
+      "id": "output",
+      "lane": "finish",
+      "col": 4,
+      "type": "frontend",
+      "label": "출력 설정·미리보기",
+      "sublabel": "달력 / 사람×날짜 · 제목·색",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 320,
+          "end_line": 323
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "lane": "finish",
+      "col": 5,
+      "type": "frontend",
+      "label": "인쇄·XLSX·PDF",
+      "sublabel": "전체 월 · 한글",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 322,
+          "end_line": 334
+        }
+      ]
+    },
+    {
+      "id": "missing",
+      "lane": "support",
+      "col": 0,
+      "type": "frontend",
+      "label": "미완료 설정 안내",
+      "sublabel": "누락 단계로 바로가기",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 228,
+          "end_line": 235
+        }
+      ]
+    },
+    {
+      "id": "failure",
+      "lane": "work",
+      "col": 5,
+      "type": "frontend",
+      "label": "실패 원인·날짜",
+      "sublabel": "미완성 초안도 수정 가능",
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 51,
+          "end_line": 51
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "first-workers",
+      "from": "first",
+      "to": "workers"
+    },
+    {
+      "id": "workers-days",
+      "from": "workers",
+      "to": "days"
+    },
+    {
+      "id": "days-queue",
+      "from": "days",
+      "to": "queue"
+    },
+    {
+      "id": "queue-policy",
+      "from": "queue",
+      "to": "policy"
+    },
+    {
+      "id": "policy-generate",
+      "from": "policy",
+      "to": "generate"
+    },
+    {
+      "id": "generate-calendar",
+      "from": "generate",
+      "to": "calendar",
+      "label": "결과"
+    },
+    {
+      "id": "calendar-warning",
+      "from": "calendar",
+      "to": "warning",
+      "label": "재평가"
+    },
+    {
+      "id": "warning-confirm",
+      "from": "warning",
+      "to": "confirm",
+      "label": "확정 요청"
+    },
+    {
+      "id": "confirm-save",
+      "from": "confirm",
+      "to": "save",
+      "label": "확인"
+    },
+    {
+      "id": "save-output",
+      "from": "save",
+      "to": "output"
+    },
+    {
+      "id": "output-export",
+      "from": "output",
+      "to": "export"
+    },
+    {
+      "id": "generate-failure",
+      "from": "generate",
+      "to": "failure",
+      "label": "생성 실패"
+    },
+    {
+      "id": "failure-calendar",
+      "from": "failure",
+      "to": "calendar",
+      "label": "초안 수정",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "route": "bottom-channel"
+    },
+    {
+      "id": "first-missing",
+      "from": "first",
+      "to": "missing",
+      "label": "설정 미완료",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "id": "missing-workers",
+      "from": "missing",
+      "to": "workers",
+      "label": "보완"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "설계와 구현의 경계",
+      "items": [
+        "이 도식은 pending approval 계획의 예정 동작이다. 생성·규칙·저장·업무 화면은 미구현.",
+        "구현 확인: WPF 246aa425c7950bdb7fd41d5fbbc27eab7b0dfafc. 출력 샘플과 BackgroundProbe만 존재."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "첫 사용 사례",
+      "items": [
+        "평일 대기열과 토요일 대기열은 독립. 각각 자기 날짜에만 다음 차례가 전진한다.",
+        "일요일·공휴일 배정 없음, 포인터 전진 없음. 금요일+토요일 동일인 근무는 기본 설정에서 허용.",
+        "하루 1명은 계획 기본값이며 실제 명단·인원은 앱에서 입력. 이번 요청은 일요일 휴무를 명시함."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "선택 가능한 설정 경로",
+      "items": [
+        "패턴 형식을 고르면 근무자별 시작 위치 입력. 패턴 없는 공정성 분기는 시작 위치 없이 공평 기준 4종을 켠다.",
+        "휴가·불가일·공휴일은 설정에서 관리. 대기열 휴가 필수 시 건너뛰기이며 별도 차례 정책 편집 화면은 미정.",
+        "확정 해제와 재확정: 이후 확정본이 있으면 경고, 이후 달의 기준값만 재계산. 다음 달 생성은 저장한 확정본을 사용."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "출력과 현재 화면",
+      "items": [
+        "예정: 미확정·미완성 초안도 출력 가능하며 초안 표시와 미배정 표시를 붙인다.",
+        "현재 MainWindow는 Step 1 샘플 DocumentViewer와 백그라운드 왕복/취소 버튼만 제공한다.",
+        "첫 실행·명단·달력 편집·확정·업무용 출력 화면이 구현된 것으로 읽지 않는다."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "추가 요청 · 근거 부족",
+      "items": [
+        "특정 날짜 예외: 일반 날짜별 덮어쓰기 모델·우선순위 미정. 공휴일 추가와 불가일만 계획됨.",
+        "입사·퇴사 기간: 시작일·종료일 필드 없음. Archived는 기간 모델이 아님.",
+        "같이/분리 근무: 관계 모델·규칙·충돌 처리 미정. 구현된 기능으로 읽지 않음."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>근무표 · 128 px</title>
+  <rect x="0" y="0" width="128" height="128" rx="36" fill="#5676D6"/>
+  <rect x="1" y="1" width="126" height="126" rx="35" fill="#2447B8"/>
+  <rect x="24" y="24" width="80" height="80" rx="16" fill="#FFFFFF"/>
+  <rect x="32" y="32" width="64" height="64" rx="8" fill="#2447B8"/>
+  <rect x="32" y="48" width="64" height="8" rx="0" fill="#FFFFFF"/>
+  <rect x="39" y="64" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <rect x="59" y="64" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <rect x="79" y="64" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <rect x="39" y="82" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <rect x="59" y="82" width="10" height="10" rx="3" fill="#FFFFFF"/>
+</svg>

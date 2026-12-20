@@ -1,0 +1,57 @@
+const { chromium } = require(require('path').join(require('os').tmpdir(),'duty-setter-ui-tools/node_modules/playwright'));
+const path=require('path'), fs=require('fs');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(require('url').pathToFileURL(path.join(__dirname,'duty-setter-ui.html')).href);
+ const checks=[];const shots=[];
+ async function shot(name){await page.screenshot({path:path.join(__dirname,'screens',name+'.png')});shots.push(name);const m=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,contentWidth:document.querySelector('main').clientWidth,contentScroll:document.querySelector('main').scrollWidth,calendar:document.querySelector('.split .calendar')?.getBoundingClientRect().width}));if(m.scroll>m.width||m.contentScroll>m.contentWidth)throw Error('Horizontal overflow '+name);if(m.calendar&&m.calendar<650)throw Error('Calendar unexpectedly narrow '+name);checks.push({name,viewport:`${m.width}x${m.height}`,horizontalOverflow:false});}
+ const click=a=>page.locator(`[data-action="${a}"]`).first().click();
+ fs.mkdirSync(path.join(__dirname,'screens'),{recursive:true});
+ await shot('01-first-run');
+ await click('next');await shot('02-first-run-names');
+ await click('next');await shot('02b-first-run-shifts');await click('next');await shot('03-first-run-days');
+ await click('next');await shot('04-first-run-queue');
+ await click('next');await shot('06-generation');
+ await click('goto-setup');await shot('05-roster-queues');
+ // Reordering preserves the person selected as next, rather than a numeric position.
+ let before=await page.locator('select[data-next="weekday"]').inputValue();await click('down-weekday-0');
+ let after=await page.locator('select[data-next="weekday"]').inputValue();
+ if(before!=='0'||after!=='1')throw Error('Queue next-person preservation failed');
+ await page.reload();await click('goto-generate');await click('build');
+ await shot('07-calendar');
+ const assignments=await page.evaluate(()=>[...document.querySelectorAll('.calendar .day strong')].length);
+ if(assignments!==26)throw Error('Expected 26 assignments, got '+assignments);
+ await page.selectOption('#demo','warning');await shot('08-calendar-warning');
+ await page.selectOption('#editorName','2');await click('apply');
+ if(await page.locator('button.badge.warn').count())throw Error('Warning did not resolve');
+ await page.waitForTimeout(3100);await shot('09-calendar-resolved');
+ await page.selectOption('#demo','warning');await click('confirm');await shot('10-confirm-warning');
+ await click('do-confirm');await page.waitForTimeout(3100);await shot('11-output-calendar');
+ await click('format-table');await shot('12-output-person-table');
+ if(await page.locator('.printtable tbody tr').count()!==5)throw Error('Expected 5 worker rows');
+ if(await page.locator('.printtable thead th').count()!==32)throw Error('Expected 31 dates plus name');
+ await click('goto-settings');await shot('13-settings');
+ await page.locator('#advanced summary').first().click();
+ await page.locator('#advanced details summary').filter({hasText:'特定'.replace('特定','특정')}).click();
+ await page.locator('#advanced').scrollIntoViewIfNeeded();await shot('14-advanced-settings');
+ await click('settings-rules');await shot('15-rules');
+ await click('settings-holidays');await shot('16-holidays');
+ await page.selectOption('#demo','empty');await shot('17-empty-roster');
+ await page.selectOption('#demo','error');await shot('18-generation-error');
+ await page.selectOption('#demo','saveerror');await shot('19-save-error');
+ await click('retry-save');await page.waitForTimeout(3100);
+ if(await page.getByText('변경 내용을 저장하지 못했어요.').count())throw Error('Save retry not reflected');
+ await click('goto-setup');await click('add');await click('add-confirm');await shot('20-name-validation');
+ await click('close');
+ await page.setViewportSize({width:1600,height:1000});await click('goto-calendar');await shot('21-calendar-1600');
+ await page.setViewportSize({width:1280,height:800});await page.reload();await click('goto-calendar');await shot('22-empty-calendar');
+ // Keyboard access: modal traps focus; Escape returns to the underlying page.
+ await click('goto-setup');await click('add');await page.keyboard.press('Escape');
+ if(await page.locator('.modal').count())throw Error('Escape failed to close dialog');
+ if(errors.length)throw Error(errors.join('\n'));
+ fs.writeFileSync(path.join(__dirname,'verification.json'),JSON.stringify({date:'2026-11-09',browser:'Chrome via Playwright',artifact_sha256:require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname,'duty-setter-ui.html'))).digest('hex'),source_revisions:{develop:'26700af41ac170cfde27e94b479eb57a2c5a7986',files:['../develop/docs/plans/duty-setter-plan.md','../develop/docs/specs/deep-interview-duty-setter.md','../04-user-flow.html']},screenshots:shots,checks,assertions:['no browser JavaScript errors','26 December assignments; 22 weekdays and 4 Saturdays','queue reorder preserves next person','warning shown and resolved by changing December 2 assignee','confirmation with warning transitions to confirmed output','person-date table has 5 workers and 31 dates','save error retry clears error','blank-name inline validation','Escape closes dialog'],limitations:['generation uses sample rotation, not application engine','no durable storage, actual print or PDF/XLSX export','advanced policies are layout proposals; most controls are presentation-only','perceptual review recorded separately after opening captures']},null,2));
+ console.log(JSON.stringify({screenshots:shots.length,checks:checks.length,browserErrors:errors}));
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});

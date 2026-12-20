@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "데이터 관계 · 예정 JSON 개념 모델",
+    "locale": "ko",
+    "output": "docs/design/03-data-relations.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Goddohi/duty-setter.git",
+      "revision": "26700af41ac170cfde27e94b479eb57a2c5a7986",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "근무자 Worker",
+      "sublabel": "Id · 이름 · 불가일 · Archived",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 445,
+          "end_line": 446
+        }
+      ]
+    },
+    {
+      "id": "track",
+      "type": "backend",
+      "label": "트랙 PatternTrack",
+      "sublabel": "날짜 종류 · 대기열 / 패턴",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        420,
+        40
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 452,
+          "end_line": 457
+        }
+      ]
+    },
+    {
+      "id": "shift",
+      "type": "backend",
+      "label": "근무 유형 ShiftType",
+      "sublabel": "Id · 시간 · 시각 · 색상",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        800,
+        40
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 447,
+          "end_line": 449
+        }
+      ]
+    },
+    {
+      "id": "cell",
+      "type": "backend",
+      "label": "근무표 칸 RosterCell",
+      "sublabel": "날짜 · 상태 · 생성/조정/수동",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        40,
+        270
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 478,
+          "end_line": 482
+        }
+      ]
+    },
+    {
+      "id": "confirmed",
+      "type": "backend",
+      "label": "확정 근무표",
+      "sublabel": "연월 · 칸 · 위반 · 출력 옵션",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        420,
+        270
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 496,
+          "end_line": 500
+        }
+      ]
+    },
+    {
+      "id": "snapshot",
+      "type": "backend",
+      "label": "확정 스냅숏",
+      "sublabel": "이름·색·트랙·규칙 동결",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        800,
+        270
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 502,
+          "end_line": 505
+        }
+      ]
+    },
+    {
+      "id": "carry",
+      "type": "backend",
+      "label": "이월 기준",
+      "sublabel": "EndPositions · Baselines",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        420,
+        510
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 486,
+          "end_line": 500
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "type": "backend",
+      "label": "규칙 RuleConfig",
+      "sublabel": "종류 · 사용 여부 · 필수/권장",
+      "tag": "예정 · 개념 모델",
+      "pos": [
+        800,
+        510
+      ],
+      "size": [
+        220,
+        78
+      ],
+      "sources": [
+        {
+          "path": "docs/plans/duty-setter-plan.md",
+          "line": 459,
+          "end_line": 460
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "track-worker",
+      "from": "track",
+      "to": "worker",
+      "label": "명단 ID 목록"
+    },
+    {
+      "id": "track-shift",
+      "from": "track",
+      "to": "shift",
+      "label": "유형 ID"
+    },
+    {
+      "id": "cell-worker",
+      "from": "cell",
+      "to": "worker",
+      "label": "WorkerId"
+    },
+    {
+      "id": "cell-track",
+      "from": "cell",
+      "to": "track",
+      "label": "TrackId"
+    },
+    {
+      "id": "cell-shift",
+      "from": "cell",
+      "to": "shift",
+      "label": "ShiftTypeId"
+    },
+    {
+      "id": "confirmed-cell",
+      "from": "confirmed",
+      "to": "cell",
+      "label": "칸 목록"
+    },
+    {
+      "id": "confirmed-snapshot",
+      "from": "confirmed",
+      "to": "snapshot",
+      "label": "보관"
+    },
+    {
+      "id": "confirmed-carry",
+      "from": "confirmed",
+      "to": "carry",
+      "label": "저장"
+    },
+    {
+      "id": "snapshot-rules",
+      "from": "snapshot",
+      "to": "rules",
+      "label": "규칙 사본"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "설계와 구현의 경계",
+      "items": [
+        "이 도식은 pending approval 계획의 예정 동작이다. 생성·규칙·저장·업무 화면은 미구현.",
+        "구현 확인: WPF 246aa425c7950bdb7fd41d5fbbc27eab7b0dfafc. 출력 샘플과 BackgroundProbe만 존재."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "물리 스키마가 아닌 관계도",
+      "items": [
+        "SQL 테이블·FK·카디널리티를 확정하지 않았다. 계획의 C# record / JSON 관계를 요약한다.",
+        "RosterCell의 WorkerId·ShiftTypeId·TrackId는 상태에 따라 null 가능. Shift / PatternOff / LeaveBlank / Unfilled를 구별한다.",
+        "설정은 Workers·ShiftTypes·Tracks·Rules·날짜 종류·공휴일 목록을 포함한다. 스냅숏도 근무자·유형·트랙·공휴일·날짜 종류·규칙·Carry를 보관한다."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "확정과 이월",
+      "items": [
+        "확정본은 Snapshot을 사용하므로 이후 이름·색상·규칙 변경으로 과거 표시와 보관 위반이 바뀌지 않는다.",
+        "QueueNext: 트랙별 다음 WorkerId. 패턴 Map: 근무자×트랙별 단계·일차. Baselines: 근무 횟수·일수·주말/공휴일·유형별·시간·휴가 크레딧.",
+        "CONTINUE는 순환 위치 계승. EQUALIZE는 위치에 더해 일수 차이 보정. 재확정 시 이후 달 기준값만 재계산하고 칸은 유지한다."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "첫 사용 사례",
+      "items": [
+        "평일 대기열과 토요일 대기열은 독립. 각각 자기 날짜에만 다음 차례가 전진한다.",
+        "일요일·공휴일 배정 없음, 포인터 전진 없음. 금요일+토요일 동일인 근무는 기본 설정에서 허용.",
+        "하루 1명은 계획 기본값이며 실제 명단·인원은 앱에서 입력. 이번 요청은 일요일 휴무를 명시함."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "추가 요청 · 근거 부족",
+      "items": [
+        "특정 날짜 예외: 일반 날짜별 덮어쓰기 모델·우선순위 미정. 공휴일 추가와 불가일만 계획됨.",
+        "입사·퇴사 기간: 시작일·종료일 필드 없음. Archived는 기간 모델이 아님.",
+        "같이/분리 근무: 관계 모델·규칙·충돌 처리 미정. 구현된 기능으로 읽지 않음."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "추가 기능과 데이터의 접점",
+      "items": [
+        "불가일은 Worker.UnavailableDates, 공휴일은 Settings.Holidays에 계획되어 있다. 일반 날짜 예외 엔터티는 없다.",
+        "입퇴사 기간·같이/분리 관계는 필드·엔터티·규칙 ID가 미정이므로 도식에 실재 관계로 연결하지 않았다.",
+        "휴가 차례는 QueueNext와 UNAVAILABLE 정책, 휴가 다음 달 보정은 LeaveCredit와 설정으로 구별한다."
+      ]
+    }
+  ]
+}
