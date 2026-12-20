@@ -19,16 +19,15 @@ internal static class EngineContext
         return settings.Workers.Where(w => ids.Contains(w.Id) && !w.Archived && EmploymentPeriod.Contains(w, slot.Date))
             .OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
     }
-    public static bool Available(Settings settings, Worker worker, DemandSlot slot, IReadOnlySet<string>? active = null)
-    {
-        if (!EmploymentPeriod.Contains(worker, slot.Date) || worker.Archived) return false;
-        foreach (var r in settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required && (active is null || active.Contains(r.RuleId))))
-        {
-            if (r.Kind == RuleKind.Unavailable && worker.UnavailableDates.Contains(slot.Date)) return false;
-            if (r.Params is AllowedWorkersParams p && p.ShiftTypeId == slot.ShiftTypeId && !p.WorkerIds.Contains(worker.Id)) return false;
-        }
-        return true;
-    }
+    public static bool EligibleForShift(Settings settings,Worker worker,DateOnly date,string shiftId,IReadOnlySet<string>? active=null) =>
+        !worker.Archived&&EmploymentPeriod.Contains(worker,date)&&!settings.Rules.Any(rule=>
+            rule.Enabled&&rule.Severity==Severity.Required&&(active is null||active.Contains(rule.RuleId))&&
+            rule.Params is AllowedWorkersParams list&&list.ShiftTypeId==shiftId&&!list.WorkerIds.Contains(worker.Id));
+
+    public static bool Available(Settings settings, Worker worker, DemandSlot slot, IReadOnlySet<string>? active = null) =>
+        EligibleForShift(settings,worker,slot.Date,slot.ShiftTypeId,active)&&
+        (!worker.UnavailableDates.Contains(slot.Date)||!settings.Rules.Any(rule=>
+            rule.Enabled&&rule.Severity==Severity.Required&&rule.Kind==RuleKind.Unavailable&&(active is null||active.Contains(rule.RuleId))));
     public static Settings ActiveSettings(Settings s, IReadOnlySet<string> active) => s with
     { Rules = s.Rules.Select(r => r with { Enabled = r.Enabled && (r.Severity != Severity.Required || active.Contains(r.RuleId)) }).ToArray() };
     public static RosterCell Cell(DemandSlot slot, string? worker, CellOrigin origin = CellOrigin.Generated) =>

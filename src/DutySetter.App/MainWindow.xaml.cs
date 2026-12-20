@@ -1,7 +1,10 @@
 using System.Windows;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Controls;
 using System.Windows.Automation;
-using System.Windows.Media;
+using System.Windows.Automation.Peers;
 using DutySetter.App.ViewModels;
 using DutySetter.App.Views;
 using DutySetter.App.Simple;
@@ -23,17 +26,23 @@ public partial class MainWindow : Window
     public MainWindow(string? dataRoot,bool loadOnShow=true)
     {
         InitializeComponent();
+        NavigationColumn.Width=new((double)FindResource("NavigationWidth"));
         Session=new(dataRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DutySetter"));
         Session.SaveTransform=SimpleSettingsMapper.ForSave;
         Session.ConfirmInputDiscard=message=>ConfirmUnsavedChanges(message);
         Roster=new(Session) { Confirm=message=>ConfirmUnsavedChanges(message), GenerateOperation=SimpleGenerationPolicy.Generate };
-        (string Key,string Label)[] pages=[("Workers","1. 명단"),("Holidays","2. 휴일 관리"),("Shifts","3. 근무 설정"),("Roster","4. 근무표")];
-        foreach(var (key,label) in pages)
+        (string Key,string Label,string Icon)[] pages=[("Workers","명단","People"),("Holidays","휴일 관리","CalendarDay"),("Shifts","근무 설정","Settings"),("Roster","근무표","Calendar")];
+        foreach(var (key,label,icon) in pages)
         {
             var button=new Button{Content=label,Style=(Style)FindResource("SideMenu")};
+            UiChrome.SetIcon(button,SimpleUi.Glyph(icon));
             AutomationProperties.SetAutomationId(button,"Nav"+key);button.Click+=(_,_)=>Navigate(key);Navigation.Children.Add(button);menu[key]=button;
         }
-        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;toastFile=null;};
+        toastTimer.Tick+=(_,_)=>HideToast();
+        Toast.MouseEnter+=(_,_)=>toastTimer.Stop();Toast.IsKeyboardFocusWithinChanged+=(_,_)=>ResumeToast();Toast.MouseLeave+=(_,_)=>ResumeToast();
+        SizeChanged+=(_,_)=>UpdateWorkspace();
+        SourceInitialized+=(_,_)=>FitWorkArea();
+        DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(FitWorkArea);
         Closed+=(_,_)=>toastTimer.Stop();
         Session.Changed+=UpdateStatus; Roster.Changed+=UpdateStatus;
         if(loadOnShow) Loaded+=async(_,_)=>{await Session.LoadAsync();PrepareDefaults();Navigate("Workers");};
@@ -69,18 +78,60 @@ public partial class MainWindow : Window
         }
         Session.DetachEditor();
         currentPage=key;
+        WorkspaceHintText.Text=key switch {"Workers"=>"손잡이를 끌거나 Alt+위/아래로 순서를 바꿉니다. 현재 다음 차례 사람은 유지됩니다.",
+            "Holidays"=>"직접 추가한 날짜만 삭제할 수 있습니다.","Shifts"=>"변경한 설정은 근무표를 새로 만들 때 적용됩니다.",_=>""};
+        WorkspaceHint.Visibility=key=="Roster"?Visibility.Collapsed:Visibility.Visible;
         PageScroll.VerticalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         PageScroll.HorizontalScrollBarVisibility=key is "Roster" or "Workers"?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         PageHost.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         PageHost.VerticalContentAlignment=VerticalAlignment.Stretch;
         Preview.Visibility=Visibility.Collapsed;
-        PageHost.Content=key switch {"Roster"=>new SimpleRosterPage(Roster,Session),"Workers"=>new SimpleWorkersPage(Session),"Shifts"=>new SimpleShiftsPage(Session,Navigate),"Holidays"=>new SimpleHolidaysPage(Session),_=>throw new ArgumentOutOfRangeException(nameof(key))};
-        foreach(var pair in menu){pair.Value.Background=(Brush)FindResource(pair.Key==key?"NavigationSelected":"NavigationBackground");pair.Value.Foreground=(Brush)FindResource(pair.Key==key?"Accent":"TextSecondary");pair.Value.FontWeight=pair.Key==key?FontWeights.Bold:FontWeights.Normal;}
+        PageHost.Content=key switch {"Roster"=>new SimpleRosterPage(Roster,Session,Navigate),"Workers"=>new SimpleWorkersPage(Session),"Shifts"=>new SimpleShiftsPage(Session,Navigate),"Holidays"=>new SimpleHolidaysPage(Session),_=>throw new ArgumentOutOfRangeException(nameof(key))};
+        foreach(var pair in menu)UiChrome.SetSelected(pair.Value,pair.Key==key);
+        UpdateWorkspace();
         PageScroll.ScrollToTop();UpdateStatus();
     }
+    private void UpdateWorkspace()
+    {
+        double side=ActualWidth>0&&ActualWidth<1180?16:32;
+        bool compact=ActualWidth>0&&(ActualWidth<1070||ActualHeight<610);
+        NavigationColumn.Width=new(compact?156:(double)FindResource("NavigationWidth"));
+        WorkspaceHint.Margin=new(0,12,compact?200:0,0);
+        if(PageHost.Content is SimpleRosterPage schedule)
+        {
+            schedule.SetCompactLayout(compact);
+            PageScroll.VerticalScrollBarVisibility=compact?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+        }
+        bool roster=currentPage=="Roster";
+        Workspace.Margin=new(side,roster?24:28,side,roster&&Roster.Confirmed is not null?80:24);
+        Toast.Margin=new(24,0,side,roster?24:72);
+    }
+    private void FitWorkArea()
+    {
+        if(WindowState!=WindowState.Normal||PresentationSource.FromVisual(this)?.CompositionTarget is not { } target)return;
+        var screen=MonitorFromWindow(new WindowInteropHelper(this).Handle,2);
+        var info=new MonitorInfo {Size=Marshal.SizeOf<MonitorInfo>()};
+        if(screen==0||!GetMonitorInfo(screen,ref info))return;
+        var area=target.TransformFromDevice.Transform(new Vector(info.Work.Right-info.Work.Left,info.Work.Bottom-info.Work.Top));
+        MinWidth=Math.Min(800,area.X);MinHeight=Math.Min(420,area.Y);
+        if(Width>area.X)Width=area.X;
+        if(Height>area.Y)Height=area.Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect {public int Left,Top,Right,Bottom;}
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo {public int Size;public NativeRect Monitor,Work;public uint Flags;}
+    [DllImport("user32.dll",ExactSpelling=true)]
+    private static extern nint MonitorFromWindow(nint hwnd,uint flags);
+    [DllImport("user32.dll",EntryPoint="GetMonitorInfoW")]
+    [return:MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint monitor,ref MonitorInfo info);
+
     private void UpdateStatus()
     {
         var flow=currentPage=="Roster";
+        UpdateWorkspace();
         SaveButton.Visibility=flow?Visibility.Collapsed:Visibility.Visible;
         SaveButton.Content=Session.HasPendingInputs||Session.Dirty?"변경 내용 저장 · 수정 중":"변경 내용 저장";
         Title=Session.ReadOnly||Roster.ReadOnly?"근무표 · 읽기 전용":"근무표";
@@ -93,8 +144,15 @@ public partial class MainWindow : Window
         toastTimer.Stop();toastFile=file;
         if(string.IsNullOrWhiteSpace(message)){Toast.Visibility=Visibility.Collapsed;return;}
         ToastText.Text=Simple.RosterNoticeFormatter.Clean(message,Session.Current);
-        ToastOpen.Visibility=file is null?Visibility.Collapsed:Visibility.Visible;Toast.Visibility=Visibility.Visible;toastTimer.Start();
+        bool successful=file is not null||message.StartsWith("저장했습니다",StringComparison.Ordinal)||message.StartsWith("확정했습니다",StringComparison.Ordinal);
+        ToastIcon.Glyph=SimpleUi.Glyph(successful?"Completed":"Info");ToastIcon.Foreground=SimpleUi.Tone(successful?"SuccessText":"InfoText");
+        ToastOpen.Visibility=file is null?Visibility.Collapsed:Visibility.Visible;Toast.Visibility=Visibility.Visible;ResumeToast();
+        if(System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(ToastText) is { } peer)
+            peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
+    private void ResumeToast(){if(Toast.IsVisible&&!Toast.IsMouseOver&&!Toast.IsKeyboardFocusWithin)toastTimer.Start();else toastTimer.Stop();}
+    private void HideToast(){toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;toastFile=null;}
+    private void CloseToast_Click(object sender,RoutedEventArgs e)=>HideToast();
     private void OpenToastFile_Click(object sender,RoutedEventArgs e){if(toastFile is { } file)OpenExport(file);}
     private async void Save_Click(object sender,RoutedEventArgs e)=>await Session.SaveAsync();
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

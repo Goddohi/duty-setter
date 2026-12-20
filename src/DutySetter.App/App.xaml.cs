@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Media;
+using DutySetter.App.Simple;
 namespace DutySetter.App;
 public partial class App : Application
 {
@@ -10,8 +12,9 @@ public partial class App : Application
         var outputIndex = Array.IndexOf(e.Args, "--output");
         var selfTestOutput = outputIndex >= 0 && outputIndex + 1 < e.Args.Length ? e.Args[outputIndex + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DutySetter", "self-test");
         if (e.Args.Contains("--self-test") && root is null) root = Path.Combine(selfTestOutput, "실제-흐름");
-        if (SystemParameters.HighContrast)
-            foreach (var key in new[] { "AppBackground", "Surface", "NavigationBackground", "NavigationSelected", "WarningBackground" }) Resources[key] = SystemColors.WindowBrush;
+        ApplyHighContrast(SystemParameters.HighContrast);
+        SystemParameters.StaticPropertyChanged+=OnSystemParametersChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged+=OnUserPreferenceChanged;
         var window = new MainWindow(root, !e.Args.Contains("--self-test")); MainWindow = window; window.Show();
         if (e.Args.Contains("--self-test"))
         {
@@ -23,5 +26,49 @@ public partial class App : Application
                 catch (Exception ex) { Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "error.txt"), ex.ToString()); Shutdown(1); }
             };
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemParameters.StaticPropertyChanged-=OnSystemParametersChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged-=OnUserPreferenceChanged;
+        base.OnExit(e);
+    }
+
+    private void OnSystemParametersChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName is nameof(SystemParameters.HighContrast) or null)
+            _=Dispatcher.InvokeAsync(()=>ApplyHighContrast(SystemParameters.HighContrast));
+    }
+
+    private void OnUserPreferenceChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if(e.Category is Microsoft.Win32.UserPreferenceCategory.Color or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
+            _=Dispatcher.InvokeAsync(()=>ApplyHighContrast(SystemParameters.HighContrast));
+    }
+
+    private ResourceDictionary? highContrastColors;
+    private void ApplyHighContrast(bool enabled)
+    {
+        if(highContrastColors is not null){Resources.MergedDictionaries.Remove(highContrastColors);highContrastColors=null;}
+        if(!enabled){SimpleUi.RefreshTones();return;}
+        var colors=new ResourceDictionary();
+        Brush ColorFor(ResourceKey key,Brush fallback)=>(Brush)(TryFindResource(key)??fallback);
+        var window=ColorFor(SystemColors.WindowBrushKey,SystemColors.WindowBrush);
+        var windowText=ColorFor(SystemColors.WindowTextBrushKey,SystemColors.WindowTextBrush);
+        var highlight=ColorFor(SystemColors.HighlightBrushKey,SystemColors.HighlightBrush);
+        var highlightText=ColorFor(SystemColors.HighlightTextBrushKey,SystemColors.HighlightTextBrush);
+        foreach (var key in new[] { "AppBackground", "Surface", "NavigationBackground", "TableHeader", "Track", "SegmentBackground", "GhostHover", "ControlHover", "ControlPressed", "SaturdaySurface", "SundaySurface", "PaperWell", "InfoBackground", "WarningBackground", "ErrorBackground", "SuccessBackground", "DraftBackground", "PendingBackground", "UnfilledBackground", "DayShiftBackground", "EveningShiftBackground", "NightShiftBackground", "DutyShiftBackground" })
+            colors[key] = window;
+        foreach (var key in new[] { "TextPrimary", "TextControl", "TextSecondary", "Placeholder", "BorderInput", "BorderDefault", "SaturdayText", "SundayText", "InfoText", "InfoDetail", "WarningText", "WarningDetail", "ErrorText", "SuccessText", "DraftText", "PendingText", "UnfilledText", "DayShiftText", "EveningShiftText", "NightShiftText", "DutyShiftText", "MutedText", "ControlHoverBorder", "InfoBorder", "WarningBorder", "SuccessBorder", "ErrorBorder" })
+            colors[key] = windowText;
+        foreach (var key in new[] { "Accent", "AccentHover", "AccentPressed", "Bar", "NavigationSelected", "ScrollThumb", "ScrollThumbHover", "DayShiftLine", "EveningShiftLine", "NightShiftLine", "DutyShiftLine" })
+            colors[key] = highlight;
+        colors["SelectionBackground"] = colors["FocusBorder"] = highlight;
+        colors["SelectionText"] = colors["OnAccent"] = colors["NavigationSelectedText"] = highlightText;
+        colors["DisabledText"] = ColorFor(SystemColors.GrayTextBrushKey,SystemColors.GrayTextBrush);
+        Resources.MergedDictionaries.Add(colors);
+        highContrastColors=colors;
+        SimpleUi.RefreshTones();
     }
 }

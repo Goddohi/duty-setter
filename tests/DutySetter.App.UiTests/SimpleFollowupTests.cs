@@ -63,8 +63,8 @@ public class SimpleFollowupTests
     });
     [Fact] public Task RequiredPeopleTotalUpdatesImmediately()=>UiThread.Run(async()=>{
         var mapped=SimpleSettingsMapper.Write(Basic(6),EmptyPositions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three)],new(false,false,false));var w=await Window(mapped.Settings,mapped.Positions);try{
-            w.Navigate("Shifts");Assert.Contains(Descendants(w).OfType<TextBlock>(),t=>t.Text=="하루 필요 인원  3명");UiThread.Find<TextBox>(w,"Count_Weekday_0").Text="2";
-            Assert.Contains(Descendants(w).OfType<TextBlock>(),t=>t.Text=="하루 필요 인원  4명");Assert.DoesNotContain(Descendants(w).OfType<TextBlock>(),t=>t.Text=="하루 필요 인원  3명");
+            w.Navigate("Shifts");Assert.Equal("3명",UiThread.Find<TextBlock>(w,"RequiredPeople_Weekday").Text);UiThread.Find<TextBox>(w,"Count_Weekday_0").Text="2";
+            Assert.Equal("4명",UiThread.Find<TextBlock>(w,"RequiredPeople_Weekday").Text);
         }finally{w.Close();}
     });
     [Theory][InlineData("2026-12")][InlineData("2026-08")]

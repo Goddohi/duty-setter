@@ -1,4 +1,6 @@
+using System.Globalization;
 using DutySetter.Domain.Model;
+using DutySetter.Domain.Validation;
 using DutySetter.App.ViewModels;
 
 namespace DutySetter.App.Simple;
@@ -35,6 +37,46 @@ public static class SimpleSettingsMapper
     {
         return DutySetter.Domain.Rules.DisplayNames.Strip(name);
     }
+    private static string StoredShiftName(SimpleCard card,string localName,ShiftType? previous)
+    {
+        if(previous is not null&&LocalName(card.Day,previous.Name)==localName)
+        {
+            // Preserve saved names across grouping edits, while cleaning up legacy repeated prefixes.
+            int prefixLength=previous.Name.IndexOf(' ')+1;
+            var tail=previous.Name[prefixLength..];
+            return prefixLength>0&&tail!=localName&&LocalName(card.Day,tail)==localName
+                ?previous.Name[..prefixLength]+localName
+                :previous.Name;
+        }
+        var caption=Caption(card)+" "+localName;
+        return SettingsNormalizer.TextLength(caption)<=SettingsValidator.MaxShiftNameLength?caption:localName;
+    }
+
+    private static string VariantShiftName(SimpleCard card,string localName,IEnumerable<ShiftType> existing)
+    {
+        var used=existing.Select(type=>SettingsNormalizer.Text(type.Name)).ToHashSet(StringComparer.Ordinal);
+        var prefix=Caption(card)+" ";
+        var name=new StringInfo(localName);
+        for(int number=1;;number++)
+        {
+            string suffix=number==1?"":$" ({number.ToString(CultureInfo.InvariantCulture)})";
+            int budget=SettingsValidator.MaxShiftNameLength-SettingsNormalizer.TextLength(prefix+"x"+suffix)+1;
+            string candidate=prefix+name.SubstringByTextElements(0,Math.Min(name.LengthInTextElements,budget)).TrimEnd()+suffix;
+            if(!used.Contains(candidate))return candidate;
+        }
+    }
+
+    private static IEnumerable<(ShiftType Type,int Required)> UnqueuedShifts(Settings settings,SimpleDay day)
+    {
+        var demands=(settings.Rules.FirstOrDefault(rule=>rule.Kind==RuleKind.DailyStaffing)?.Params as DailyStaffingParams)?.Demands??[];
+        var prefix=string.Join("·",DayGroups(settings.ScheduleGrouping).Single(group=>group.Contains(day)).Select(Caption))+" ";
+        foreach(var type in settings.ShiftTypes.Where(type=>!type.Archived))
+        {
+            var demand=demands.FirstOrDefault(value=>value.ShiftTypeId==type.Id&&value.TrackId is null&&Classes(day).Contains(value.Class));
+            if(demand is not null||type.Name.StartsWith(prefix,StringComparison.Ordinal))
+                yield return(type,demand?.Required??1);
+        }
+    }
     public static IReadOnlyList<SimpleDay[]> DayGroups(ScheduleGrouping mode)=>mode switch {ScheduleGrouping.WeekendTogether=>[new[]{SimpleDay.Weekday},new[]{SimpleDay.Saturday,SimpleDay.Holiday}],ScheduleGrouping.WeekdaySaturdayTogether=>[new[]{SimpleDay.Weekday,SimpleDay.Saturday},new[]{SimpleDay.Holiday}],ScheduleGrouping.AllTogether=>[new[]{SimpleDay.Weekday,SimpleDay.Saturday,SimpleDay.Holiday}],_=>[new[]{SimpleDay.Weekday},new[]{SimpleDay.Saturday},new[]{SimpleDay.Holiday}]};
     public static IReadOnlyList<SimpleDay> Days(SimpleCard card)=>card.Days.Count==0?[card.Day]:card.Days;
     public static DayClass[] Classes(SimpleCard card)=>Days(card).SelectMany(Classes).Distinct().ToArray();
@@ -52,7 +94,7 @@ public static class SimpleSettingsMapper
         var tracks = settings.Tracks.Where(t => t.DayClasses.Intersect(Classes(day)).Any()).ToArray();
         var shifts = tracks.Where(t => t.Form == TrackForm.Queue).Select(t => settings.ShiftTypes.FirstOrDefault(s => s.Id == t.QueueShiftTypeId) is { } s
             ? new SimpleShift(LocalName(day,s.Name), s.ShortLabel, s.Start ?? new(9,0), s.End ?? new(17,0), t.PeoplePerDay, s.Color) : null).OfType<SimpleShift>().ToArray();
-        if(tracks.Length==0)shifts=settings.ShiftTypes.Where(s=>!s.Archived&&DayGroups(settings.ScheduleGrouping).Where(g=>g.Contains(day)).Any(g=>s.Name.StartsWith(string.Join("·",g.Select(Caption))+" ",StringComparison.Ordinal))).Select(s=>new SimpleShift(LocalName(day,s.Name),s.ShortLabel,s.Start??new(9,0),s.End??new(17,0),((settings.Rules.FirstOrDefault(r=>r.Kind==RuleKind.DailyStaffing)?.Params as DailyStaffingParams)?.Demands.FirstOrDefault(d=>d.ShiftTypeId==s.Id)?.Required)??1,s.Color)).ToArray();
+        if(tracks.Length==0)shifts=UnqueuedShifts(settings,day).Select(item=>new SimpleShift(LocalName(day,item.Type.Name),item.Type.ShortLabel,item.Type.Start??new(9,0),item.Type.End??new(17,0),item.Required,item.Type.Color)).ToArray();
         if (shifts.Length == 0 && tracks.Length > 0) shifts = settings.ShiftTypes.Where(s => !s.Archived).Take(3).Select(s => new SimpleShift(s.Name, s.ShortLabel, s.Start ?? new(9,0), s.End ?? new(17,0), 1, s.Color)).ToArray();
         return new SimpleCard(day, shifts.Length switch { 0 => ShiftPreset.None, 1 => ShiftPreset.Duty, 2 => ShiftPreset.Two, _ => ShiftPreset.Three }, shifts);
     }).ToArray();
@@ -63,6 +105,7 @@ public static class SimpleSettingsMapper
         var workers = source.Workers.Where(w=>!w.Archived).OrderBy(w=>w.DisplayOrder).Select(w=>w.Id).ToArray();
         var types = new List<ShiftType>(); var tracks = new List<PatternTrack>(); var next = new Dictionary<string,string>();
         var usedTracks=new HashSet<string>();var demands=new List<StaffingDemand>();
+        var splitTypes=new Dictionary<(string TrackId,string OldTypeId),string>();
         var reservedIds=source.ShiftTypes.Select(t=>t.Id).Concat(source.Tracks.Select(t=>t.Id)).ToHashSet();
         string Allocate(SimpleDay day,int index)
         {
@@ -84,12 +127,37 @@ public static class SimpleSettingsMapper
                 var inherited=Match(candidates.Where(t=>t.DayClasses.Intersect(Classes(card.Day)).Any()))??reusable;
                 // Reserve every old identity before assigning a new role: evening must never consume night.
                 // With no queues (first run), reuse the already stored preset types by role as well.
-                var stored=reusable is null?source.ShiftTypes.FirstOrDefault(t=>!types.Any(v=>v.Id==t.Id)&&LocalName(card.Day,t.Name)==LocalName(card.Day,shift.Name)&&t.Name.StartsWith(Caption(card)+" ",StringComparison.Ordinal)):null;
+                var localName=LocalName(card.Day,shift.Name);
+                var stored=reusable is not null
+                    ?source.ShiftTypes.FirstOrDefault(t=>t.Id==reusable.QueueShiftTypeId)
+                    :UnqueuedShifts(source,card.Day).Select(item=>item.Type).FirstOrDefault(t=>!types.Any(v=>v.Id==t.Id)&&LocalName(card.Day,t.Name)==localName);
                 string id=reusable?.QueueShiftTypeId??stored?.Id??Allocate(card.Day,index);
                 string trackId=reusable?.Id??id;
-                demands.AddRange(Classes(card).Select(c=>new StaffingDemand(c,null,id,shift.Count)));
                 int minutes = (int)(shift.End.ToTimeSpan()-shift.Start.ToTimeSpan()).TotalMinutes; if(minutes<=0)minutes+=1440;
-                types.Add(new(id,Caption(card)+" "+LocalName(card.Day,shift.Name),shift.Label,Math.Max(.5m,Math.Round(minutes/60m*2,0,MidpointRounding.AwayFromZero)/2),shift.Start,shift.End,shift.Color,false));
+                var type=new ShiftType(id,StoredShiftName(card,localName,stored),shift.Label,Math.Max(.5m,Math.Round(minutes/60m*2,0,MidpointRounding.AwayFromZero)/2),shift.Start,shift.End,shift.Color,false);
+                bool changedSharedType=mode==source.ScheduleGrouping&&reusable is not null&&stored is not null&&
+                    source.Tracks.Count(t=>t.QueueShiftTypeId==stored.Id)>1&&
+                    (stored.Start!=type.Start||stored.End!=type.End||stored.ShortLabel!=type.ShortLabel||stored.Color!=type.Color);
+                if(changedSharedType)
+                {
+                    id=Allocate(card.Day,index);
+                    type=type with {Id=id,Name=VariantShiftName(card,localName,source.ShiftTypes.Concat(types))};
+                }
+                var sameType=types.FirstOrDefault(existing=>existing==type with {Id=existing.Id});
+                if(sameType is null)
+                {
+                    if(types.Any(existing=>existing.Id==id))
+                    {
+                        id=Allocate(card.Day,index);
+                        type=type with {Id=id};
+                    }
+                    if(types.Any(existing=>SettingsNormalizer.Text(existing.Name)==SettingsNormalizer.Text(type.Name)))
+                        type=type with {Name=VariantShiftName(card,localName,source.ShiftTypes.Concat(types))};
+                    types.Add(type);
+                }
+                else id=sameType.Id;
+                if(reusable?.QueueShiftTypeId is { } previousType&&previousType!=id)splitTypes[(trackId,previousType)]=id;
+                demands.AddRange(Classes(card).Select(c=>new StaffingDemand(c,null,id,shift.Count)));
                 if(workers.Length>0)
                 {
                     var members=inherited is null?workers:workers.Where(inherited.QueueWorkerIds.Contains).ToArray();
@@ -114,6 +182,11 @@ public static class SimpleSettingsMapper
             DayClasses=Enum.GetValues<DayClass>().Select(c=>new DayClassConfig(c,cards.Any(card=>Classes(card).Contains(c)&&card.Shifts.Count>0))).ToArray(),
             ScheduleGrouping=mode,PatternVersion=source.PatternVersion+1 };
         if(mode!=source.ScheduleGrouping)candidate=candidate with {DateExceptions=RemapGroupedExceptions(source,candidate)};
+        else if(splitTypes.Count>0)candidate=candidate with {DateExceptions=source.DateExceptions.Select(exception=>exception with
+        {
+            Demand=exception.Demand.Select(demand=>demand.TrackId is { } trackId&&splitTypes.TryGetValue((trackId,demand.ShiftTypeId),out var replacement)
+                ?demand with {ShiftTypeId=replacement}:demand).ToArray()
+        }).ToArray()};
         // An unrelated setting must never reinterpret an existing exception or its explicit zero demand.
         if(candidate.DateExceptions.Any(e=>e.TrackIds.Any(id=>tracks.All(t=>t.Id!=id))||e.Demand.Any(d=>types.All(t=>t.Id!=d.ShiftTypeId)||d.TrackId is { } tid&&tracks.Any(t=>t.Id==tid&&t.QueueShiftTypeId!=d.ShiftTypeId))))
             throw new ArgumentException("기존 날짜 예외가 사용하는 순번·근무 유형을 보존할 수 없습니다. 해당 예외를 정리한 뒤 근무 방식을 바꿔 주세요. 기존 저장본은 유지됩니다.");
@@ -149,14 +222,23 @@ public static class SimpleSettingsMapper
         if(s.Tracks.Count==0&&added.Length>0)
         {
             var next=p.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
+            var reserved=s.ShiftTypes.Select(type=>type.Id).ToHashSet();
+            var used=new HashSet<string>();
             foreach(var card in GroupCards(Read(s),s.ScheduleGrouping))
             {
                 int offset=0;
                 foreach(var shift in card.Shifts)
                 {
-                    var type=s.ShiftTypes.First(t=>!t.Archived&&t.Name.StartsWith(Caption(card)+" ",StringComparison.Ordinal)&&LocalName(card.Day,t.Name)==shift.Name&&t.ShortLabel==shift.Label);
-                    tracks.Add(new(type.Id,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],ids,type.Id,shift.Count,LeaveTurnPolicy.LoseTurn));
-                    next[type.Id]=next.TryGetValue(type.Id,out var pointer)&&ids.Contains(pointer)?pointer:ids[offset%ids.Length];
+                    var type=UnqueuedShifts(s,card.Day).Select(item=>item.Type).First(t=>LocalName(card.Day,t.Name)==shift.Name&&t.ShortLabel==shift.Label);
+                    var trackId=type.Id;
+                    if(!used.Add(trackId))
+                    {
+                        int index=0;
+                        do { trackId=ShiftId(card.Day,index++); } while(!reserved.Add(trackId));
+                        used.Add(trackId);
+                    }
+                    tracks.Add(new(trackId,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],ids,type.Id,shift.Count,LeaveTurnPolicy.LoseTurn));
+                    next[trackId]=next.TryGetValue(trackId,out var pointer)&&ids.Contains(pointer)?pointer:ids[offset%ids.Length];
                     offset+=shift.Count;
                 }
             }

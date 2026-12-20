@@ -203,8 +203,8 @@ public class December20QaTests
 
             var page = await OpenRoster(w);
             var button = UiThread.Find<Button>(w, "RegenerateWithCurrentSettings");
-            var banner = Assert.IsType<WrapPanel>(button.Parent);
-            Assert.Equal(insert ? "명단 순서가 바뀌었습니다" : "이 근무표를 만든 뒤 근무 설정이 바뀌었습니다.", Assert.Single(banner.Children.OfType<TextBlock>()).Text);
+            Assert.Equal(Visibility.Visible, UiThread.Find<Border>(w, "RosterSettingsBanner").Visibility);
+            Assert.Equal(insert ? "명단 순서가 바뀌었습니다" : "근무 설정이 변경됐습니다", UiThread.Find<TextBlock>(w, "RosterSettingsNotice").Text);
             Assert.Equal(insert ? "새 순서로 다시 만들기" : "새 설정으로 다시 만들기", button.Content);
             string? approval = null;
             w.Roster.Confirm = text => { approval = text; return false; };

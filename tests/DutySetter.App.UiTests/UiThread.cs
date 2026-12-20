@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
@@ -32,6 +34,12 @@ internal static class UiThread
             try{return Find<T>(child,id);}catch(KeyNotFoundException){}
         }
         throw new KeyNotFoundException(id);
+    }
+    public static void SelectRadio(DependencyObject root,string id)
+    {
+        var radio=Find<RadioButton>(root,id);
+        var peer=new RadioButtonAutomationPeer(radio);
+        ((ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)).Select();
     }
     public static void Click(DependencyObject root,string id)=>Find<Button>(root,id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 }

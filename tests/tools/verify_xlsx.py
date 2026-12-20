@@ -37,7 +37,10 @@ for prefix in ['한글','사람별']:
  for day in ([6,13,20,24,25,27] if extended else [6,13,20,25,27]):
   r,c=dates[day]; assert '근무 없음' in cal.cell(r+1,c).value
   assert cal.cell(r+1,c).fill.fgColor.rgb=='FFF5F6F8'
- assert [per.cell(r,1).value for r in range(4,9)]==names
+ person_rows=[per.cell(r,1).value.split('\n',1) for r in range(4,9)]
+ assert [row[0] for row in person_rows]==names
+ notes={i:row[1] for i,row in enumerate(person_rows) if len(row)==2}
+ assert notes==({2:'12/3~ 입사'} if extended else {}),notes
  if extended:
   r,c=dates[3];assert cal.cell(r+1,c).value=='미배정\n평일당직'
   assert per.cell(9,1).value=='미배정' and per.cell(9,4).value=='평'
@@ -57,6 +60,9 @@ for prefix in ['한글','사람별']:
   assert '변경된' not in ''.join(str(c.value) for row in sheet for c in row if c.value)
   assert abs(sheet.page_margins.left-10/25.4)<.001
  reader=PdfReader(root/f'{prefix}-근무표.pdf')
+ if prefix=='사람별' and extended:
+  person_text=''.join(page.extract_text() for page in reader.pages)
+  assert '12/3~입사' in ''.join(person_text.split())
  data=(root/f'{prefix}-근무표.pdf').read_bytes(); assert b'/FontFile2' in data and b'/ToUnicode' in data
  rgb=[]
  for page in reader.pages:

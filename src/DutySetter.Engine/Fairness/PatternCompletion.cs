@@ -30,7 +30,7 @@ internal static class PatternCompletion
         }
         return new(changes);
     }
-    public static StartPositions EndPositions(IReadOnlyList<RosterCell> cells, EvaluationContext ctx)
+    public static StartPositions EndPositions(IReadOnlyList<RosterCell> cells, EvaluationContext ctx,bool followQueues=false)
     {
         var positions = ctx.StartPositions ?? EngineContext.EmptyPositions();
         var map = new SortedDictionary<string, IReadOnlyDictionary<string, TrackPosition>>(StringComparer.Ordinal);
@@ -42,6 +42,23 @@ internal static class PatternCompletion
                 if (!map.TryGetValue(id, out var person)) map[id] = person = new SortedDictionary<string, TrackPosition>(StringComparer.Ordinal);
                 ((SortedDictionary<string, TrackPosition>)person)[track.Id] = recovered.Position;
             }
-        return positions with { Map = map };
+        if(!followQueues)return positions with {Map=map};
+
+        var next=new SortedDictionary<string,string>(positions.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value),StringComparer.Ordinal);
+        foreach(var track in ctx.Settings.Tracks.Where(track=>track.Form==TrackForm.Queue&&track.QueueWorkerIds.Count>0))
+        {
+            var queue=track.QueueWorkerIds;
+            int pointer=Math.Max(0,queue.ToList().IndexOf(next.GetValueOrDefault(track.Id)??""));
+            foreach(var day in cells.Where(cell=>cell.TrackId==track.Id&&cell.State==CellState.Shift)
+                        .GroupBy(cell=>cell.Date).OrderBy(group=>group.Key))
+            {
+                var assigned=day.Select(cell=>cell.WorkerId).ToHashSet();
+                int last=Enumerable.Range(0,queue.Count).Select(offset=>(pointer+offset)%queue.Count)
+                    .LastOrDefault(index=>assigned.Contains(queue[index]),-1);
+                if(last>=0)pointer=(last+1)%queue.Count;
+            }
+            next[track.Id]=queue[pointer];
+        }
+        return positions with {Map=map,QueueNext=next};
     }
 }

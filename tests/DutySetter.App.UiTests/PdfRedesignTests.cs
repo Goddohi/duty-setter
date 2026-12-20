@@ -54,7 +54,7 @@ public class PdfRedesignTests
     [Fact]public Task PrintButtonOpensApplicationPreviewBeforeAnyNativeDialog()=>UiThread.Run(async()=>{
         var w=await Window();try{await Create(w.Roster,OwnPositions);w.Navigate("Roster");var page=(SimpleRosterPage)((ContentControl)w.FindName("PageHost")).Content;await page.Ready;int native=0;page.Printing.SelectPrinter=_=>{native++;return null;};UiThread.Click(w,"PrintRoster");
             for(int i=0;i<200&&!AppModal.IsOpen(w)&&!page.LastOperation.IsCompleted;i++)await Task.Delay(10);
-            Assert.True(AppModal.IsOpen(w));Assert.Equal(0,native);Assert.Equal("Wall",UiThread.Find<ComboBox>(w,"PdfForm").SelectedValue);Assert.Equal("A4",UiThread.Find<ComboBox>(w,"PdfPaper").SelectedValue);Assert.Equal("Landscape",UiThread.Find<ComboBox>(w,"PdfOrientation").SelectedValue);UiThread.Click(w,"ClosePrintPreview");await page.LastOperation;
+            Assert.True(AppModal.IsOpen(w));Assert.Equal(0,native);Assert.Equal("Wall",UiThread.Find<ComboBox>(w,"PdfForm").SelectedValue);Assert.Equal("A4",UiThread.Find<ComboBox>(w,"PdfPaper").SelectedValue);Assert.True(UiThread.Find<RadioButton>(w,"PdfDirectionLandscape").IsChecked);UiThread.Click(w,"ClosePrintPreview");await page.LastOperation;
         }finally{if(AppModal.IsOpen(w))UiThread.Click(w,"ClosePrintPreview");w.Close();}
     });
     [Theory][InlineData(PdfForm.Wall)][InlineData(PdfForm.Calendar)][InlineData(PdfForm.Person)]

@@ -1,6 +1,7 @@
 using DutySetter.Output.Pdf;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
 
 namespace DutySetter.App.UiTests;
 
@@ -27,11 +28,10 @@ internal static class PdfGoldenOracle
     public static void Verify(PdfDocument pdf,PdfForm form,PdfMatrixTests.Case fixture,PdfNameMode names)
     {
         string[] printedNames=fixture.Names.Select(n=>names==PdfNameMode.Full?n:n[..1]).ToArray();
-        var sheets=pdf.GetPages().Select(Rows).ToArray();
         string Label(int role)=>fixture.Names.Length==6?"당":"주저야"[role].ToString();
         if(form==PdfForm.Person)
         {
-            var actual=ReadPeople(sheets,printedNames.Append("미배정").ToArray());
+            var actual=ReadPeople(pdf.GetPages().Select(Rows),printedNames.Append("미배정").ToArray());
             var people=fixture.Seats.Any(s=>s.People.Length==0)?printedNames.Append("미배정").ToArray():printedNames;
             Assert.Equal(people.Length*31,actual.Count);
             for(int i=0;i<people.Length;i++)for(int day=1;day<=31;day++)
@@ -43,7 +43,7 @@ internal static class PdfGoldenOracle
             }
             return;
         }
-        var calendar=ReadCalendar(sheets,form==PdfForm.Wall&&fixture.Names.Length==6);
+        var calendar=ReadCalendar(pdf.GetPages(),form==PdfForm.Wall&&fixture.Names.Length==6);
         for(int day=1;day<=31;day++)for(int role=0;role<(fixture.Names.Length==6?1:3);role++)
         {
             string tag=Label(role);
@@ -55,28 +55,57 @@ internal static class PdfGoldenOracle
         Assert.Empty(calendar);
     }
 
-    private static Dictionary<(int Day,string Tag),List<string>> ReadCalendar(IEnumerable<Row[]> sheets,bool labelOptional)
+    private static Dictionary<(int Day,string Tag),List<string>> ReadCalendar(IEnumerable<Page> sheets,bool labelOptional)
     {
         var assignments=new Dictionary<(int,string),List<string>>();
-        foreach(var box in sheets.SelectMany(CalendarBoxes))
+        foreach(var page in sheets)
         {
-            string? shift=labelOptional?"당":null;
-            foreach(var line in box.Lines)
+            var marks=SharedSeatMarks(page);
+            foreach(var box in CalendarBoxes(Rows(page)))
             {
-                var text=line.Letters;
-                if(text.Length==0)continue;
-                Assert.NotEqual(0,box.Day);
-                var tag=text.SingleOrDefault(l=>l.Value.Length==1&&"당주저야".Contains(l.Value[0])&&!NameInk(l));
-                if(tag is not null)shift=tag.Value;
-                Assert.NotNull(shift);
-                CheckBounds(text,box.Left,box.Right,box.Bottom,box.Top);
-                string names=Read(text.Where(NameInk));
-                if(!assignments.TryGetValue((box.Day,shift),out var items))assignments[(box.Day,shift)]=items=[];
-                items.AddRange(names.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries));
+                string? shift=labelOptional?"당":null;
+                bool continuesSeat=false;
+                foreach(var line in box.Lines)
+                {
+                    var text=line.Letters;
+                    if(text.Length==0)continue;
+                    Assert.NotEqual(0,box.Day);
+                    var tag=text.SingleOrDefault(l=>l.Value.Length==1&&"당주저야".Contains(l.Value[0])&&!NameInk(l));
+                    if(tag is not null){shift=tag.Value;continuesSeat=false;}
+                    Assert.NotNull(shift);
+                    CheckBounds(text,box.Left,box.Right,box.Bottom,box.Top);
+                    var ink=text.Where(NameInk).ToArray();
+                    if(ink.Length==0)continue;
+                    string names=Read(ink);
+                    if(!assignments.TryGetValue((box.Day,shift),out var items))assignments[(box.Day,shift)]=items=[];
+                    var seats=names.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+                    bool shared=HasSharedSeatMark(marks,ink[0]);
+                    if(shared)
+                    {
+                        var member=Assert.Single(seats);
+                        if(continuesSeat)items[^1]+="·"+member;
+                        else items.Add(member);
+                    }
+                    else items.AddRange(seats);
+                    continuesSeat=shared&&!names.EndsWith(',');
+                }
             }
         }
         return assignments;
     }
+
+    // Read the visible narrow PDF fill next to the name. No product layout or assignment metadata is used.
+    private static PdfRectangle[] SharedSeatMarks(Page page)=>page.Paths
+        .Select(path=>path.GetBoundingRectangle())
+        .OfType<PdfRectangle>()
+        .Where(box=>box.Width is >0 and <1.25&&box.Height>3).ToArray();
+
+    private static bool HasSharedSeatMark(IEnumerable<PdfRectangle> marks,Letter first)=>
+        marks.Any(box=>first.StartBaseLine.X-box.Right is >0 and <4
+            &&first.StartBaseLine.Y>=box.Bottom-.1&&first.StartBaseLine.Y<=box.Top+.1);
+
+    internal static bool HasSharedSeatMark(Page page,Letter first)=>HasSharedSeatMark(SharedSeatMarks(page),first);
+
     internal static IEnumerable<Letter> CalendarLetters(Page page,int? day=null)
     {
         foreach(var box in CalendarBoxes(Rows(page)).Where(box=>box.Day>0&&(day is null||box.Day==day)))

@@ -6,19 +6,19 @@ using DutySetter.Engine;
 using DutySetter.Engine.Ports;
 namespace DutySetter.App.Simple;
 
-/// <summary>Application policy over the unchanged engine. Never writes intermediate drafts.</summary>
+/// <summary>Application generation policy. Intermediate results stay in memory.</summary>
 public static class SimpleGenerationPolicy
 {
     public static GenerateResult Generate(GenerateInput input,IFairnessSolver? solver,CancellationToken ct)
     {
         input=input with {Settings=SimpleSettingsMapper.ForSimpleMode(input.Settings)};
         if(SharedSeats.Enabled(input.Settings))return Generator.Generate(input,solver,ct);
-        if(!input.Settings.ShiftTypes.Any(t=>SimpleSettingsMapper.IsSimple(t.Id)))return Generator.Generate(input,solver,ct);
+        if(!input.Settings.ShiftTypes.Any(t=>SimpleSettingsMapper.IsSimple(t.Id)))return GenerateAutomatically(input,solver,ct);
         var strict=Generator.Generate(input with {Settings=input.Settings with {Mode=ScheduleMode.Sequential,AdjustmentEnabled=false}},solver,ct);
         if(strict.Draft is null||strict.Status==GenerationStatus.CANCELLED)return strict;
         bool auto=input.Settings.Mode==ScheduleMode.Fairness;
         if(auto&&(strict.Draft.Cells.Any(c=>c.State==CellState.Unfilled)||strict.Evaluation!.Violations.Any(v=>v.Severity==Severity.Required||v.Kind is RuleKind.Fairness or RuleKind.DayBalance)))
-            return Generator.Generate(input,solver,ct);
+            return GenerateAutomatically(input,solver,ct);
         var draft=strict.Draft with {Snapshot=strict.Draft.Snapshot with {Settings=input.Settings}};
         if(!auto)
         {
@@ -50,5 +50,18 @@ public static class SimpleGenerationPolicy
         var evaluation=review.Evaluation with {Notes=review.Evaluation.Notes.Concat(strict.Evaluation?.Notes??[]).Distinct().ToArray()};
         var status=review.Draft.Cells.Any(c=>c.State==CellState.Unfilled)||evaluation.Violations.Any(v=>v.Severity==Severity.Required)?GenerationStatus.INFEASIBLE:evaluation.Violations.Count>0?GenerationStatus.OK_WITH_WARNINGS:GenerationStatus.OK;
         return strict with {Draft=review.Draft,Evaluation=evaluation,Status=status,Report=null};
+    }
+
+    private static GenerateResult GenerateAutomatically(GenerateInput input,IFairnessSolver? solver,CancellationToken ct)
+    {
+        if(input.Settings.Mode!=ScheduleMode.Fairness||input.Positions is null||
+            input.Settings.Tracks.Count==0||input.Settings.Tracks.Any(track=>track.Form!=TrackForm.Queue))
+            return Generator.Generate(input,solver,ct);
+
+        var basis=new MonthlyQueueBasis(input.Settings,input.YearMonth);
+        var starts=input.Settings.Tracks.Select(track=>basis.Resolve(track,input.Positions))
+            .Where(turn=>turn.Next is not null&&turn.FirstAssignment is not null)
+            .Select(turn=>new QueueStartPreference(turn.Track.Id,turn.FirstAssignment!.Value,turn.Next!)).ToArray();
+        return Generator.Generate(input with {QueueStarts=starts},solver,ct);
     }
 }

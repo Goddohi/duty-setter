@@ -37,15 +37,22 @@ public static class Generator
                 solver ??= new BacktrackingSolver();
                 var required = settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
                 var quotas = BalanceLedger.Allocate(ctx, demand);
-                var request = new SolveRequest(ctx, demand, required, quotas, input.Budget ?? new(), seed, input.UsePatternInitial);
+                var request = new SolveRequest(ctx, demand, required, quotas, input.Budget ?? new(), seed, input.UsePatternInitial)
+                    {QueueStarts=input.QueueStarts};
                 report = Precheck.Check(request, cancellationToken);
                 if (report is not null)
                     expansion = new(demand.Slots.Select(slot => EngineContext.Cell(slot, null)).ToArray(), positions, []);
                 else
                 {
-                    var outcome = solver.Solve(request, cancellationToken); trace = outcome.Trace;
+                    var outcome = solver.Solve(request, cancellationToken);
+                    if(outcome.Kind is not (SolveKind.Found or SolveKind.Cancelled)&&request.QueueStarts.Count>0)
+                    {
+                        request=request with {AllowQueueStartChanges=true};
+                        outcome=solver.Solve(request,cancellationToken);
+                    }
+                    trace = outcome.Trace;
                     if (outcome.Kind == SolveKind.Cancelled) return new(GenerationStatus.CANCELLED, null, null, [], null, null, trace);
-                    expansion = new(outcome.Cells, PatternCompletion.EndPositions(outcome.Cells, ctx), []);
+                    expansion = new(outcome.Cells, PatternCompletion.EndPositions(outcome.Cells, ctx,input.QueueStarts.Count>0), []);
                     if (outcome.Kind != SolveKind.Found) report = Diagnoser.Explain(request, outcome, solver, cancellationToken);
                 }
             }

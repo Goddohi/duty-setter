@@ -32,7 +32,7 @@ public class SimpleQaRecheckTests
     }
     [Fact] public Task HolidayEditsPreserveUntouchedExceptionsAndNewSaturdayUsesSaturdayCard()=>UiThread.Run(async()=>{
         var s=Own() with {DateExceptions=[new(D(5),DateExceptionKind.Work,[I("sat")],[new(I("sat"),I("saturday"),0)])]};var w=await Window(s);try{
-            w.Navigate("Holidays");UiThread.Find<DateInput>(w,"HolidayDate").SelectedDate=D(12).ToDateTime(TimeOnly.MinValue);UiThread.Find<TextBox>(w,"HolidayName").Text="토요일 추가 근무";UiThread.Find<ComboBox>(w,"HolidayKind").SelectedValue="Work";UiThread.Click(w,"AddHoliday");Assert.True(await w.Session.SaveAsync(),w.Session.Message);
+            w.Navigate("Holidays");UiThread.Find<DateInput>(w,"HolidayDate").SelectedDate=D(12).ToDateTime(TimeOnly.MinValue);UiThread.Find<TextBox>(w,"HolidayName").Text="토요일 추가 근무";UiThread.Click(w,"HolidayWork");UiThread.Click(w,"AddHoliday");Assert.True(await w.Session.SaveAsync(),w.Session.Message);
             Assert.Equal(Json(s.DateExceptions[0]),Json(w.Session.Current.DateExceptions.Single(e=>e.Date==D(5))));Assert.Equal(new[]{I("sat")},w.Session.Current.DateExceptions.Single(e=>e.Date==D(12)).TrackIds);
         }finally{w.Close();}
     });

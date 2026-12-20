@@ -12,7 +12,12 @@ public sealed record OutputEntry(DateOnly Date, string? WorkerId, string? ShiftT
     public IReadOnlyList<string> MemberIds {get;init;}=[];
 }
 public sealed record OutputDay(DateOnly Date, bool Working, string HolidayName, IReadOnlyList<OutputEntry> Entries);
-public sealed record OutputPerson(string Id, string Name);
+public sealed record OutputPerson(string Id, string Name)
+{
+    public string EmploymentNote { get; init; } = "";
+    internal string TableName => EmploymentNote.Length==0?Name:Name+"\n"+EmploymentNote;
+    internal string CountName => EmploymentNote.Length==0?Name:Name+" ("+EmploymentNote.Replace("\n"," · ")+")";
+}
 public sealed record OutputLegend(string Id, string Name, string Label, string Color,TimeOnly? Start=null,TimeOnly? End=null);
 public sealed record OutputModel(string YearMonth, string Title, bool Confirmed, OutputOptions Options,
     DayOfWeek WeekStart, IReadOnlyList<OutputDay> Days, IReadOnlyList<OutputPerson> People, IReadOnlyList<OutputLegend> Legend)
@@ -24,22 +29,27 @@ public sealed record OutputModel(string YearMonth, string Title, bool Confirmed,
     {
         var s = roster.Snapshot.Settings; var o = Normalize(options ?? roster.Output);
         var first = DayResolver.MonthStart(roster.YearMonth);
-        var people = s.Workers.Where(w => !w.Archived || roster.Cells.Any(c => c.WorkerId == w.Id))
-            .OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal)
-            .Select(w => new OutputPerson(w.Id, w.Name + (s.Workers.Count(x => x.Name == w.Name) > 1 ? $" ({w.DisplayOrder + 1})" : ""))).ToList();
-        foreach (var id in roster.Cells.Select(c => c.WorkerId).OfType<string>().Distinct().Where(id => people.All(w => w.Id != id)))
-            people.Add(new(id, s.Workers.FirstOrDefault(w => w.Id == id)?.Name ?? id));
+        var last = first.AddMonths(1).AddDays(-1);
+        var labels = WorkerLabels.For(s.Workers);
+        var ordered = s.Workers.OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
+        var order = ordered.Select((worker,index)=>(worker.Id,index)).ToDictionary(item=>item.Id,item=>item.index);
+        var assigned = roster.Cells.Where(cell=>cell.State==CellState.Shift&&cell.Date>=first&&cell.Date<=last)
+            .Select(cell=>cell.WorkerId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var people = ordered.Where(w => EmploymentPeriod.ShowInSummary(w,first,last,assigned.Contains(w.Id)))
+            .Select(w => new OutputPerson(w.Id,labels[w.Id]){EmploymentNote=DisplayNames.EmploymentNote(w,first,last)}).ToList();
+        foreach (var id in assigned.Where(id=>!labels.ContainsKey(id)).Order(StringComparer.Ordinal))
+            people.Add(new(id,id));
         var legend = s.ShiftTypes.Where(t => !t.Archived || roster.Cells.Any(c => c.ShiftTypeId == t.Id))
             .Select(t => new OutputLegend(t.Id, t.Name, string.IsNullOrEmpty(t.ShortLabel) ? FirstElements(t.Name, 2) : t.ShortLabel, o.ColorOverrides.GetValueOrDefault(t.Id) ?? t.Color,t.Start,t.End)).ToArray();
         var days = DayResolver.ResolveMonth(roster.YearMonth, s).Select(day => new OutputDay(day.Date, day.Working,
             string.Join(" · ", s.Holidays.Where(h => h.Date == day.Date && !h.UserDeleted).Select(h => h.Name)),
             SharedSeats.Group(roster.Cells.Where(c => c.Date == day.Date && c.State != CellState.PatternOff)
-                .OrderBy(c => people.FindIndex(w => w.Id == c.WorkerId))
+                .OrderBy(c => c.WorkerId is null ? -1 : order.GetValueOrDefault(c.WorkerId,int.MaxValue))
                 .ThenBy(c => Array.FindIndex(legend, t => t.Id == c.ShiftTypeId)),s)
                 .Select(unit => {
                     var c=unit[0];
                     var type = legend.FirstOrDefault(t => t.Id == c.ShiftTypeId);
-                    return new OutputEntry(c.Date, c.WorkerId, c.ShiftTypeId, c.WorkerId is null ? "미배정" : string.Join("·",unit.Select(member=>people.First(w=>w.Id==member.WorkerId).Name)),
+                    return new OutputEntry(c.Date, c.WorkerId, c.ShiftTypeId, c.WorkerId is null ? "미배정" : string.Join("·",unit.Select(member=>labels.GetValueOrDefault(member.WorkerId!)??member.WorkerId)),
                         type?.Name ?? "유형 없음", type?.Label ?? "?", type?.Color ?? NeutralColor, c.State){MemberIds=unit.Select(member=>member.WorkerId).OfType<string>().ToArray()};
                 }).ToArray())).ToArray();
         if (days.Any(d => d.Entries.Any(e => e.WorkerId is null))) people.Add(new("__unfilled__", "미배정"));

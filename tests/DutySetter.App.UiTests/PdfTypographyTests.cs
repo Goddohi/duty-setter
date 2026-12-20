@@ -19,9 +19,14 @@ public class PdfTypographyTests
         var page=pdf.GetPage(1);
         var day=PdfGoldenOracle.CalendarLetters(page,1);
         var lines=day.Where(NameInk).GroupBy(letter=>Math.Round(letter.StartBaseLine.Y,2)).OrderByDescending(row=>row.Key).ToArray();
-        Assert.Equal("가하늘·다서준,",string.Concat(lines[0].Select(l=>l.Value)));
-        Assert.Equal("나도윤",string.Concat(lines[1].Select(l=>l.Value)));
+        Assert.Equal("가하늘",string.Concat(lines[0].Select(l=>l.Value)));
+        Assert.Equal("다서준,",string.Concat(lines[1].Select(l=>l.Value)));
+        Assert.Equal("나도윤",string.Concat(lines[2].Select(l=>l.Value)));
+        Assert.True(PdfGoldenOracle.HasSharedSeatMark(page,lines[0].First()));
+        Assert.True(PdfGoldenOracle.HasSharedSeatMark(page,lines[1].First()));
+        Assert.False(PdfGoldenOracle.HasSharedSeatMark(page,lines[2].First()));
         Assert.Equal(lines[0].First().StartBaseLine.X,lines[1].First().StartBaseLine.X,2);
+        Assert.Equal(lines[0].First().StartBaseLine.X,lines[2].First().StartBaseLine.X,2);
         var tag=Assert.Single(day,l=>l.Value=="주");
         Assert.Equal(lines[0].Key,tag.StartBaseLine.Y,2);
         Assert.True(tag.FontSize<lines[0].First().FontSize);
@@ -60,6 +65,22 @@ public class PdfTypographyTests
         Assert.Contains("가나다라온누리",string.Concat(names.Select(l=>l.Value)));
         Assert.Contains("나도윤",string.Concat(names.Select(l=>l.Value)));
         Assert.Single(names.Select(l=>l.FontSize).Distinct());
+    }
+
+    [Theory]
+    [InlineData(PdfForm.Wall)]
+    [InlineData(PdfForm.Calendar)]
+    public void WrappedSharedSeatKeepsPunctuationWithinTheName(PdfForm form)
+    {
+        var model=OutputModel.Create(PdfMatrixTests.Golden(7).Draft,false);
+        var people=model.People.Select((p,index)=>index==0?p with {Name="가·하늘"}:p).ToArray();
+        var layout=Compose(model with {People=people},form,PageOrientation.Landscape);
+        using var pdf=Open(layout);
+        var page=pdf.GetPage(1);
+        var names=PdfGoldenOracle.CalendarLetters(page,1).Where(NameInk)
+            .GroupBy(l=>Math.Round(l.StartBaseLine.Y,2)).OrderByDescending(row=>row.Key)
+            .Select(row=>string.Concat(row.Select(l=>l.Value))).ToArray();
+        Assert.Equal(new[]{"가·하늘","다서준,","나도윤"},names.Take(3));
     }
 
     private static PdfPrintLayout Compose(OutputModel model,PdfForm form,PageOrientation orientation)=>

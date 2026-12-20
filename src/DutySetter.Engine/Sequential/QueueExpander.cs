@@ -43,7 +43,7 @@ public sealed class QueueExpander
             {
                 if (assigned >= count) break;
                 var w = ctx.Settings.Workers.First(w => w.Id == turn.WorkerId);
-                if (!EmploymentPeriod.Contains(w, day.Date) || w.UnavailableDates.Contains(day.Date)) continue;
+                if (!EngineContext.EligibleForShift(ctx.Settings,w,day.Date,shift) || w.UnavailableDates.Contains(day.Date)) continue;
                 var c = new RosterCell(day.Date, w.Id, shift, track.Id, CellState.Shift, CellOrigin.Generated, true);
                 if (!EngineContext.CanAdd(cells, c, ctx)) { Blocked.AddRange(new StructuralChecks().Evaluate(new RosterView(cells.Append(c)), ctx)); continue; }
                 cells.Add(c); chosen.Add(w.Id); assigned++; keep.Remove(turn);
@@ -55,7 +55,7 @@ public sealed class QueueExpander
             int index = (start + scan) % ids.Count; var id = ids[index];
             if (chosen.Contains(id)) continue;
             var worker = ctx.Settings.Workers.First(w => w.Id == id);
-            if (!EmploymentPeriod.Contains(worker, day.Date) || worker.Archived) continue;
+            if (!EngineContext.EligibleForShift(ctx.Settings,worker,day.Date,shift)) continue;
             if (mandatoryLeave && worker.UnavailableDates.Contains(day.Date))
             {
                 if (returnFirst && !keep.Any(t => t.WorkerId == id))
@@ -82,10 +82,12 @@ public sealed class QueueExpander
         string[] Unit(string leader)=>SharedSeats.Partner(s,date,leader) is { } other?new[]{leader,other}:new[]{leader};
         var pointer=Leader(next.GetValueOrDefault(track.Id,ids[0]));int start=Math.Max(0,Array.IndexOf(leaders,pointer));
         var keep=deferred.GetValueOrDefault(track.Id,[]);var chosen=new HashSet<string>(StringComparer.Ordinal);int assigned=0;
-        bool Available(string[] unit)=>unit.All(id=>ids.Contains(id)&&s.Workers.FirstOrDefault(w=>w.Id==id) is {Archived:false} w&&EmploymentPeriod.Contains(w,date)&&(!leave||!w.UnavailableDates.Contains(date)));
+        bool Eligible(string[] unit)=>unit.All(id=>ids.Contains(id)&&s.Workers.FirstOrDefault(w=>w.Id==id) is { } worker&&
+            EngineContext.EligibleForShift(s,worker,date,shift));
+        bool OnLeave(string id)=>leave&&s.Workers.Any(worker=>worker.Id==id&&worker.UnavailableDates.Contains(date));
         bool Add(string leader,bool fulfillment)
         {
-            var unit=Unit(leader);if(!Available(unit))return false;
+            var unit=Unit(leader);if(!Eligible(unit)||unit.Any(OnLeave))return false;
             var additions=unit.Select(id=>new RosterCell(date,id,shift,track.Id,CellState.Shift,CellOrigin.Generated,fulfillment&&keep.Any(d=>d.WorkerId==id))).ToArray();
             var trial=cells.ToList();foreach(var c in additions){var candidate=new Candidate(date,c.WorkerId!,shift,track.Id);var prefix=new PartialRoster(trial);if(!new StructuralChecks().CanAssign(prefix,candidate,ctx).Allowed||required.Any(r=>!r.CanAssign(prefix,candidate,ctx).Allowed))return false;trial.Add(c);}
             if(required.Where(r=>s.Rules.Any(config=>config.RuleId==r.RuleId&&config.Params is WorkRelationParams {SharedSlot:true})).Any(r=>r.Evaluate(new RosterView(trial),ctx).Any(v=>v.Dates.Contains(date)&&v.WorkerIds.Any(unit.Contains))))return false;
@@ -99,9 +101,10 @@ public sealed class QueueExpander
         {
             int index=(start+scan)%leaders.Length;var leader=leaders[index];if(chosen.Contains(leader))continue;
             var unit=Unit(leader);
-            if(!Available(unit))
+            if(!Eligible(unit))continue;
+            if(unit.Any(OnLeave))
             {
-                if(leave&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)foreach(var id in unit.Where(id=>s.Workers.Any(w=>w.Id==id&&w.UnavailableDates.Contains(date))))if(!keep.Any(d=>d.WorkerId==id)){keep.Add(new(id,date,ids.ToList().IndexOf(leader)));Events.Add(new(date,track.Id,id,TurnEventKind.Deferred,"공동 자리 휴가·불가일"));}
+                if(track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)foreach(var id in unit.Where(OnLeave))if(!keep.Any(d=>d.WorkerId==id)){keep.Add(new(id,date,ids.ToList().IndexOf(leader)));Events.Add(new(date,track.Id,id,TurnEventKind.Deferred,"공동 자리 휴가·불가일"));}
                 continue;
             }
             bool added=Add(leader,false);if(added||!auto){pointer=leaders[(index+1)%leaders.Length];if(!added){cells.Add(new(date,null,shift,track.Id,CellState.Unfilled,CellOrigin.Generated));chosen.Add(leader);assigned++;}}

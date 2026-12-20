@@ -109,7 +109,7 @@ public static class PageLayouter
             string[] Labels(OutputDay day, OutputPerson person) => model.ForPerson(day, person.Id).Select(e => e.State == CellState.LeaveBlank ? "휴" : e.Label).ToArray();
             double size = 9;
             foreach (var day in model.Days) foreach (var person in model.People) foreach (var label in Labels(day, person)) size = Math.Min(size, fitter.Fit(label, column - 1.2));
-            double TotalHeight(double font) => model.People.Sum(p => Math.Max(fitter.Wrap(p.Name, nameWidth - 6, font).Length,
+            double TotalHeight(double font) => model.People.Sum(p => Math.Max(fitter.Wrap(p.TableName, nameWidth - 6, font).Length,
                 Math.Max(1, model.Days.Max(d => Labels(d, p).Sum(label => fitter.Wrap(label, column - 1.2, font).Length)))) * (font + 2) + 3);
             double legendHeight = 10 + model.Legend.Sum(l => fitter.Wrap($"{l.Label} · {l.Name}", usable - 20, 8).Length * 10 + 3);
             while (size > 7 && TotalHeight(size) + legendHeight + 18 > bottom - y) size -= .5;
@@ -122,7 +122,7 @@ public static class PageLayouter
             TableHeader();
             foreach (var person in model.People)
             {
-                var nameLines = fitter.Wrap(person.Name, nameWidth - 6, size);
+                var nameLines = fitter.Wrap(person.TableName, nameWidth - 6, size);
                 var labels = model.Days.Select(d => Labels(d, person).SelectMany(label => fitter.Wrap(label, column - 1.2, size)).ToArray()).ToArray();
                 double h = Math.Max(nameLines.Length, Math.Max(1, labels.Max(a => a.Length))) * (size + 2) + 3;
                 if (y + h > bottom) { Finish(); y = Header(); TableHeader(); }

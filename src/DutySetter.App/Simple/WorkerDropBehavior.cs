@@ -10,13 +10,14 @@ internal sealed class WorkerDropBehavior
     private const string Format="DutySetter.Worker";
     private readonly ScrollViewer viewport;
     private readonly Func<IReadOnlyList<(string Id,FrameworkElement View)>> rows;
+    private readonly Func<string,string,bool,bool> canMove;
     private readonly Action<string?,bool> preview;
     private readonly Action<string,string,bool> move;
     private readonly DispatcherTimer timer;
     private int direction;
-    public WorkerDropBehavior(ScrollViewer viewport,Func<IReadOnlyList<(string Id,FrameworkElement View)>> rows,Action<string?,bool> preview,Action<string,string,bool> move)
+    public WorkerDropBehavior(ScrollViewer viewport,Func<IReadOnlyList<(string Id,FrameworkElement View)>> rows,Func<string,string,bool,bool> canMove,Action<string?,bool> preview,Action<string,string,bool> move)
     {
-        this.viewport=viewport;this.rows=rows;this.preview=preview;this.move=move;
+        this.viewport=viewport;this.rows=rows;this.canMove=canMove;this.preview=preview;this.move=move;
         timer=new DispatcherTimer(DispatcherPriority.Input,viewport.Dispatcher){Interval=TimeSpan.FromMilliseconds(60)};timer.Tick+=(_,_)=>viewport.ScrollToVerticalOffset(viewport.VerticalOffset+direction*18);
         viewport.AllowDrop=true;viewport.Loaded+=(_,_)=>EnableTargets(viewport);viewport.Unloaded+=(_,_)=>Stop();
         // Input controls have class handlers. Accept in preview, then restore the move
@@ -33,14 +34,33 @@ internal sealed class WorkerDropBehavior
     private bool Own(DragEventArgs e,out string id){id=e.Data.GetData(Format) as string??"";return rows().Select(r=>r.Id).Contains(id);}
     private (string Id,bool After)? Target(DragEventArgs e)
     {
-        var list=rows();foreach(var row in list){double y=e.GetPosition(row.View).Y;if(y>=-10&&y<=row.View.ActualHeight)return(row.Id,y>row.View.ActualHeight/2);}
-        if(list.Count==0)return null;return e.GetPosition(list[0].View).Y<0?(list[0].Id,false):(list[^1].Id,true);
+        var list=rows();
+        if(list.Count==0||!new Rect(viewport.RenderSize).Contains(e.GetPosition(viewport)))return null;
+        foreach(var row in list)
+        {
+            double y=e.GetPosition(row.View).Y;
+            if(y>=0&&y<row.View.ActualHeight)return(row.Id,y>row.View.ActualHeight/2);
+        }
+
+        var first=list[0];
+        if(e.GetPosition(first.View).Y<0)return(first.Id,false);
+        var last=list[^1];
+        return e.GetPosition(last.View).Y>=last.View.ActualHeight?(last.Id,true):null;
     }
     private void Over(object sender,DragEventArgs e)
     {
-        if(!Own(e,out _))return;e.Effects=DragDropEffects.Move;e.Handled=true;if(Target(e) is { } target)preview(target.Id,target.After);
+        if(!Own(e,out var id))return;
+        var target=Target(e);
+        bool allowed=target is { } destination&&canMove(id,destination.Id,destination.After);
+        e.Effects=allowed?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;
+        preview(allowed?target!.Value.Id:null,allowed&&target!.Value.After);
         double y=e.GetPosition(viewport).Y;direction=y<28?-1:y>viewport.ActualHeight-28?1:0;if(direction==0)timer.Stop();else timer.Start();
     }
-    private void Drop(object sender,DragEventArgs e){if(!Own(e,out var id))return;var target=Target(e);Stop();if(target is { } t)move(id,t.Id,t.After);e.Effects=DragDropEffects.Move;e.Handled=true;}
+    private void Drop(object sender,DragEventArgs e)
+    {
+        if(!Own(e,out var id))return;
+        var target=Target(e);Stop();e.Effects=DragDropEffects.None;e.Handled=true;
+        if(target is { } destination&&canMove(id,destination.Id,destination.After)){move(id,destination.Id,destination.After);e.Effects=DragDropEffects.Move;}
+    }
     public void Stop(){timer.Stop();direction=0;preview(null,false);}
 }

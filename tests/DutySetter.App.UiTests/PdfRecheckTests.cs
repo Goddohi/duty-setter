@@ -191,6 +191,7 @@ public class PdfRecheckTests
             continueOnNextSheet?PageOrientation.Landscape:PageOrientation.Portrait);
         if(continueOnNextSheet)Assert.True(pdf.NumberOfPages>=2);
         var lettering=new List<Letter>();
+        var members=new List<Letter>();
         foreach(var page in pdf.GetPages())
         {
             CheckPage(page);
@@ -199,9 +200,15 @@ public class PdfRecheckTests
             var names=day.Where(PdfGoldenOracle.NameInk).ToArray();
             Assert.All(names,l=>Assert.True(l.FontSize>=7));
             lettering.AddRange(names);
+            foreach(var row in names.GroupBy(l=>Math.Round(l.StartBaseLine.Y,2)))
+            {
+                var line=row.OrderBy(l=>l.StartBaseLine.X).ToArray();
+                if(PdfGoldenOracle.HasSharedSeatMark(page,line[0]))members.AddRange(line);
+            }
         }
         var text=Read(lettering);
-        Assert.Contains(longName+"·"+partner,text);
+        Assert.Equal(longName+partner+",",Read(members));
+        Assert.Contains(longName+partner,text);
         Assert.Contains("나도윤",text);
     }
 

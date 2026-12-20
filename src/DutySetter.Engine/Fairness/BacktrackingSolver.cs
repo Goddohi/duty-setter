@@ -20,7 +20,8 @@ public sealed class BacktrackingSolver : IFairnessSolver
             var totals = new Dictionary<(string Group, string Worker), int>();
             var types = new Dictionary<(string Group, string Worker, string Shift), int>(); var weekend = new Dictionary<(string Group, string Worker), int>();
             var hours = new Dictionary<(string Group, string Worker), decimal>();
-            if (request.UsePatternInitial && settings.Tracks.Any(t => t.Form == TrackForm.Pattern) && settings.Rules.Any(r => r.Enabled && r.Severity == Severity.Required && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength))
+            var starts=request.QueueStarts.ToDictionary(start=>(start.Date,start.TrackId),start=>start.WorkerId);
+            if (starts.Count==0 && request.UsePatternInitial && settings.Tracks.Any(t => t.Form == TrackForm.Pattern) && settings.Rules.Any(r => r.Enabled && r.Severity == Severity.Required && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength))
             {
                 var initial = SequentialExpander.Expand(ctx, cancellationToken);
                 var evaluated = RosterEvaluator.Evaluate(new RosterView(initial.Cells), ctx);
@@ -36,6 +37,8 @@ public sealed class BacktrackingSolver : IFairnessSolver
                 if (cells.Count > best.Count) best = cells.ToList();
                 if (i == slots.Length) return true;
                 var slot = slots[i]; stalled = stalled is null || slot.Date > stalled ? slot.Date : stalled;
+                var preferred=slot.Index==0&&slot.TrackId is { } trackId?starts.GetValueOrDefault((slot.Date,trackId)):null;
+                bool locked=preferred is not null&&!request.AllowQueueStartChanges;
                 bool isWeekend = DayClassifier.Classify(slot.Date, ctx.Holidays) != DayClass.Weekday;
                 var group = ctx.FairnessGroups.FirstOrDefault(g => g.Demand.Any(d => d.TrackId == slot.TrackId && d.ShiftTypeId == slot.ShiftTypeId));
                 var groupId = group?.GroupId ?? "";
@@ -52,7 +55,8 @@ public sealed class BacktrackingSolver : IFairnessSolver
                         + (f.WeekendHoliday.Enabled && isWeekend ? (weekend.GetValueOrDefault(key) + (opening?.WeekendHoliday ?? 0)) * 100 : 0)
                         + (f.Hours.Enabled ? hours.GetValueOrDefault(key) + (opening?.Hours ?? 0) : 0);
                 }
-                foreach (var worker in available[i].OrderBy(Cost).ThenBy(w => tie[w.Id]).ThenBy(w => w.DisplayOrder))
+                foreach (var worker in available[i].Where(w=>!locked||w.Id==preferred).OrderByDescending(w=>w.Id==preferred)
+                             .ThenBy(Cost).ThenBy(w => tie[w.Id]).ThenBy(w => w.DisplayOrder))
                 {
                     var c = EngineContext.Cell(slot, worker.Id);
                     var prefix = new PartialRoster(PatternCompletion.Through(cells, ctx, slot.Date.AddDays(-1)));
@@ -78,7 +82,7 @@ public sealed class BacktrackingSolver : IFairnessSolver
                     if (exhaustedBudget) return false;
                 }
                 bool requiredStaffing = settings.Rules.Any(r => r.Enabled && r.Severity == Severity.Required && r.Kind == RuleKind.DailyStaffing);
-                if (!requiredStaffing) { cells.Add(EngineContext.Cell(slot, null)); if (Fill(i + 1)) return true; cells.RemoveAt(cells.Count - 1); }
+                if (!requiredStaffing&&!locked) { cells.Add(EngineContext.Cell(slot, null)); if (Fill(i + 1)) return true; cells.RemoveAt(cells.Count - 1); }
                 return false;
             }
             if (!Fill(0))

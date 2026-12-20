@@ -111,8 +111,7 @@ public class RosterOrderRegressionTests
             await roster.LastOperation;
             Assert.Equal(I("A"), Assert.Single(w.Roster.Draft!.Cells, c => c.Date == D(1)).WorkerId);
             Assert.Equal(I("C"), Assert.Single(w.Roster.Draft.Cells, c => c.Date == D(2)).WorkerId);
-            var updatedBanner = Assert.IsType<WrapPanel>(UiThread.Find<Button>(w, "RegenerateWithCurrentSettings").Parent);
-            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(updatedBanner.Parent).Visibility);
+            Assert.Equal(Visibility.Collapsed, UiThread.Find<Border>(w, "RosterSettingsBanner").Visibility);
         }
         finally { w.Close(); }
     });
@@ -158,9 +157,8 @@ public class RosterOrderRegressionTests
     private static void AssertOrderBanner(MainWindow w)
     {
         var button = UiThread.Find<Button>(w, "RegenerateWithCurrentSettings");
-        var panel = Assert.IsType<WrapPanel>(button.Parent);
-        Assert.Equal(Visibility.Visible, Assert.IsType<Border>(panel.Parent).Visibility);
-        Assert.Equal("명단 순서가 바뀌었습니다", Assert.Single(panel.Children.OfType<TextBlock>()).Text);
+        Assert.Equal(Visibility.Visible, UiThread.Find<Border>(w, "RosterSettingsBanner").Visibility);
+        Assert.Equal("명단 순서가 바뀌었습니다", UiThread.Find<TextBlock>(w, "RosterSettingsNotice").Text);
         Assert.Equal("새 순서로 다시 만들기", button.Content);
     }
 

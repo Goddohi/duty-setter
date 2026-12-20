@@ -4,6 +4,17 @@ namespace DutySetter.Domain.Validation;
 
 public static partial class SettingsValidator
 {
+    public const int MaxWorkerNameLength = 50;
+    public const int MaxShiftNameLength = 50;
+
+    public static bool IsValidWorkerName(string value) => IsSingleLineText(value, 1, MaxWorkerNameLength);
+
+    private static bool IsSingleLineText(string value, int min, int max)
+    {
+        int length = SettingsNormalizer.TextLength(value);
+        return length >= min && length <= max && !value.Contains('\n') && !value.Contains('\r');
+    }
+
     public static IReadOnlyList<ValidationIssue> ValidateStored(Settings s)
     {
         var issues = new List<ValidationIssue>();
@@ -11,8 +22,7 @@ public static partial class SettingsValidator
         void Error(string field, object? value, string allowed) => issues.Add(new(field, value?.ToString() ?? "", $"[{field}]의 값 [{value}]을 사용할 수 없습니다. {allowed}을 확인해 주세요."));
         void Text(string field, string value, int min, int max)
         {
-            var n = SettingsNormalizer.TextLength(value);
-            if (n < min || n > max || value.Contains('\n') || value.Contains('\r')) Error(field, value, $"한 줄 {min}–{max}자");
+            if (!IsSingleLineText(value, min, max)) Error(field, value, $"한 줄 {min}–{max}자");
         }
         var active = s.Workers.Where(w => !w.Archived).Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
         var shifts = s.ShiftTypes.Where(t => !t.Archived).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
@@ -26,13 +36,13 @@ public static partial class SettingsValidator
         }
         foreach (var w in s.Workers)
         {
-            Text($"Workers[{w.Id}].Name", w.Name, 1, 50);
+            Text($"Workers[{w.Id}].Name", w.Name, 1, MaxWorkerNameLength);
             if (w.EmploymentStart > w.EmploymentEnd) issues.Add(new($"Workers[{w.Id}].EmploymentEnd", w.EmploymentEnd.ToString()!, "퇴사일은 입사일과 같거나 뒤여야 합니다."));
         }
         foreach (var t in s.ShiftTypes)
         {
             var path = $"ShiftTypes[{t.Id}]";
-            Text(path + ".Name", t.Name, 1, 50);
+            Text(path + ".Name", t.Name, 1, MaxShiftNameLength);
             if (SettingsNormalizer.TextLength(t.ShortLabel) > 3 || t.ShortLabel.Contains('\n') || t.ShortLabel.Contains('\r')) issues.Add(new(path + ".ShortLabel", t.ShortLabel, "짧은 표시는 최대 3자입니다."));
             if (t.Hours < .5m || t.Hours > 24 || t.Hours * 2 != decimal.Truncate(t.Hours * 2)) issues.Add(new(path + ".Hours", t.Hours.ToString(), "근무 시간은 0.5–24시간, 0.5시간 단위로 입력해 주세요."));
             if ((t.Start is null) != (t.End is null) || t.Start?.Ticks % TimeSpan.TicksPerMinute != 0 && t.Start is not null || t.End?.Ticks % TimeSpan.TicksPerMinute != 0 && t.End is not null) Error(path + ".Start/End", t.Start, "시작·종료 모두 입력 또는 모두 비움, 1분 단위");

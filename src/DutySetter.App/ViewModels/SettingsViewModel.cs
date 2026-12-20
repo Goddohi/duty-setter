@@ -12,6 +12,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? Changed;
     private readonly JsonStore store;
+    private const string UiPreferencesFile = "ui-preferences.json";
+    private sealed record UiPreferences(int SchemaVersion, bool HideRetiredWorkers);
+    public bool HideRetiredWorkers { get; private set; }
     public Settings Current { get; private set; } = DefaultSettings.Create();
     public StartPositions Positions { get; private set; } = new(new Dictionary<string, IReadOnlyDictionary<string, TrackPosition>>(), new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<DeferredTurn>>());
     public bool IsFirstRun { get; private set; } = true;
@@ -46,6 +49,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public void Inform(string message) { Message = message; Notify(); }
     public async Task LoadAsync()
     {
+        var preferences = await store.LoadAsync<UiPreferences>(UiPreferencesFile);
+        HideRetiredWorkers = preferences.Value?.HideRetiredWorkers ?? false;
         var read = await store.LoadAsync<RosterSnapshot>("configuration.json");
         ReadOnly = read.ReadOnly; Message = read.Message;
         if (read.Value is { } snapshot)
@@ -63,6 +68,21 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             { ReadOnly = true; Message = "저장본의 설정이 불완전합니다. 읽기 전용으로 원본을 보존합니다. " + ex.Message; }
         }
         Notify();
+    }
+
+    public async Task<bool> SaveHideRetiredWorkersAsync(bool hide)
+    {
+        try
+        {
+            await store.SaveAsync(UiPreferencesFile, new UiPreferences(1, hide));
+            HideRetiredWorkers = hide;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            Inform("퇴사자 숨기기 설정을 저장하지 못했습니다. 기존 표시 설정을 유지합니다.");
+            return false;
+        }
     }
     public bool Change(Settings candidate, StartPositions? positions = null)
     {

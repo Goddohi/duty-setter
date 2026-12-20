@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using System.Windows.Input;
+using System.Windows.Threading;
 using DutySetter.Domain.Calendar;
 using DutySetter.Domain.Model;
 using DutySetter.Domain.Rules;
@@ -17,91 +20,271 @@ public sealed class SimpleRosterPage : UserControl
     private readonly SettingsViewModel session;
     private readonly StackPanel body=new(),counts=new(),editor=new(),warnings=new(),recovery=new();
     private readonly DockPanel display=new();
-    private readonly StackPanel continuity=new();
-    private readonly Border settingsBanner;
-    private readonly TextBlock settingsNotice=SimpleUi.Text("",13);
-    private readonly Button regenerateWithSettings;
-    private string? continuityKey;
-    private readonly Expander warningSection=new(){Header="확인할 항목",Visibility=Visibility.Collapsed,Margin=new(0,6,0,0)};
-    private readonly TextBlock month=SimpleUi.Text("",24,true),message=SimpleUi.Text("",14);
+    private readonly StackPanel continuity=new(),toolbarActions=new(){Orientation=Orientation.Horizontal};
+    private readonly StackPanel emptyContent=new(){HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    private readonly Border settingsBanner,sheet,asideCard,emptyState,viewOptions;
+    private readonly Grid split=new(),toolbar=new(){Margin=new(0,16,0,16)};
+    private bool compactLayout;
+    private readonly ColumnDefinition statsColumn=new();
+    private readonly Button retry,needsWorkers,needsShifts;
+    private readonly TextBlock emptyHint,firstRosterNotice;
+    private readonly Action<string>? navigate;
+    private Button? printButton;
+    private RosterCell? editingCell;
+    private int editingOccurrence;
+    private IReadOnlyDictionary<string,string> currentNames=new Dictionary<string,string>();
+    private Settings? namedSettings;
+    private readonly Border pending=SimpleUi.Status("미확정","Clock","PendingBackground","PendingText");
+    private readonly Border completed=SimpleUi.Status("확정","Completed","SuccessBackground","SuccessText");
+    private readonly TextBlock settingsNotice=FlowUi.Id(SimpleUi.Copy("",14,true),"RosterSettingsNotice"),settingsDetail=SimpleUi.Copy("",13);
+    private readonly TextBlock peopleCount=SimpleUi.Copy("",12),emptyTitle=SimpleUi.Copy("",20,true);
+    private readonly TextBlock asideHint=SimpleUi.Copy("",13);
+    private readonly WrapPanel legend=new();
+    private readonly Button regenerateWithSettings,generate;
+    private string? continuityKey,recoveryKey;
+    private MonthlyQueueBasis? recoveryBasis;
+    private Settings? recoveryBasisSettings;
+    private string? recoveryBasisMonth;
+    private readonly Expander warningSection=new(){Header="확인할 항목",Visibility=Visibility.Collapsed,Margin=new(0,8,0,0)};
+    private readonly TextBlock month=SimpleUi.Copy("",19,true),message=FlowUi.Id(SimpleUi.Copy("",13),"RosterLoadMessage");
     private readonly ProgressBar progress=new(){IsIndeterminate=true,Height=4,Visibility=Visibility.Collapsed};
     private readonly List<Button> actions=[];
-    private readonly Button confirm,cancel;
-    private readonly Button listView,calendarView;
+    private readonly Button confirm,cancel,listView,calendarView;
     private bool calendar=true,working,rendered;
     private DraftRoster? displayed;
     private readonly Dictionary<DateOnly,Action> refreshDates=new();
+    private readonly Dictionary<DateOnly,double> calendarHeights=new();
+    private Action? resizeCalendar;
     private readonly Dictionary<DateOnly,FrameworkElement> dateElements=new();
     private readonly Dictionary<(string Id,string Text,string References),Button> warningButtons=new();
-    private readonly Dictionary<string,(TextBlock Text,Border Track,Border Fill,int Count)> countRows=new();
+    private sealed record CountRow(Grid View,TextBlock Total,ColumnDefinition NoteColumn,Border Track,Border Fill)
+    {
+        public int Count {get;set;}
+    }
+    private readonly Dictionary<string,CountRow> countRows=new();
+    private (Worker Person,string Note)[] countPeople=[];
+    private int countMaximum=1;
     public Task Ready{get;}
     public bool IsBusy=>working;
     public Task LastOperation{get;private set;}=Task.CompletedTask;
     public Func<string?> SelectExcelPath{get;set;}
     public PrintOutputService Printing {get;}=new();
     public Func<OutputModel,Task> PrintAction{get;set;}
-    public SimpleRosterPage(RosterViewModel vm,SettingsViewModel session)
+
+    public SimpleRosterPage(RosterViewModel vm,SettingsViewModel session,Action<string>? navigate=null)
     {
-        PrintAction=model=>PrintPreviewPanel.OpenAsync(Window.GetWindow(this),model,Printing);Printing.PdfSaved+=path=>{vm.Inform("PDF를 저장했습니다.");if(Window.GetWindow(this) is MainWindow owner)owner.ShowToast("PDF를 저장했습니다.",path);};
-        this.vm=vm;this.session=session;var root=new DockPanel();Content=root;DockPanel.SetDock(body,Dock.Top);root.Children.Add(body);
-        body.Children.Add(FlowUi.Id(SimpleUi.Text("근무표",20,true),"RosterHeading"));
-        month.Margin=new(8,6,16,0);
-        var bar=new WrapPanel{Margin=new(0,0,0,4)};bar.Children.Add(Button("PreviousMonth","‹",()=>Move(-1)));bar.Children.Add(month);bar.Children.Add(Button("NextMonth","›",()=>Move(1)));
-        listView=Button("ListView","목록",()=>{calendar=false;SelectView();Render();return Task.CompletedTask;});calendarView=Button("CalendarView","달력",()=>{calendar=true;SelectView();Render();return Task.CompletedTask;});bar.Children.Add(SimpleUi.Segments([listView,calendarView]));SelectView();
-        bar.Children.Add(Button("GenerateRoster","다시 만들기",Generate));bar.Children.Add(Button("ExcelRoster","엑셀",Excel));bar.Children.Add(Button("PrintRoster","인쇄",Print));
-        confirm=Button("ConfirmRoster","확정",async()=>{if(vm.Confirmed is null)await vm.ConfirmAsync();else await vm.UnconfirmAsync();});confirm.SetResourceReference(StyleProperty,"PrimaryButton");bar.Children.Add(confirm);body.Children.Add(bar);
-        cancel=SimpleUi.Button("CancelGeneration","생성 취소",vm.Cancel);body.Children.Add(cancel);body.Children.Add(progress);body.Children.Add(message);body.Children.Add(continuity);body.Children.Add(recovery);
-        var updateSettings=new WrapPanel();
-        settingsNotice.VerticalAlignment=VerticalAlignment.Center;
-        updateSettings.Children.Add(settingsNotice);
-        regenerateWithSettings=Button("RegenerateWithCurrentSettings","새 설정으로 다시 만들기",Generate);
-        updateSettings.Children.Add(regenerateWithSettings);
-        settingsBanner=SimpleUi.Card(updateSettings);settingsBanner.Padding=new(10,2,4,2);settingsBanner.Margin=new(0,4,0,8);
-        body.Children.Add(settingsBanner);
-        var split=new Grid();split.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});split.ColumnDefinitions.Add(new(){Width=new(220)});
-        warningSection.Content=new ScrollViewer{Content=warnings,MaxHeight=150,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};DockPanel.SetDock(warningSection,Dock.Bottom);root.Children.Add(warningSection);
-        var sheet=SimpleUi.Card(display);sheet.Padding=new(0);sheet.Margin=new(0,0,16,0);split.Children.Add(sheet);
-        var aside=new StackPanel();aside.Children.Add(counts);var legend=new WrapPanel{Margin=new(0,12,0,12)};legend.Children.Add(SimpleUi.Badge("주  주간","#FFF1D6","#7A4B00",11));legend.Children.Add(SimpleUi.Badge("저  저녁","#E9E3FB","#4B2FA0",11));legend.Children.Add(SimpleUi.Badge("야  야간","#DDE6F5","#1F3A6B",11));aside.Children.Add(legend);aside.Children.Add(SimpleUi.Text("칸을 누르면 다른 사람으로 바꿀 수 있습니다. 다시 만들기는 확인 후 수동 수정까지 전체 교체합니다.",13));aside.Children.Add(editor);var sidebar=new DockPanel();var countTitle=FlowUi.Id(SimpleUi.Text("이번 달 근무 횟수",16,true),"CountsTitle");DockPanel.SetDock(countTitle,Dock.Top);sidebar.Children.Add(countTitle);sidebar.Children.Add(FlowUi.Id(new ScrollViewer{Content=aside,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"CountsScroll"));var asideCard=SimpleUi.CardAt(sidebar,1);asideCard.Margin=new(0);split.Children.Add(asideCard);root.Children.Add(split);
+        PrintAction=model=>PrintPreviewPanel.OpenAsync(Window.GetWindow(this),model,Printing);
+        Printing.PdfSaved+=path=>{vm.Inform("PDF를 저장했습니다.");if(Window.GetWindow(this) is MainWindow owner)owner.ShowToast("PDF를 저장했습니다.",path);};
+        this.vm=vm;
+        this.session=session;
+        this.navigate=navigate;
+        var root=new DockPanel();
+        Content=root;
+        DockPanel.SetDock(body,Dock.Top);
+        root.Children.Add(body);
+
+        var heading=new StackPanel{Orientation=Orientation.Horizontal};
+        heading.Children.Add(FlowUi.Id(SimpleUi.Copy("근무표",26,true),"RosterHeading"));
+        foreach(var badge in new[]{pending,completed}){badge.Margin=new(12,0,0,0);heading.Children.Add(badge);}
+        body.Children.Add(heading);
+
+        toolbar.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        toolbar.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        toolbar.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+        toolbar.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        toolbar.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+        var left=new StackPanel{Orientation=Orientation.Horizontal};
+        toolbar.Children.Add(left);
+        left.Children.Add(ToolButton("PreviousMonth","이전 달","ChevronLeft",()=>Move(-1),true));
+        month.MinWidth=128;month.TextAlignment=TextAlignment.Center;month.VerticalAlignment=VerticalAlignment.Center;month.Margin=new(8,0,8,0);
+        left.Children.Add(month);
+        left.Children.Add(ToolButton("NextMonth","다음 달","ChevronRight",()=>Move(1),true));
+        var viewDivider=SimpleUi.Divider();left.Children.Add(viewDivider);
+        listView=ToolButton("ListView","목록","List",()=>{calendar=false;SelectView();Render();return Task.CompletedTask;});
+        calendarView=ToolButton("CalendarView","달력","Calendar",()=>{calendar=true;SelectView();Render();return Task.CompletedTask;});
+        listView.MinWidth=80;calendarView.MinWidth=80;
+        viewOptions=SimpleUi.Segments([listView,calendarView]);left.Children.Add(viewOptions);SelectView();
+
+        Grid.SetColumn(toolbarActions,2);toolbarActions.HorizontalAlignment=HorizontalAlignment.Right;toolbar.Children.Add(toolbarActions);
+        generate=ToolButton("GenerateRoster","다시 만들기","Refresh",Generate);
+        toolbarActions.Children.Add(generate);
+        toolbarActions.Children.Add(ToolButton("ExcelRoster","엑셀","Download",Excel));
+        printButton=ToolButton("PrintRoster","인쇄","Print",Print);toolbarActions.Children.Add(printButton);
+        toolbarActions.Children.Add(SimpleUi.Divider());
+        confirm=ToolButton("ConfirmRoster","확정","Check",async()=>{if(vm.Confirmed is null)await vm.ConfirmAsync();else await vm.UnconfirmAsync();});
+        confirm.Margin=new(0);toolbarActions.Children.Add(confirm);
+        toolbar.SizeChanged+=(_,e)=>PlaceToolbar(compactLayout||e.NewSize.Width<850);
+        body.Children.Add(toolbar);
+        cancel=SimpleUi.Button("CancelGeneration","생성 취소",vm.Cancel);body.Children.Add(cancel);body.Children.Add(progress);
+        message.Foreground=SimpleUi.Tone("WarningText");message.Margin=new(0,0,0,8);
+        var loadNotice=new DockPanel();
+        retry=ToolButton("RetryRecalculation","저장 복구 재시도","Refresh",()=>vm.RetryRecalculationAsync());
+        DockPanel.SetDock(retry,Dock.Right);loadNotice.Children.Add(retry);
+        loadNotice.Children.Add(message);body.Children.Add(loadNotice);body.Children.Add(continuity);
+
+        regenerateWithSettings=ToolButton("RegenerateWithCurrentSettings","새 설정으로 다시 만들기","Refresh",Generate);
+        regenerateWithSettings.Foreground=SimpleUi.Tone("InfoText");regenerateWithSettings.BorderBrush=SimpleUi.Tone("InfoBorder");regenerateWithSettings.Margin=new(16,0,0,0);
+        settingsBanner=FlowUi.Id(NoticeCard(settingsNotice,settingsDetail,regenerateWithSettings),"RosterSettingsBanner");
+        body.Children.Add(settingsBanner);body.Children.Add(recovery);
+
+        split.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        statsColumn.Width=new((double)FindResource("StatisticsWidth"));split.ColumnDefinitions.Add(statsColumn);
+        split.RowDefinitions.Add(new(){Height=new(1,GridUnitType.Star)});
+        split.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        warningSection.Content=new ScrollViewer{Content=warnings,MaxHeight=150,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        warningSection.SetResourceReference(StyleProperty,"WarningExpander");
+        DockPanel.SetDock(warningSection,Dock.Bottom);root.Children.Add(warningSection);
+
+        sheet=SimpleUi.Card(display);sheet.Padding=new(0);sheet.Margin=new(0,0,16,0);sheet.ClipToBounds=true;split.Children.Add(sheet);
+        var sidebar=new DockPanel();
+        var countHeader=new DockPanel{Margin=new(0,0,0,12)};
+        peopleCount.Foreground=SimpleUi.Tone("TextSecondary");peopleCount.VerticalAlignment=VerticalAlignment.Center;
+        DockPanel.SetDock(peopleCount,Dock.Right);countHeader.Children.Add(peopleCount);
+        countHeader.Children.Add(FlowUi.Id(SimpleUi.Copy("이번 달 근무 횟수",16,true),"CountsTitle"));
+        DockPanel.SetDock(countHeader,Dock.Top);sidebar.Children.Add(countHeader);
+        DockPanel.SetDock(editor,Dock.Top);sidebar.Children.Add(editor);
+        var statsFooter=new StackPanel{Margin=new(0,8,0,0)};
+        statsFooter.Children.Add(new Border{Background=SimpleUi.Tone("BorderDefault"),Height=1,Margin=new(0,0,0,12)});
+        statsFooter.Children.Add(legend);
+        var tip=new DockPanel{Margin=new(0,10,0,0)};
+        var tipIcon=SimpleUi.Icon("Info",14);tipIcon.Margin=new(0,2,6,0);tipIcon.Foreground=SimpleUi.Tone("TextSecondary");tipIcon.VerticalAlignment=VerticalAlignment.Top;
+        DockPanel.SetDock(tipIcon,Dock.Left);tip.Children.Add(tipIcon);
+        asideHint.Foreground=SimpleUi.Tone("TextSecondary");tip.Children.Add(asideHint);statsFooter.Children.Add(tip);
+        DockPanel.SetDock(statsFooter,Dock.Bottom);sidebar.Children.Add(statsFooter);
+        sidebar.Children.Add(FlowUi.Id(new ScrollViewer{Content=counts,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"CountsScroll"));
+        asideCard=SimpleUi.CardAt(sidebar,1);asideCard.Margin=new(0);asideCard.Padding=new(20);split.Children.Add(asideCard);
+
+        var emptyIcon=SimpleUi.Icon("Calendar",36);emptyIcon.Foreground=SimpleUi.Tone("NavigationSelectedText");
+        var mark=new Grid();mark.Children.Add(emptyIcon);
+        var add=SimpleUi.Icon("Add",12);add.Foreground=SimpleUi.Tone("OnAccent");
+        mark.Children.Add(new Border{Child=add,Background=SimpleUi.Tone("Accent"),Width=21,Height=21,CornerRadius=new(11),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new(0,0,9,9)});
+        emptyContent.Margin=new(0,0,0,40);
+        emptyContent.Children.Add(new Border{Child=mark,Width=80,Height=80,CornerRadius=new(16),Background=SimpleUi.Tone("SelectionBackground"),Margin=new(0,0,0,24)});
+        emptyTitle.TextAlignment=TextAlignment.Center;emptyContent.Children.Add(emptyTitle);
+        emptyHint=SimpleUi.Copy("저장한 명단과 근무 설정으로 첫 배정을 시작하세요.");
+        emptyHint.Margin=new(0,8,0,24);emptyHint.Foreground=SimpleUi.Tone("TextSecondary");emptyContent.Children.Add(emptyHint);
+        firstRosterNotice=FlowUi.Id(SimpleUi.Copy("첫 근무표는 교대별 시작 차례를 확인한 뒤 만듭니다.",13),"FirstRosterNotice");
+        firstRosterNotice.Foreground=SimpleUi.Tone("TextSecondary");firstRosterNotice.TextAlignment=TextAlignment.Center;
+        firstRosterNotice.Margin=new(0,-12,0,20);emptyContent.Children.Add(firstRosterNotice);
+        needsWorkers=SimpleUi.Decorate(SimpleUi.Button("RosterNeedsWorkers","명단으로 이동",()=>navigate?.Invoke("Workers")),"People");
+        needsShifts=SimpleUi.Decorate(SimpleUi.Button("RosterNeedsShifts","근무 설정으로 이동",()=>navigate?.Invoke("Shifts")),"Settings");
+        emptyContent.Children.Add(needsWorkers);emptyContent.Children.Add(needsShifts);
+        emptyState=SimpleUi.Card(emptyContent);emptyState.Margin=new(0);Grid.SetColumnSpan(emptyState,2);split.Children.Add(emptyState);
+        root.Children.Add(split);
+        viewDivider.SetBinding(VisibilityProperty,new System.Windows.Data.Binding(nameof(Visibility)){Source=viewOptions});
 
         SelectExcelPath=()=>{var dialog=new SaveFileDialog{FileName=vm.YearMonth+"-근무표.xlsx",Filter="Excel 파일|*.xlsx",DefaultExt=".xlsx",OverwritePrompt=true};return dialog.ShowDialog()==true?dialog.FileName:null;};
         vm.Changed+=Changed;session.Changed+=UpdateSettingsBanner;
         Unloaded+=(_,_)=>{vm.Changed-=Changed;session.Changed-=UpdateSettingsBanner;};
-        Ready=vm.Recovery is null?Run(()=>vm.OpenMonthAsync(vm.YearMonth)):Task.CompletedTask;Changed();
+        Ready=!vm.HasCurrentRecovery&&!vm.RecalculationRequired?Run(()=>vm.OpenMonthAsync(vm.YearMonth)):Task.CompletedTask;Changed();
     }
-    private void SelectView(){foreach(var b in new[]{listView,calendarView}){bool selected=b==calendarView?calendar:!calendar;b.Background=SimpleUi.Brush(selected?"#2447B8":"#FFFFFF");b.Foreground=SimpleUi.Brush(selected?"#FFFFFF":"#4A5160");}}
-    private Button Button(string id,string title,Func<Task> work)
-    {var b=SimpleUi.Button(id,title,()=>{if(!working)LastOperation=Run(work);});actions.Add(b);return b;}
-    private async Task Run(Func<Task> action)
+
+    private void PlaceToolbar(bool narrow)
     {
-        working=true;Changed();try{await action();}catch(Exception ex) when(ex is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException){vm.Inform("처리하지 못했습니다. "+ex.Message);}finally{working=false;Changed();}
+        Grid.SetRow(toolbarActions,narrow?1:0);
+        Grid.SetColumn(toolbarActions,narrow?0:2);
+        Grid.SetColumnSpan(toolbarActions,narrow?3:1);
+        toolbarActions.Margin=narrow?new(0,8,0,0):new(0);
+    }
+
+    public void SetCompactLayout(bool compact)
+    {
+        compactLayout=compact;
+        PlaceToolbar(compact||toolbar.ActualWidth>0&&toolbar.ActualWidth<850);
+        statsColumn.Width=compact?new(0):new((double)FindResource("StatisticsWidth"));
+        Grid.SetColumn(asideCard,compact?0:1);Grid.SetRow(asideCard,compact?1:0);
+        asideCard.Margin=compact?new(0,12,0,0):new(0);
+        asideCard.Height=compact?280:double.NaN;
+        sheet.Margin=compact?new(0):new(0,0,16,0);
+        sheet.Height=compact?340:double.NaN;
+        emptyState.MinHeight=compact?340:0;
+    }
+
+    private Button ToolButton(string id,string caption,string icon,Func<Task> work,bool iconOnly=false)
+    {
+        var button=Button(id,caption,work);
+        button.Margin=new(0,0,8,0);
+        return SimpleUi.Decorate(button,icon,iconOnly,iconOnly?"IconButton":null);
+    }
+
+    private void SelectView()
+    {
+        UiChrome.SetSelected(listView,!calendar);
+        UiChrome.SetSelected(calendarView,calendar);
+        listView.IsTabStop=!calendar;
+        calendarView.IsTabStop=calendar;
+    }
+
+
+    private Button Button(string id,string title,Func<Task> work)
+    {var b=SimpleUi.Button(id,title,()=>{if(!working)LastOperation=Run(work,id=="PrintRoster"?printButton:null);});actions.Add(b);return b;}
+    private async Task Run(Func<Task> action,Button? restoreFocus=null)
+    {
+        working=true;Changed();
+        try{await action();}
+        catch(Exception ex) when(ex is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException){vm.Inform("처리하지 못했습니다. "+ex.Message);}
+        finally
+        {
+            working=false;Changed();
+            if(restoreFocus is {IsEnabled:true,IsVisible:true})restoreFocus.Focus();
+        }
     }
     private async Task Move(int offset)
     {
         var next=DayResolver.MonthStart(vm.YearMonth).AddMonths(offset);if(next.Year is <2000 or >2099)return;
-        await vm.OpenMonthAsync(next.ToString("yyyy-MM",CultureInfo.InvariantCulture));editor.Children.Clear();
+        if(await vm.OpenMonthAsync(next.ToString("yyyy-MM",CultureInfo.InvariantCulture)))ClearEditor();
     }
-    public async Task Generate()
+    public Task Generate()=>Generate(editContinuation:false);
+
+    private async Task Generate(bool editContinuation)
     {
         if(session.Dirty&&!await session.SaveAsync()){vm.Inform(session.Message);return;}
         if(!await vm.RefreshForGenerationAsync())return;
-        if(vm.NeedsStartBasisReview||!vm.History.Any())
+        var savedOpening=vm.Positions!;
+        StartPositions? thisRun=null;
+        if(editContinuation)
         {
-            var opening=vm.NeedsStartBasisReview?SimpleStartPolicy.Recommend(session.Current,vm.YearMonth,vm.Positions!,vm.ReviewQueueIds):vm.Positions!;
-            var selected=vm.SelectInitialPositions is { } choose?await choose(opening):await InitialPositionsDialog.OpenAsync(Window.GetWindow(this),session.Current,opening,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null);
+            var opening=vm.NeedsStartBasisReview?RecommendedStart():savedOpening;
+            thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),session.Current,opening,vm.YearMonth,savedOpening);
+            if(thisRun is null)return;
+        }
+        else if(vm.NeedsStartBasisReview||!vm.History.Any())
+        {
+            var opening=vm.NeedsStartBasisReview?RecommendedStart():savedOpening;
+            var effective=new MonthlyQueueBasis(session.Current,vm.YearMonth).Resolve(opening);
+            var selected=vm.SelectInitialPositions is { } choose?await choose(effective):await InitialPositionsDialog.OpenAsync(
+                Window.GetWindow(this),session.Current,opening,vm.YearMonth,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null,savedOpening);
             if(selected is null)return;
-            bool changed=!selected.QueueNext.OrderBy(p=>p.Key,StringComparer.Ordinal).SequenceEqual(session.Positions.QueueNext.OrderBy(p=>p.Key,StringComparer.Ordinal));
-            if(changed&&(!session.Change(session.Current,selected)||!await session.SaveAsync())){vm.Inform(session.Message);return;}
+            var savedNext=selected.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
+            foreach(var pair in effective.QueueNext)
+            {
+                var original=opening.QueueNext.GetValueOrDefault(pair.Key);
+                var selectedId=savedNext.GetValueOrDefault(pair.Key);
+                if(pair.Value==original||selectedId!=pair.Value&&selectedId!=original)continue;
+                // Accepting a month-only correction must leave the configured turn alone.
+                if(session.Positions.QueueNext.TryGetValue(pair.Key,out var configured))savedNext[pair.Key]=configured;
+                else savedNext.Remove(pair.Key);
+            }
+            bool changed=!savedNext.OrderBy(p=>p.Key,StringComparer.Ordinal).SequenceEqual(session.Positions.QueueNext.OrderBy(p=>p.Key,StringComparer.Ordinal));
+            if(changed&&(!session.Change(session.Current,selected with {QueueNext=savedNext})||!await session.SaveAsync())){vm.Inform(session.Message);return;}
             if(!vm.AcceptPositions(selected))return;
         }
-        if(!vm.PositionsConfirmed)
+        else
         {
-            if(vm.History.Any(h=>h.YearMonth==DayResolver.MonthStart(vm.YearMonth).AddMonths(-1).ToString("yyyy-MM",CultureInfo.InvariantCulture)))
+            var previous=DayResolver.MonthStart(vm.YearMonth).AddMonths(-1).ToString("yyyy-MM",CultureInfo.InvariantCulture);
+            bool previousConfirmed=vm.History.Any(h=>h.YearMonth==previous);
+            if(!vm.PositionsConfirmed&&previousConfirmed&&session.Current.Tracks.Any(t=>t.Form==TrackForm.Queue))
             {
-                if(!vm.Confirm("지난달 결과를 바탕으로 다음 차례와 지난달 빠진 차례를 확인해 주세요.\n"+RecoverySummary()+"\n이 상태로 만들까요?"))return;
+                thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),session.Current,vm.Positions!,vm.YearMonth);
+                if(thisRun is null)return;
             }
-            if(!vm.AcceptPositions(vm.Positions!))return;
+            else if(!vm.PositionsConfirmed)
+            {
+                if(previousConfirmed&&!vm.Confirm("지난달 결과를 바탕으로 시작 위치를 확인해 주세요. 이 상태로 만들까요?"))return;
+                if(!vm.AcceptPositions(vm.Positions!))return;
+            }
         }
-        await vm.GenerateAsync(vm.Draft is not null);
+        if(await vm.GenerateAsync(vm.Draft is not null,thisRun))ClearEditor();
     }
     private async Task Excel()
     {
@@ -109,12 +292,128 @@ public sealed class SimpleRosterPage : UserControl
         if(SelectExcelPath() is not { } path)return;var model=OutputModel.Create(vm.Draft,vm.Confirmed is not null);await Task.Run(()=>XlsxRenderer.Save(model,path));vm.Inform("엑셀을 저장했습니다.");if(Window.GetWindow(this) is MainWindow owner)owner.ShowToast("엑셀을 저장했습니다.",path);
     }
     private Task Print()=>vm.Draft is null?Task.CompletedTask:PrintAction(OutputModel.Create(vm.Draft,vm.Confirmed is not null));
-    private string RecoverySummary()=>string.Join("\n",session.Current.Tracks.Select(track=>{
-        string Name(string id)=>session.Current.Workers.FirstOrDefault(w=>w.Id==id)?.Name??"미정";
-        var next=vm.Positions?.QueueNext.GetValueOrDefault(track.Id);var debt=vm.Positions?.QueueDeferred.GetValueOrDefault(track.Id)??[];
-        var caption=session.Current.ScheduleGrouping==ScheduleGrouping.AllTogether?DisplayNames.Shift(session.Current.ShiftTypes.FirstOrDefault(t=>t.Id==track.QueueShiftTypeId)):track.Name;
-        return caption+": 다음 차례: "+(next is null?"저장한 위치":Name(next))+"부터"+(debt.Count==0?"":"\n지난달 빠진 차례 "+debt.Count+"건: "+string.Join(", ",debt.OrderBy(d=>d.FirstSkippedDate).ThenBy(d=>d.QueueIndexAtSkip).Select(d=>$"{Name(d.WorkerId)} ({d.FirstSkippedDate:yyyy-MM-dd})"))+(track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst?" — 먼저 배정합니다.":" — 설정 확인이 필요합니다."));
-    }));
+    private StartPositions RecommendedStart()=>SimpleStartPolicy.Recommend(session.Current,vm.YearMonth,vm.Positions!,vm.ReviewQueueIds);
+    private string WorkerName(string id)=>currentNames.GetValueOrDefault(id)??"미정";
+    private void UpdateRecoveryCard()
+    {
+        var opening=vm.Positions;
+        var settings=session.Current;
+        if(opening is null||!vm.HasCurrentRecovery||vm.Confirmed is not null||
+            !settings.Tracks.Any(track=>track.Form==TrackForm.Queue))
+        {
+            if(recovery.Children.Count>0)recovery.Children.Clear();
+            recoveryKey=null;
+            return;
+        }
+        if(!ReferenceEquals(recoveryBasisSettings,settings)||recoveryBasisMonth!=vm.YearMonth)
+        {
+            recoveryBasis=new(settings,vm.YearMonth);
+            recoveryBasisSettings=settings;
+            recoveryBasisMonth=vm.YearMonth;
+        }
+        var basis=recoveryBasis!;
+        bool needsReview=vm.TurnSourceMonth is not null&&vm.Recovery?.NeedsConfirmation==true&&!vm.PositionsConfirmed;
+        bool gap=continuity.Children.OfType<Border>().Any(b=>Equals(b.Tag,"MissingPrevious"));
+        var turns=settings.Tracks.Where(track=>track.Form==TrackForm.Queue).Select(track=>basis.Resolve(track,opening)).ToArray();
+        var draft=vm.Draft;
+        string? FirstAssigned(string trackId)
+        {
+            var shifts=draft?.Cells.Where(cell=>cell.TrackId==trackId&&cell.State==CellState.Shift&&cell.WorkerId is not null).ToArray();
+            if(shifts is not {Length:>0})return null;
+            var first=shifts.Min(cell=>cell.Date);
+            var configured=draft!.Snapshot.OpeningPositions.QueueNext.GetValueOrDefault(trackId);
+            var people=shifts.Where(cell=>cell.Date==first).Select(cell=>cell.WorkerId!).ToArray();
+            return configured is not null&&people.Contains(configured)?configured:people[0];
+        }
+        var assigned=turns.ToDictionary(turn=>turn.Track.Id,turn=>FirstAssigned(turn.Track.Id));
+        bool changedStart=draft is not null&&assigned.Any(pair=>pair.Value is not null&&
+            draft.Snapshot.OpeningPositions.QueueNext.TryGetValue(pair.Key,out var configured)&&pair.Value!=configured);
+        bool show=vm.TurnSourceMonth is not null||turns.Any(turn=>turn.Skipped is not null)||changedStart||
+            draft is not null&&(vm.NeedsStartBasisReview||gap||settingsBanner.Visibility==Visibility.Visible);
+        string NextText(MonthlyQueueBasis.Queue turn)=>basis.Caption(turn.Track)+" · "+
+            (turn.Next is { } who?basis.Label(who)+"부터":"이 달에 근무할 사람 없음");
+        var recommendations=show&&vm.NeedsStartBasisReview?RecommendedStart():null;
+        var defaults=recommendations is null?turns:turns.Select(turn=>basis.Resolve(turn.Track,recommendations)).ToArray();
+        var cardTurns=turns.Zip(defaults,(saved,preferred)=>(
+            Track:saved.Track,Default:preferred,
+            SavedName:saved.Next is { } next?basis.Label(opening.QueueNext.GetValueOrDefault(saved.Track.Id)??next):"미정",
+            SkipNote:basis.SkipNote(preferred,saved).Text)).ToArray();
+        int debtCount=opening.QueueDeferred.Values.Sum(v=>v.Count);
+        string summary=show?string.Join("\n",defaults.SelectMany(turn=>new[]{NextText(turn),basis.DeferredMessage(turn,opening)}).OfType<string>()):"";
+        var key=$"{show}|{needsReview}|{debtCount}|{summary}|{string.Join("|",cardTurns.Select(turn=>(turn.SavedName,turn.SkipNote)))}|{string.Join(",",vm.ReviewQueueIds.Order(StringComparer.Ordinal))}|{string.Join(",",assigned.Values)}";
+        if(recoveryKey==key)return;
+        recoveryKey=key;recovery.Children.Clear();
+        if(!show)return;
+
+        var layout=new DockPanel{LastChildFill=true};
+        var title=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,20,0)};
+        var sync=SimpleUi.Icon("Sync",18);sync.Foreground=SimpleUi.Tone("Accent");sync.Margin=new(0,0,8,0);title.Children.Add(sync);
+        title.Children.Add(SimpleUi.Copy(recommendations is null?"다음 차례":"시작 차례 확인",15,true));DockPanel.SetDock(title,Dock.Left);layout.Children.Add(title);
+        var change=SimpleUi.Button("ChangeNextPositions","변경",()=>
+        {
+            if(!working&&!vm.Busy)LastOperation=Run(()=>Generate(editContinuation:true));
+        });
+        change.SetResourceReference(StyleProperty,"GhostButton");
+        change.Foreground=SimpleUi.Tone("Accent");change.Margin=new(4,0,0,0);
+        DockPanel.SetDock(change,Dock.Right);layout.Children.Add(change);
+        var chips=new UniformGrid{Columns=Math.Min(3,turns.Length),VerticalAlignment=VerticalAlignment.Center};
+        chips.SizeChanged+=(_,e)=>chips.Columns=Math.Clamp((int)(e.NewSize.Width/180),1,Math.Min(3,turns.Length));
+        foreach(var (track,defaultTurn,savedName,skipNote) in cardTurns)
+        {
+            var shift=session.Current.ShiftTypes.FirstOrDefault(t=>t.Id==track.QueueShiftTypeId);
+            var item=new StackPanel{Margin=new(0,4,12,4)};
+            var row=new DockPanel();
+            item.Children.Add(row);
+            chips.Children.Add(item);
+            row.Children.Add(new Border{Background=SimpleUi.Tone("BorderDefault"),Width=1,Height=24,Margin=new(0,0,12,0)});
+            if(!string.IsNullOrEmpty(shift?.ShortLabel))
+            {
+                var tag=SimpleUi.ShiftTag(shift.ShortLabel);tag.Margin=new(0,0,8,0);row.Children.Add(tag);
+            }
+            var current=assigned.GetValueOrDefault(track.Id);
+            var name=FlowUi.Id(SimpleUi.Copy(current is null?NextText(defaultTurn):basis.Caption(track),13,true),"NextTurn_"+track.Id);
+            name.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(name);
+            if(current is not null)
+            {
+                var actual=FlowUi.Id(SimpleUi.Copy($"이번 초안은 {basis.Label(current)}부터",13,true),"DraftNextTurn_"+track.Id);
+                item.Children.Add(actual);
+                var defaultLabel=defaultTurn.Next is { } next?$"다시 만들기 기본값은 {basis.Label(next)}":"다시 만들기 기본값 없음";
+                var defaultText=FlowUi.Id(SimpleUi.Copy(defaultLabel,12),"RegenerateNextTurn_"+track.Id);
+                defaultText.Foreground=SimpleUi.Tone("TextSecondary");item.Children.Add(defaultText);
+                if(draft!.Snapshot.OpeningPositions.QueueNext.TryGetValue(track.Id,out var preferred)&&preferred!=current)
+                {
+                    var changed=FlowUi.Id(SimpleUi.Copy($"선택한 {basis.Label(preferred)}의 시작 차례를 유지하는 배정을 찾지 못했습니다.",12),"AdjustedNextTurn_"+track.Id);
+                    changed.Foreground=SimpleUi.Tone("TextSecondary");item.Children.Add(changed);
+                }
+            }
+            if(skipNote is { } reason)
+            {
+                var skip=FlowUi.Id(SimpleUi.Copy(reason,12),"NextTurnSkip_"+track.Id);
+                skip.Foreground=SimpleUi.Tone("TextSecondary");item.Children.Add(skip);
+            }
+            if(recommendations is null||!vm.ReviewQueueIds.Contains(track.Id))
+                continue;
+            var recommended=defaultTurn.Next is { } eligible?basis.Label(eligible):"없음";
+            var comparison=FlowUi.Id(SimpleUi.Copy($"저장한 차례 {savedName}\n이번 권장 시작 {recommended}",13),"ReviewStartBasis_"+track.Id);
+            item.Children.Add(comparison);
+        }
+        layout.Children.Add(chips);
+        var detail=new StackPanel();detail.Children.Add(layout);
+        if(recommendations is not null)
+        {
+            var explanation=SimpleUi.Copy("만들기 전에 선택한 사람이 이번 근무표의 시작 차례가 됩니다.",13);
+            explanation.Foreground=SimpleUi.Tone("TextSecondary");detail.Children.Add(explanation);
+        }
+        if(needsReview||debtCount>0)
+        {
+            var summaryText=FlowUi.Id(SimpleUi.Copy(summary,13),"RecoverySummary");
+            summaryText.Margin=new(12,8,0,0);
+            detail.Children.Add(new Expander{Header=debtCount>0?$"지난달 빠진 차례 {debtCount}건":"이어갈 다음 차례 확인",Content=summaryText,Margin=new(0,6,0,0)});
+        }
+        var card=SimpleUi.Card(new ScrollViewer{Content=detail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=150});
+        card.MinHeight=64;card.Padding=new(20,8,20,8);card.Margin=new(0,4,0,16);
+        recovery.Children.Add(card);
+    }
     private static string AppliedCard(ResolvedDay day,Settings settings)
     {
         string Caption(DayClass c)=>c switch {DayClass.Weekday=>"평일",DayClass.Saturday=>"토요일",_=>"휴일"};
@@ -132,41 +431,113 @@ public sealed class SimpleRosterPage : UserControl
     }
     private void UpdateContinuity()
     {
-        var key=vm.YearMonth+"|"+(vm.Draft is null)+"|"+(vm.Confirmed is not null)+"|"+vm.TurnSourceMonth+"|"+vm.NeedsStartBasisReview+"|"+string.Join(",",vm.History.Select(h=>h.YearMonth).Order(StringComparer.Ordinal));if(key==continuityKey)return;continuityKey=key;continuity.Children.Clear();
-        if(!vm.History.Any()){if(vm.Draft is not null)return;var first=FlowUi.Id(SimpleUi.Text("처음 만드는 근무표입니다. 시작 기준을 정합니다",13),"FirstRosterNotice");var card=SimpleUi.Card(first);card.Background=SimpleUi.Brush("#E8ECF6");card.Padding=new(12);card.Margin=new(0,0,0,8);continuity.Children.Add(card);return;}
+        var key=vm.HasCurrentRecovery+"|"+vm.RecalculationRequired+"|"+vm.YearMonth+"|"+(vm.Draft is null)+"|"+(vm.Confirmed is not null)+"|"+vm.TurnSourceMonth+"|"+vm.NeedsStartBasisReview+"|"+string.Join(",",vm.History.Select(h=>h.YearMonth).Order(StringComparer.Ordinal));if(key==continuityKey)return;continuityKey=key;continuity.Children.Clear();
+        if(!vm.HasCurrentRecovery||vm.RecalculationRequired||!vm.History.Any())return;
         string? review=vm.NeedsStartBasisReview?"근무 조건이 바뀐 교대의 시작 차례를 만들기 전에 확인합니다.":null;
         var following=vm.History.Where(h=>string.CompareOrdinal(h.YearMonth,vm.YearMonth)>0).MinBy(h=>h.YearMonth,StringComparer.Ordinal);
         if(vm.Confirmed is null&&following is not null)
         {
             var nextMonth=DayResolver.MonthStart(following.YearMonth).ToString("yyyy년 M월",CultureInfo.InvariantCulture);
             var start=review??(vm.TurnSourceMonth is null?"저장된 시작 차례로 만들어요.":"앞선 확정본에서 이어갈 수 있는 차례를 사용하고, 나머지는 시작 차례를 확인합니다.");
-            var notice=FlowUi.Id(SimpleUi.Text($"이미 확정된 {nextMonth}보다 앞선 달입니다. {start} 이후 확정본의 배정은 유지되며, 이 달을 확정하면 이월 기준을 다시 계산합니다.",13),"EarlierMonthNotice");
-            var card=SimpleUi.Card(notice);card.Background=SimpleUi.Brush("#E8ECF6");card.Padding=new(12);card.Margin=new(0,0,0,8);continuity.Children.Add(card);
+            var notice=FlowUi.Id(SimpleUi.Copy($"이미 확정된 {nextMonth}보다 앞선 달입니다. {start} 이후 확정본의 배정은 유지되며, 이 달을 확정하면 이월 기준을 다시 계산합니다.",13),"EarlierMonthNotice");
+            continuity.Children.Add(NoticeCard("이전 달의 근무표",notice));
         }
         var previous=DayResolver.MonthStart(vm.YearMonth).AddMonths(-1);var previousKey=previous.ToString("yyyy-MM",CultureInfo.InvariantCulture);if(vm.History.Any(h=>h.YearMonth==previousKey))return;
         var last=vm.History.Where(h=>string.CompareOrdinal(h.YearMonth,vm.YearMonth)<0).OrderBy(h=>h.YearMonth,StringComparer.Ordinal).LastOrDefault();if(last is null)return;
-        var panel=new DockPanel();var jump=Button("GoPreviousUnconfirmed",previous.Month+"월로 이동",()=>vm.OpenMonthAsync(previousKey));jump.MinHeight=32;jump.Padding=new(10,4,10,4);jump.Margin=new(12,0,0,0);DockPanel.SetDock(jump,Dock.Right);panel.Children.Add(jump);
+        string Caption(DateOnly date)=>date.Year==DayResolver.MonthStart(vm.YearMonth).Year?$"{date.Month}월":$"{date.Year}년 {date.Month}월";
+        var jump=ToolButton("GoPreviousUnconfirmed",Caption(previous)+"로 이동","ChevronLeft",async()=>{if(await vm.OpenMonthAsync(previousKey))ClearEditor();});
+        jump.Margin=new(16,0,0,0);jump.Foreground=SimpleUi.Tone("WarningText");jump.BorderBrush=SimpleUi.Tone("WarningBorder");
         var gapStart=review??"순번은 저장된 시작 차례 기준으로 정합니다.";
-        panel.Children.Add(FlowUi.Id(SimpleUi.Text($"{previous.Month}월이 아직 확정되지 않았습니다. {gapStart} 마지막 확정은 {DayResolver.MonthStart(last.YearMonth).Month}월입니다.",13),"PreviousMonthWarning"));
-        var banner=SimpleUi.Card(panel);banner.Background=SimpleUi.Brush("#FFF1D6");banner.Padding=new(12);banner.Margin=new(0,0,0,8);continuity.Children.Add(banner);
+        var detail=FlowUi.Id(SimpleUi.Copy($"{gapStart} 마지막 확정은 {Caption(DayResolver.MonthStart(last.YearMonth))}입니다.",13),"PreviousMonthWarning");
+        var banner=NoticeCard($"{Caption(previous)} 근무표가 미확정입니다",detail,jump,true);banner.Tag="MissingPrevious";continuity.Children.Add(banner);
+    }
+
+    private static Border NoticeCard(string title,TextBlock detail,Button? action=null,bool warning=false)=>
+        NoticeCard(SimpleUi.Copy(title,14,true),detail,action,warning);
+
+    private static Border NoticeCard(TextBlock heading,TextBlock detail,Button? action=null,bool warning=false)
+    {
+        var row=new DockPanel();
+        var color=SimpleUi.Tone(warning?"WarningText":"InfoText");
+        var symbol=SimpleUi.Icon(warning?"Warning":"Info",20);symbol.Foreground=color;symbol.Margin=new(0,0,12,0);
+        DockPanel.SetDock(symbol,Dock.Left);row.Children.Add(symbol);
+        if(action is not null){action.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(action,Dock.Right);row.Children.Add(action);}
+        var content=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+        heading.Foreground=color;content.Children.Add(heading);
+        detail.Foreground=SimpleUi.Tone(warning?"WarningDetail":"InfoDetail");content.Children.Add(detail);row.Children.Add(content);
+        var frame=SimpleUi.Card(row);frame.SetResourceReference(StyleProperty,warning?"WarningNotice":"InfoNotice");return frame;
+    }
+
+    private void ApplyRosterFrame()
+    {
+        bool hasDraft=vm.Draft is not null;
+        bool confirmed=vm.Confirmed is not null;
+        pending.Visibility=hasDraft&&!confirmed?Visibility.Visible:Visibility.Collapsed;
+        completed.Visibility=confirmed?Visibility.Visible:Visibility.Collapsed;
+        viewOptions.Visibility=toolbarActions.Visibility=sheet.Visibility=asideCard.Visibility=hasDraft?Visibility.Visible:Visibility.Collapsed;
+        emptyState.Visibility=!hasDraft&&!vm.Busy&&!vm.ReadOnly&&!vm.RecalculationRequired?Visibility.Visible:Visibility.Collapsed;
+        var settings=session.Current;
+        bool missingWorkers=!settings.Workers.Any(worker=>!worker.Archived);
+        bool missingShifts=!settings.ShiftTypes.Any(type=>!type.Archived);
+        bool setupNeeded=!hasDraft&&(missingWorkers||missingShifts)&&navigate is not null;
+        needsWorkers.Visibility=setupNeeded&&missingWorkers?Visibility.Visible:Visibility.Collapsed;
+        needsShifts.Visibility=setupNeeded&&!missingWorkers?Visibility.Visible:Visibility.Collapsed;
+        emptyHint.Text=!setupNeeded?"저장한 명단과 근무 설정으로 첫 배정을 시작하세요."
+            :missingWorkers?"근무표를 만들 사람을 명단에 추가해 주세요.":"이 달에 적용할 교대와 필요한 인원을 근무 설정에서 정해 주세요.";
+        firstRosterNotice.Visibility=!setupNeeded&&!vm.History.Any()?Visibility.Visible:Visibility.Collapsed;
+        emptyTitle.Text=$"{DayResolver.MonthStart(vm.YearMonth).Month}월 근무표가 아직 없습니다";
+        Panel destination=hasDraft?toolbarActions:emptyContent;
+        if(!ReferenceEquals(generate.Parent,destination))
+        {
+            (generate.Parent as Panel)?.Children.Remove(generate);
+            if(hasDraft){generate.Content="다시 만들기";UiChrome.SetIcon(generate,SimpleUi.Glyph("Refresh"));generate.ClearValue(StyleProperty);generate.Margin=new(0,0,8,0);destination.Children.Insert(0,generate);}
+            else {generate.Content="근무표 만들기";UiChrome.SetIcon(generate,SimpleUi.Glyph("Add"));generate.SetResourceReference(StyleProperty,"PrimaryButton");generate.Margin=new(0);destination.Children.Add(generate);}
+        }
+        generate.ToolTip=!vm.History.Any()?"첫 근무표는 교대별 시작 차례를 확인한 뒤 만듭니다.":null;
+        generate.HorizontalAlignment=HorizontalAlignment.Center;
+        generate.Visibility=setupNeeded||hasDraft&&settingsBanner.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+        confirm.Content=confirmed?"확정 해제":"확정";
+        if(!Equals(confirm.Tag,confirmed))
+        {
+            confirm.Tag=confirmed;
+            UiChrome.SetIcon(confirm,SimpleUi.Glyph(confirmed?"Edit":"Check"));
+            if(confirmed)confirm.ClearValue(StyleProperty);else confirm.SetResourceReference(StyleProperty,"PrimaryButton");
+        }
+        asideHint.Text=confirmed?"확정을 해제하면 담당자를 바꿀 수 있습니다.":"근무 칸을 눌러 담당자를 바꿀 수 있습니다.";
     }
     private void Changed()
     {
-        month.Text=DayResolver.MonthStart(vm.YearMonth).ToString("yyyy년 M월",CultureInfo.InvariantCulture);message.Text=vm.Confirmed is null?"미확정":"확정됨";
-        if(!vm.History.Any()&&vm.Draft is not null)message.Text+=" · 첫 확정 전입니다. 시작 기준은 다시 만들기에서 확인할 수 있습니다.";
-        if(vm.Confirmed is null&&vm.Draft?.Snapshot.Settings.Rules.Any(r=>r.Params is WorkRelationParams {Relation:RelationKind.Together,SharedSlot:false})==true)message.Text="이전 방식으로 만든 초안입니다. 다시 만들기를 누르면 같이 근무를 한 자리로 새로 배정합니다. 기존 수정은 확인 후 교체됩니다.";
-        foreach(var b in actions)b.IsEnabled=!working&&!vm.Busy&&!vm.ReadOnly;
-        confirm.Content=vm.Confirmed is null?"확정":"확정 해제";confirm.IsEnabled=!working&&!vm.Busy&&!vm.ReadOnly&&vm.Draft is not null;
+        if(!ReferenceEquals(namedSettings,session.Current))
+        {
+            namedSettings=session.Current;
+            currentNames=WorkerLabels.For(namedSettings.Workers);
+        }
+        month.Text=DayResolver.MonthStart(vm.YearMonth).ToString("yyyy년 M월",CultureInfo.InvariantCulture);
+        message.Text=vm.ReadOnly||vm.RecalculationRequired||!vm.HasCurrentRecovery&&!working&&!vm.Busy?vm.Message:vm.Confirmed is null&&vm.Draft?.Snapshot.Settings.Rules.Any(r=>r.Params is WorkRelationParams {Relation:RelationKind.Together,SharedSlot:false})==true
+            ?"이전 방식으로 만든 초안입니다. 다시 만들기를 누르면 같이 근무를 한 자리로 새로 배정합니다. 기존 수정은 확인 후 교체됩니다.":"";
+        message.Visibility=message.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+        foreach(var b in actions)b.IsEnabled=!working&&!vm.Busy&&!vm.ReadOnly&&!vm.RecalculationRequired;
+        confirm.IsEnabled=!working&&!vm.Busy&&!vm.ReadOnly&&!vm.RecalculationRequired&&vm.Draft is not null;
+        retry.IsEnabled=!working&&!vm.Busy&&!session.ReadOnly;
+        retry.Visibility=vm.RecalculationRequired?Visibility.Visible:Visibility.Collapsed;
+        editor.IsEnabled=!working&&!vm.Busy&&!vm.ReadOnly&&!vm.RecalculationRequired;
         cancel.Visibility=vm.Generating?Visibility.Visible:Visibility.Collapsed;progress.Visibility=working||vm.Busy?Visibility.Visible:Visibility.Collapsed;
         UpdateContinuity();
         UpdateSettingsBanner();
-        recovery.Children.Clear();
-        if(vm.Recovery?.NeedsConfirmation==true&&!vm.PositionsConfirmed){recovery.Children.Add(SimpleUi.Text("이어갈 다음 차례 확인",16,true));recovery.Children.Add(FlowUi.Id(SimpleUi.Text(RecoverySummary(),13),"RecoverySummary"));}
+        ApplyRosterFrame();
+        UpdateRecoveryCard();
         if(!rendered||!ReferenceEquals(displayed,vm.Draft))
         {
             var old=displayed;displayed=vm.Draft;rendered=true;
-            DateOnly[]? changed=old is not null&&displayed is not null&&old.YearMonth==displayed.YearMonth&&ReferenceEquals(old.Snapshot.Settings,displayed.Snapshot.Settings)
-                ?old.Cells.Select(c=>c.Date).Concat(displayed.Cells.Select(c=>c.Date)).Distinct().Where(date=>!SameCells(old.Cells.Where(c=>c.Date==date),displayed.Cells.Where(c=>c.Date==date))).ToArray():null;
+            if(old?.YearMonth!=displayed?.YearMonth||vm.Confirmed is not null)ClearEditor();
+            DateOnly[]? changed=null;
+            if(old is not null&&displayed is not null&&old.YearMonth==displayed.YearMonth&&ReferenceEquals(old.Snapshot.Settings,displayed.Snapshot.Settings))
+            {
+                var before=old.Cells.ToLookup(cell=>cell.Date);
+                var after=displayed.Cells.ToLookup(cell=>cell.Date);
+                changed=before.Select(group=>group.Key).Union(after.Select(group=>group.Key))
+                    .Where(date=>!SameCells(before[date],after[date])).ToArray();
+            }
             Render(changed);
         }
     }
@@ -180,7 +551,8 @@ public sealed class SimpleRosterPage : UserControl
             return;
         }
         bool reordered=WorkerOrderChanged(previous,current);
-        settingsNotice.Text=reordered?"명단 순서가 바뀌었습니다":"이 근무표를 만든 뒤 근무 설정이 바뀌었습니다.";
+        settingsNotice.Text=reordered?"명단 순서가 바뀌었습니다":"근무 설정이 변경됐습니다";
+        settingsDetail.Text=reordered?"현재 근무표에는 이전 명단 순서가 적용돼 있습니다.":"현재 근무표에는 이전 설정이 적용돼 있습니다.";
         regenerateWithSettings.Content=reordered?"새 순서로 다시 만들기":"새 설정으로 다시 만들기";
         settingsBanner.Visibility=Visibility.Visible;
     }
@@ -204,63 +576,152 @@ public sealed class SimpleRosterPage : UserControl
     }
     private void Render(IReadOnlyList<DateOnly>? changedDates=null)
     {
-        if(changedDates is null){display.Children.Clear();refreshDates.Clear();dateElements.Clear();warningButtons.Clear();}else foreach(var date in changedDates)if(refreshDates.TryGetValue(date,out var refresh))refresh();
-        if(changedDates is null){counts.Children.Clear();countRows.Clear();}var warningItems=new List<UIElement>();editor.Children.Clear();warningSection.Visibility=Visibility.Collapsed;
-        if(vm.Draft is not { } draft){warnings.Children.Clear();display.Children.Add(SimpleUi.Text("이 달의 근무표가 없습니다. 명단과 근무 설정을 저장한 뒤 ‘다시 만들기’를 눌러 주세요."));return;}
-        var s=draft.Snapshot.Settings;string Name(string? id)=>s.Workers.FirstOrDefault(w=>w.Id==id)?.Name??"미배정";
-        var days=DayResolver.ResolveMonth(vm.YearMonth,s);var first=DayResolver.MonthStart(vm.YearMonth);
+        if(changedDates is null){display.Children.Clear();refreshDates.Clear();calendarHeights.Clear();resizeCalendar=null;dateElements.Clear();warningButtons.Clear();}
+        else
+        {
+            foreach(var date in changedDates)if(refreshDates.TryGetValue(date,out var refresh))refresh();
+            resizeCalendar?.Invoke();
+        }
+        if(changedDates is null){counts.Children.Clear();countRows.Clear();}
+        if(vm.Draft is not { } draft){warnings.Children.Clear();warningSection.Visibility=Visibility.Collapsed;return;}
+        var s=draft.Snapshot.Settings;
+        var namesById=WorkerLabels.For(s.Workers);
+        string Name(string? id)=>id is not null&&namesById.TryGetValue(id,out var name)?name:"미배정";
+        string CellName(RosterCell cell,IEnumerable<string> names)
+        {
+            var type=s.ShiftTypes.FirstOrDefault(t=>t.Id==cell.ShiftTypeId);
+            var shiftLabel=type is null?"근무":$"{DisplayNames.Shift(type)} ({type.ShortLabel})";
+            return $"{DisplayNames.Date(cell.Date)} {shiftLabel} — {string.Join("·",names)}";
+        }
+        var days=changedDates is null?DayResolver.ResolveMonth(vm.YearMonth,s):[];var first=DayResolver.MonthStart(vm.YearMonth);
         Button Cell(RosterCell c,IReadOnlyList<RosterCell> unit)
         {
-            var combined=string.Join("·",unit.Select(member=>Name(member.WorkerId)));var shift=s.ShiftTypes.FirstOrDefault(t=>t.Id==c.ShiftTypeId);var b=SimpleUi.Button($"{c.Date:yyyy-MM-dd}_{c.WorkerId??"미배정"}_{c.ShiftTypeId}",calendar?$"{shift?.ShortLabel} {Name(c.WorkerId)}":Name(c.WorkerId),()=>Edit(c));
-            System.Windows.Automation.AutomationProperties.SetName(b,combined);b.Tag=c;b.FontSize=13;b.MinHeight=18;b.Padding=new(2,0,2,0);b.Margin=new(0);b.BorderThickness=new(0);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Background=SimpleUi.Brush(c.State==CellState.Unfilled?"#FFF0E0":"#00FFFFFF");
-            var line=new DockPanel();if(calendar){var label=shift?.ShortLabel??"?";var badge=SimpleUi.Badge(label,label=="저"?"#E9E3FB":label=="야"?"#DDE6F5":"#FFF1D6",label=="저"?"#4B2FA0":label=="야"?"#1F3A6B":"#7A4B00",11);badge.Width=18;badge.Height=18;badge.Padding=new(0);badge.CornerRadius=new(4);((TextBlock)badge.Child).HorizontalAlignment=HorizontalAlignment.Center;badge.Margin=new(0,0,6,0);DockPanel.SetDock(badge,Dock.Left);line.Children.Add(badge);}line.Children.Add(new TextBlock{Text=combined,FontSize=unit.Count>1?11:13,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.None});b.Content=line;return b;
+            var names=unit.Select(member=>Name(member.WorkerId)).ToArray();var combined=string.Join("·",names);
+            var shift=s.ShiftTypes.FirstOrDefault(t=>t.Id==c.ShiftTypeId);var b=SimpleUi.Button($"{c.Date:yyyy-MM-dd}_{c.WorkerId??"미배정"}_{c.ShiftTypeId}",calendar?$"{shift?.ShortLabel} {names[0]}":names[0],()=>Edit(c));
+            AutomationProperties.SetName(b,CellName(c,names));b.Tag=c;b.MinHeight=19;b.Padding=new(2,0,2,0);b.Margin=new(0);b.BorderThickness=new(0);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            bool missing=c.State==CellState.Unfilled;
+            if(missing)b.SetResourceReference(BackgroundProperty,"UnfilledBackground");
+            else b.Background=System.Windows.Media.Brushes.Transparent;
+            var line=new DockPanel();
+            var badge=SimpleUi.ShiftTag(shift?.ShortLabel??"?");badge.ToolTip=DisplayNames.Shift(shift);badge.Margin=new(0,0,6,0);badge.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(badge,Dock.Left);line.Children.Add(badge);
+            if(names.Length==1)
+            {
+                b.ToolTip=combined;
+                var label=new TextBlock{Text=combined,FontSize=13,FontWeight=missing?FontWeights.Bold:FontWeights.Normal,
+                    VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+                label.SetResourceReference(TextBlock.ForegroundProperty,missing?"UnfilledText":"TextPrimary");
+                line.Children.Add(label);
+            }
+            else
+            {
+                b.ToolTip=string.Join(" · ",names)+" 같이 근무";
+                b.MinHeight=names.Length*15;
+                var pairedNames=new StackPanel();
+                var labels=names.Select(SharedName).ToArray();
+                foreach(var label in labels)pairedNames.Children.Add(label);
+                var pair=new Border{Child=pairedNames,BorderBrush=SimpleUi.Tone("Accent"),BorderThickness=new(1,0,0,0),Padding=new(4,0,0,0)};
+                line.Children.Add(pair);
+                void FitNames()
+                {
+                    if(b.ActualWidth<=0)return;
+                    double available=b.ActualWidth-b.Padding.Left-b.Padding.Right-badge.ActualWidth-badge.Margin.Right-pair.BorderThickness.Left-pair.Padding.Left;
+                    foreach(var label in labels)FitSharedName(label,Math.Max(0,available));
+                }
+                b.SizeChanged+=(_,e)=>{if(e.WidthChanged)FitNames();};
+                badge.SizeChanged+=(_,e)=>{if(e.WidthChanged)FitNames();};
+            }
+            b.Content=line;return b;
         }
-        void RefreshHost(StackPanel host,IEnumerable<RosterCell> cells)
+        double RefreshHost(StackPanel host,IEnumerable<RosterCell> cells)
         {
             var available=host.Children.OfType<Button>().GroupBy(b=>(RosterCell)b.Tag).ToDictionary(g=>g.Key,g=>new Queue<Button>(g));
-            var desired=SharedSeats.Group(cells.OrderBy(c=>s.ShiftTypes.Select((t,i)=>(t.Id,i)).FirstOrDefault(t=>t.Id==c.ShiftTypeId).i),s).Select(unit=>{var c=unit[0];var name=string.Join("·",unit.Select(member=>Name(member.WorkerId)));if(available.TryGetValue(c,out var queue)&&queue.Count>0){var old=queue.Dequeue();if(System.Windows.Automation.AutomationProperties.GetName(old)==name)return old;}return Cell(c,unit);}).ToArray();
+            var desired=SharedSeats.Group(cells.OrderBy(c=>s.ShiftTypes.Select((t,i)=>(t.Id,i)).FirstOrDefault(t=>t.Id==c.ShiftTypeId).i),s).Select(unit=>{var c=unit[0];var name=CellName(c,unit.Select(member=>Name(member.WorkerId)));if(available.TryGetValue(c,out var queue)&&queue.Count>0){var old=queue.Dequeue();if(System.Windows.Automation.AutomationProperties.GetName(old)==name)return old;}return Cell(c,unit);}).ToArray();
             for(int i=host.Children.Count-1;i>=0;i--)if(!desired.Contains(host.Children[i]))host.Children.RemoveAt(i);
             for(int i=0;i<desired.Length;i++){if(i<host.Children.Count&&ReferenceEquals(host.Children[i],desired[i]))continue;if(host.Children.Contains(desired[i]))host.Children.Remove(desired[i]);host.Children.Insert(i,desired[i]);}
+            return desired.Sum(button=>button.MinHeight);
         }
         string Label(ShiftType type)=>SimpleSettingsMapper.IsSimple(type.Id)?type.Name[(type.Name.IndexOf(' ')+1)..]:type.Name;
-        var types=s.ShiftTypes.Where(t=>!t.Archived).GroupBy(Label).Select(g=>g.First()).ToArray();
+        var monthTypes=changedDates is null?days.SelectMany(day=>day.Tracks).SelectMany(track=>track.Demand).Where(demand=>demand.Required>0).Select(demand=>demand.ShiftTypeId)
+            .Concat(draft.Cells.Where(cell=>cell.State is CellState.Shift or CellState.Unfilled).Select(cell=>cell.ShiftTypeId)).ToHashSet():[];
+        var types=s.ShiftTypes.Where(t=>monthTypes.Contains(t.Id)).GroupBy(Label).Select(g=>g.First()).ToArray();
+        System.Windows.Media.Brush DaySurface(string card)=>SimpleUi.Tone(card=="휴일"?"SundaySurface":card=="토요일"?"SaturdaySurface":"Surface");
+        System.Windows.Media.Brush DayText(string card)=>SimpleUi.Tone(card=="휴일"?"SundayText":card=="토요일"?"SaturdayText":"TextPrimary");
+        if(changedDates is null)
+        {
+            legend.Children.Clear();
+            foreach(var type in types.Where(type=>draft.Cells.Any(c=>c.ShiftTypeId==type.Id||s.ShiftTypes.Any(t=>t.Id==c.ShiftTypeId&&Label(t)==Label(type)))))
+            {
+                var entry=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(0,0,10,4)};
+                entry.Children.Add(SimpleUi.ShiftTag(type.ShortLabel));
+                var label=SimpleUi.Copy(Label(type),12);label.Margin=new(4,0,0,0);label.VerticalAlignment=VerticalAlignment.Center;entry.Children.Add(label);
+                legend.Children.Add(entry);
+            }
+        }
         if(changedDates is null&&calendar)
         {
-            var week=new UniformGrid{Columns=7,Background=SimpleUi.Brush("#F8F9FB")};foreach(var d in new[]{"일","월","화","수","목","금","토"}){var t=SimpleUi.Text(d,13);t.TextAlignment=TextAlignment.Center;t.Margin=new(0,10,0,10);t.Foreground=SimpleUi.Brush(d=="일"?"#B42318":d=="토"?"#1F4AA8":"#5B6270");week.Children.Add(t);}DockPanel.SetDock(week,Dock.Top);display.Children.Add(week);
-            var grid=FlowUi.Id(new UniformGrid{Columns=7},"SimpleCalendar");for(int i=0;i<(int)first.DayOfWeek;i++)grid.Children.Add(new Border());
+            var week=new UniformGrid{Columns=7,Height=34,Background=SimpleUi.Tone("TableHeader")};
+            foreach(var d in new[]{"일","월","화","수","목","금","토"})
+            {var t=SimpleUi.Copy(d,13,true);t.TextAlignment=TextAlignment.Center;t.VerticalAlignment=VerticalAlignment.Center;t.Foreground=SimpleUi.Tone(d=="일"?"SundayText":d=="토"?"SaturdayText":"TextSecondary");week.Children.Add(t);}
+            DockPanel.SetDock(week,Dock.Top);display.Children.Add(week);
+            var grid=FlowUi.Id(new UniformGrid{Columns=7},"SimpleCalendar");
+            Border VoidCell()=>new(){Background=SimpleUi.Tone("TableHeader"),BorderBrush=SimpleUi.Tone("BorderDefault"),BorderThickness=new(0,1,1,0)};
+            for(int i=0;i<(int)first.DayOfWeek;i++)grid.Children.Add(VoidCell());
+            var holidayNames=s.Holidays.Where(h=>!h.UserDeleted).ToDictionary(h=>h.Date,h=>h.Name);
             foreach(var day in days)
             {
-                var panel=new StackPanel();var dateText=SimpleUi.Text(day.Date.Day.ToString(CultureInfo.InvariantCulture),13,true);var card=AppliedCard(day,s);dateText.Foreground=SimpleUi.Brush(card=="휴일"?"#B42318":card=="토요일"?"#1F4AA8":"#1B1F27");dateText.Margin=new(0,0,0,2);panel.Children.Add(dateText);
+                var panel=new StackPanel();var card=AppliedCard(day,s);
+                var dayTitle=new DockPanel{Height=19,Margin=new(0,0,0,1)};
+                var dateText=new TextBlock{Text=day.Date.Day.ToString(CultureInfo.InvariantCulture),FontSize=13,FontWeight=FontWeights.Bold,Foreground=DayText(card)};
+                DockPanel.SetDock(dateText,Dock.Left);dayTitle.Children.Add(dateText);
+                if(holidayNames.TryGetValue(day.Date,out var holidayName))dayTitle.Children.Add(new TextBlock{Text=holidayName,FontSize=11,Foreground=DayText(card),Margin=new(5,1,0,0),ToolTip=holidayName,TextTrimming=TextTrimming.CharacterEllipsis});
+                panel.Children.Add(dayTitle);
                 var host=new StackPanel();panel.Children.Add(host);
-                refreshDates[day.Date]=()=>RefreshHost(host,vm.Draft!.Cells.Where(c=>c.Date==day.Date&&c.State is CellState.Shift or CellState.Unfilled));refreshDates[day.Date]();
+                refreshDates[day.Date]=()=>calendarHeights[day.Date]=RefreshHost(host,vm.Draft!.Cells.Where(c=>c.Date==day.Date&&c.State is CellState.Shift or CellState.Unfilled));refreshDates[day.Date]();
                 if(!day.Working)panel.Children.Add(SimpleUi.Text("휴일",12));
-                var border=new Border{Child=panel,Padding=new(4),BorderBrush=SimpleUi.Brush("#EEF0F3"),BorderThickness=new(.5),Background=SimpleUi.Brush(card=="휴일"?"#FFF7F7":card=="토요일"?"#F6F9FF":"#FFFFFF")};border.Focusable=true;dateElements[day.Date]=FlowUi.Id(border,"RosterDate_"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));grid.Children.Add(border);
-            }int weeks=((int)first.DayOfWeek+days.Count+6)/7;int slots=SharedSeats.Group(draft.Cells.Where(c=>c.State is CellState.Shift or CellState.Unfilled),s).GroupBy(unit=>unit[0].Date).Select(g=>g.Count()).DefaultIfEmpty(0).Max();grid.MinHeight=weeks*(28+18*slots);display.Children.Add(FlowUi.Id(new ScrollViewer{Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"CalendarScroll"));
+                var border=new Border{Child=panel,Padding=new(7,3,7,3),BorderBrush=SimpleUi.Tone("BorderDefault"),BorderThickness=new(0,1,1,0),Background=DaySurface(card),Focusable=true};dateElements[day.Date]=FlowUi.Id(border,"RosterDate_"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));grid.Children.Add(border);
+            }
+            int weeks=((int)first.DayOfWeek+days.Count+6)/7;
+            while(grid.Children.Count<weeks*7)grid.Children.Add(VoidCell());
+            var scroll=FlowUi.Id(new ScrollViewer{Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch},"CalendarScroll");
+            void ResizeMonth()
+            {
+                grid.MinHeight=weeks*(27+calendarHeights.Values.DefaultIfEmpty(0).Max());
+                grid.Height=Math.Max(grid.MinHeight,scroll.ActualHeight);
+            }
+            resizeCalendar=ResizeMonth;
+            scroll.SizeChanged+=(_,_)=>ResizeMonth();
+            ResizeMonth();
+            display.Children.Add(scroll);
         }
         else if(changedDates is null)
         {
             var table=FlowUi.Id(new StackPanel(),"SimpleRosterList");
+            var list=new DockPanel{MinWidth=175+types.Length*124+18};
             Grid Row(){var r=new Grid();r.ColumnDefinitions.Add(new(){Width=new(110)});r.ColumnDefinitions.Add(new(){Width=new(65)});foreach(var _ in types)r.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});return r;}
-            var header=Row();foreach(var (t,i) in new[]{"날짜","구분"}.Concat(types.Select(Label)).Select((t,i)=>(t,i))){var text=SimpleUi.Text(t,13,true);Grid.SetColumn(text,i);header.Children.Add(text);}table.Children.Add(header);
-            foreach(var day in days){var row=FlowUi.Id(Row(),"RosterRow_"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));dateElements[day.Date]=row;row.Focusable=true;var card=AppliedCard(day,s);row.Background=SimpleUi.Brush(card=="휴일"?"#FFF7F7":card=="토요일"?"#F6F9FF":"#FFFFFF");row.Children.Add(SimpleUi.Text(day.Date.ToString("MM.dd (ddd)"),13));var tag=FlowUi.Id(SimpleUi.Text(AppliedCard(day,s),12),"DayCard_"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));Grid.SetColumn(tag,1);row.Children.Add(tag);var hosts=new List<(ShiftType Type,StackPanel Host)>();foreach(var (type,index) in types.Select((t,i)=>(t,i))){var stack=new StackPanel();hosts.Add((type,stack));Grid.SetColumn(stack,index+2);row.Children.Add(stack);}refreshDates[day.Date]=()=>{foreach(var pair in hosts){RefreshHost(pair.Host,vm.Draft!.Cells.Where(c=>c.Date==day.Date&&s.ShiftTypes.FirstOrDefault(t=>t.Id==c.ShiftTypeId) is { } shift&&Label(shift)==Label(pair.Type)&&c.State is CellState.Shift or CellState.Unfilled));}};refreshDates[day.Date]();table.Children.Add(row);}display.Children.Add(new ScrollViewer{Content=table,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        }
-        var totals=draft.Cells.Where(c=>c.State==CellState.Shift&&c.WorkerId is not null).GroupBy(c=>c.WorkerId!).ToDictionary(g=>g.Key,g=>g.Count());int maximum=Math.Max(1,totals.Values.DefaultIfEmpty(0).Max());
-        foreach(var person in s.Workers.Where(w=>!w.Archived).OrderBy(w=>w.DisplayOrder))
-        {
-            int count=totals.GetValueOrDefault(person.Id);
-            if(countRows.TryGetValue(person.Id,out var existing))
+            var header=Row();header.Height=42;header.Background=SimpleUi.Tone("TableHeader");
+            foreach(var (t,i) in new[]{"날짜","구분"}.Concat(types.Select(Label)).Select((t,i)=>(t,i)))
+            {var text=SimpleUi.Copy(t,13,true);text.Margin=new(16,0,0,0);text.VerticalAlignment=VerticalAlignment.Center;text.Foreground=SimpleUi.Tone("TextSecondary");Grid.SetColumn(text,i);header.Children.Add(text);}
+            DockPanel.SetDock(header,Dock.Top);list.Children.Add(header);
+            foreach(var day in days)
             {
-                if(existing.Count!=count)existing.Text.Text=$"{person.Name}   {count}회";
-                existing.Fill.Width=existing.Track.ActualWidth*count/maximum;countRows[person.Id]=(existing.Text,existing.Track,existing.Fill,count);continue;
+                var suffix=day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+                var row=FlowUi.Id(Row(),"RosterRow_"+suffix);dateElements[day.Date]=row;row.Focusable=true;row.MinHeight=48;
+                var card=AppliedCard(day,s);row.Background=DaySurface(card);
+                var date=SimpleUi.Copy(day.Date.ToString("MM.dd (ddd)"),13,true);date.Margin=new(16,0,0,0);date.VerticalAlignment=VerticalAlignment.Center;date.Foreground=DayText(card);row.Children.Add(date);
+                var tag=FlowUi.Id(SimpleUi.Copy(card,12),"DayCard_"+suffix);tag.Margin=new(16,0,0,0);tag.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(tag,1);row.Children.Add(tag);
+                var hosts=new List<(ShiftType Type,StackPanel Host)>();
+                foreach(var (type,index) in types.Select((t,i)=>(t,i))){var stack=new StackPanel{Margin=new(14,3,6,3),VerticalAlignment=VerticalAlignment.Center};hosts.Add((type,stack));Grid.SetColumn(stack,index+2);row.Children.Add(stack);}
+                refreshDates[day.Date]=()=>{foreach(var pair in hosts){RefreshHost(pair.Host,vm.Draft!.Cells.Where(c=>c.Date==day.Date&&s.ShiftTypes.FirstOrDefault(t=>t.Id==c.ShiftTypeId) is { } shift&&Label(shift)==Label(pair.Type)&&c.State is CellState.Shift or CellState.Unfilled));}};
+                refreshDates[day.Date]();table.Children.Add(new Border{Child=row,BorderBrush=SimpleUi.Tone("BorderDefault"),BorderThickness=new(0,1,0,0)});
             }
-            var row=new Grid{Margin=new(0,8,0,8)};row.ColumnDefinitions.Add(new(){Width=new(110)});row.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
-            var text=FlowUi.Id(SimpleUi.Text($"{person.Name}   {count}회",13),"Count_"+person.Id);text.Margin=new(0);row.Children.Add(text);
-            var track=new Border{Height=8,Background=SimpleUi.Brush("#EEF0F3"),CornerRadius=new(4),VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,8,0)};var fill=new Border{Background=SimpleUi.Brush("#2447B8"),CornerRadius=new(4),HorizontalAlignment=HorizontalAlignment.Left};track.Child=fill;
-            var id=person.Id;track.SizeChanged+=(_,_)=>{if(countRows.TryGetValue(id,out var current)){int max=Math.Max(1,countRows.Values.Max(v=>v.Count));current.Fill.Width=current.Track.ActualWidth*current.Count/max;}};
-            Grid.SetColumn(track,1);row.Children.Add(track);countRows[id]=(text,track,fill,count);counts.Children.Add(row);
+            list.Children.Add(new ScrollViewer{Content=table,VerticalScrollBarVisibility=ScrollBarVisibility.Visible});
+            display.Children.Add(new ScrollViewer{Content=list,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
         }
+        UpdateCounts(draft,first,Name,changedDates is null);
         var shortages=RosterGuidance.Missing(draft);
-        var notices=new List<(RuleKind Kind,Button Row)>();
+        var warningItems=new List<UIElement>();
+        var notices=new List<(RuleKind Kind,Func<Button> Create)>();
+        var noticeIds=new HashSet<string>(StringComparer.Ordinal);
         Button Notice(RuleKind kind,string id,string text,string references,Action? action)
         {
             var key=(id,text,references);
@@ -271,13 +732,14 @@ public sealed class SimpleRosterPage : UserControl
         void Jump(DateOnly date,RosterCell? cell)
         {
             if(dateElements.TryGetValue(date,out var element)){element.BringIntoView();element.Focus();}
-            if(cell is not null)Edit(cell);
+            if(cell is not null)Edit(cell,focusEditor:false);
         }
         foreach(var shortage in shortages)
         {
             var target=shortage;var id="Violation_DAILY_STAFFING_"+target.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-            if(notices.Any(n=>System.Windows.Automation.AutomationProperties.GetAutomationId(n.Row)==id))id+="_"+target.ShiftId;
-            notices.Add((RuleKind.DailyStaffing,Notice(RuleKind.DailyStaffing,id,target.Message,target.ShiftId,()=>Jump(target.Date,vm.Draft?.Cells.FirstOrDefault(c=>c.Date==target.Date&&c.ShiftTypeId==target.ShiftId&&c.State==CellState.Unfilled)))));
+            if(!noticeIds.Add(id)){id+="_"+target.ShiftId;noticeIds.Add(id);}
+            notices.Add((RuleKind.DailyStaffing,()=>Notice(RuleKind.DailyStaffing,id,target.Message,target.ShiftId,
+                ()=>Jump(target.Date,vm.Draft?.Cells.FirstOrDefault(c=>c.Date==target.Date&&c.ShiftTypeId==target.ShiftId&&c.State==CellState.Unfilled)))));
         }
         var violations=(vm.Evaluation?.Violations??[]).Where(v=>!(shortages.Count>0&&v.Kind==RuleKind.DailyStaffing&&v.Cells.Any(c=>c.WorkerId is null))).ToArray();
         var focused=vm.LastEditedCell;
@@ -287,20 +749,20 @@ public sealed class SimpleRosterPage : UserControl
             var reference=v.Cells.FirstOrDefault(c=>dateElements.ContainsKey(c.Date));
             var date=v.Kind==RuleKind.Fairness?null:reference?.Date??v.Dates.Where(dateElements.ContainsKey).Select(d=>(DateOnly?)d).FirstOrDefault();
             var id="Violation_"+v.RuleId+"_"+(date??v.Dates.FirstOrDefault()).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-            if(notices.Any(n=>System.Windows.Automation.AutomationProperties.GetAutomationId(n.Row)==id))id+="_"+notices.Count;
-            notices.Add((v.Kind,Notice(v.Kind,id,RosterNoticeFormatter.Message(draft,v),string.Join("|",v.Cells),date is null?null:()=>Jump(date.Value,reference is null?null:vm.Draft?.Cells.FirstOrDefault(c=>c.Date==reference.Date&&c.WorkerId==reference.WorkerId&&c.ShiftTypeId==reference.ShiftTypeId)))));
+            if(!noticeIds.Add(id)){id+="_"+notices.Count;noticeIds.Add(id);}
+            notices.Add((v.Kind,()=>Notice(v.Kind,id,RosterNoticeFormatter.Message(draft,v),string.Join("|",v.Cells),
+                date is null?null:()=>Jump(date.Value,reference is null?null:vm.Draft?.Cells.FirstOrDefault(c=>c.Date==reference.Date&&c.WorkerId==reference.WorkerId&&c.ShiftTypeId==reference.ShiftTypeId)))));
         }
-        void AddGroups(IEnumerable<(RuleKind Kind,Button Row)> rows,Action<UIElement> add)
+        void AddGroups(IEnumerable<(RuleKind Kind,Func<Button> Create)> rows,Action<UIElement> add)
         {
             foreach(var group in rows.GroupBy(n=>RosterNoticeFormatter.GroupKey(n.Kind)))
             {
-                var heading=FlowUi.Id(SimpleUi.Text(RosterNoticeFormatter.GroupName(group.First().Kind),12,true),"NoticeGroup_"+group.Key);heading.Margin=new(6,8,0,2);heading.Foreground=SimpleUi.Brush("#5B6270");add(heading);foreach(var notice in group)add(notice.Row);
+                var heading=FlowUi.Id(SimpleUi.Text(RosterNoticeFormatter.GroupName(group.First().Kind),12,true),"NoticeGroup_"+group.Key);heading.Margin=new(6,8,0,2);heading.Foreground=SimpleUi.Tone("TextSecondary");add(heading);foreach(var notice in group)add(notice.Create());
             }
         }
         AddGroups(notices.Take(10),warningItems.Add);
         if(notices.Count>10){var more=new Expander{Header=$"나머지 {notices.Count-10}개 보기",FontSize=12,Margin=new(6,4,0,0)};more.Expanded+=(_,_)=>{if(more.Content is not null)return;var list=new StackPanel();AddGroups(notices.Skip(10),item=>{if(item is FrameworkElement {Parent:Panel parent})parent.Children.Remove(item);list.Children.Add(item);});more.Content=list;};warningItems.Add(more);}
         if(RosterGuidance.Hint(draft,shortages) is { } hint)warningItems.Add(FlowUi.Id(SimpleUi.Text(hint,13),"GenerationHint"));
-        if(vm.RecalculationRequired)warningItems.Add(Button("RetryRecalculation","저장 복구 재시도",()=>vm.RetryRecalculationAsync()));
         for(int i=warnings.Children.Count-1;i>=0;i--)if(!warningItems.Contains(warnings.Children[i]))warnings.Children.RemoveAt(i);
         for(int i=0;i<warningItems.Count;i++)
         {
@@ -308,23 +770,142 @@ public sealed class SimpleRosterPage : UserControl
             if(item is FrameworkElement {Parent:Panel parent})parent.Children.Remove(item);
             warnings.Children.Insert(i,item);
         }
-        warningSection.Visibility=warnings.Children.Count>0?Visibility.Visible:Visibility.Collapsed;warningSection.Header=$"확인할 항목 {notices.Count}개";if(vm.LastEditedCell is not null)warningSection.IsExpanded=true;
+        warningSection.Visibility=warnings.Children.Count>0?Visibility.Visible:Visibility.Collapsed;
+        warningSection.Header=$"확인할 항목 {notices.Count}개";
+        warningSection.Tag=notices.Count==1?warningItems.OfType<Button>().Single().Content:null;
+        if(vm.LastEditedCell is not null)warningSection.IsExpanded=true;
     }
-    private void Edit(RosterCell before)
+    private static TextBlock SharedName(string name)=>new()
     {
-        if(working||vm.Busy)return;editor.Children.Clear();editor.Children.Add(SimpleUi.Text($"{before.Date:M월 d일} 담당자 변경",16,true));
+        Text=name,FontSize=13,LineHeight=15,LineStackingStrategy=LineStackingStrategy.BlockLineHeight,
+        TextWrapping=TextWrapping.NoWrap,Foreground=SimpleUi.Tone("TextPrimary")
+    };
+
+    private static void FitSharedName(TextBlock text,double available)
+    {
+        const double normal=13,minimum=11;
+        var width=new System.Windows.Media.FormattedText(text.Text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch),normal,text.Foreground,
+            System.Windows.Media.VisualTreeHelper.GetDpi(text).PixelsPerDip).WidthIncludingTrailingWhitespace;
+        if(width<=0)return;
+        text.Width=available;
+        text.FontSize=Math.Clamp(Math.Floor(available*normal/width*2)/2,minimum,normal);
+        text.TextTrimming=width*text.FontSize/normal>available?TextTrimming.CharacterEllipsis:TextTrimming.None;
+    }
+
+    private IEnumerable<Button> CellButtons(DependencyObject parent)=>
+        LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()
+            .SelectMany(child=>child is Button {Tag:RosterCell} button?new[]{button}:CellButtons(child));
+
+    private void ClearEditor(){editingCell=null;editor.Children.Clear();}
+
+    private void ReturnToCell(RosterCell cell,int occurrence)
+    {
+        _=Dispatcher.InvokeAsync(()=>
+        {
+            if(!dateElements.TryGetValue(cell.Date,out var day))return;
+            var seats=CellButtons(day).ToArray();
+            var match=seats.Where(b=>b.Tag is RosterCell current&&current.Date==cell.Date&&current.ShiftTypeId==cell.ShiftTypeId&&current.TrackId==cell.TrackId&&current.WorkerId==cell.WorkerId)
+                .ElementAtOrDefault(occurrence);
+            var otherMember=cell.WorkerId is null||vm.Draft is null?null:SharedSeats.Partner(vm.Draft.Snapshot.Settings,cell.Date,cell.WorkerId);
+            FrameworkElement target=match??seats.FirstOrDefault(b=>b.Tag is RosterCell c&&c.ShiftTypeId==cell.ShiftTypeId&&c.TrackId==cell.TrackId&&c.WorkerId==otherMember)??day;
+            target.BringIntoView();target.Focus();
+        },DispatcherPriority.Input);
+    }
+
+    private void UpdateCounts(DraftRoster draft,DateOnly first,Func<string,string> name,bool reset)
+    {
+        var last=first.AddMonths(1).AddDays(-1);
+        var totals=draft.Cells.Where(cell=>cell.State==CellState.Shift&&cell.WorkerId is not null&&cell.Date>=first&&cell.Date<=last)
+            .GroupBy(cell=>cell.WorkerId!).ToDictionary(group=>group.Key,group=>group.Count());
+        if(reset)countPeople=draft.Snapshot.Settings.Workers.OrderBy(person=>person.DisplayOrder).ThenBy(person=>person.Id,StringComparer.Ordinal)
+            .Select(person=>(person,DisplayNames.EmploymentNote(person,first,last))).ToArray();
+        var people=countPeople.Where(item=>EmploymentPeriod.ShowInSummary(item.Person,first,last,totals.ContainsKey(item.Person.Id))).ToArray();
+        var visible=people.Select(item=>item.Person.Id).ToHashSet();
+        foreach(var id in countRows.Keys.Where(id=>!visible.Contains(id)).ToArray())
+        {
+            counts.Children.Remove(countRows[id].View);
+            countRows.Remove(id);
+        }
+        GridLength noteWidth=new(people.Any(person=>person.Note.Length>0)?64:0);
+        int maximum=Math.Max(1,totals.Values.DefaultIfEmpty(0).Max());
+        bool scaleChanged=countMaximum!=maximum;
+        countMaximum=maximum;
+        for(int index=0;index<people.Length;index++)
+        {
+            var (person,note)=people[index];
+            string id=person.Id;
+            int count=totals.GetValueOrDefault(id);
+            bool added=!countRows.TryGetValue(id,out var row);
+            if(row is null)
+            {
+                row=CreateCountRow(id,name(id),note,count);
+                countRows.Add(id,row);
+                counts.Children.Insert(index,row.View);
+            }
+            if(added||scaleChanged||row.Count!=count)row.Fill.Width=row.Track.ActualWidth*count/maximum;
+            if(row.Count!=count)row.Total.Text=$"{count}회";
+            if(row.NoteColumn.Width!=noteWidth)row.NoteColumn.Width=noteWidth;
+            row.Count=count;
+        }
+        peopleCount.Text=people.Length+"명";
+    }
+
+    private CountRow CreateCountRow(string id,string name,string note,int count)
+    {
+        var row=new Grid{MinHeight=36};
+        var noteColumn=new ColumnDefinition();
+        row.ColumnDefinitions.Add(new(){Width=new(68)});
+        row.ColumnDefinitions.Add(noteColumn);
+        row.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        row.ColumnDefinitions.Add(new(){Width=new(40)});
+        var label=FlowUi.Id(new TextBlock{Text=name,FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis,
+            ToolTip=name,VerticalAlignment=VerticalAlignment.Center},"CountName_"+id);
+        row.Children.Add(label);
+        if(note.Length>0)
+        {
+            var caption=FlowUi.Id(SimpleUi.Copy(note,10),"CountEmployment_"+id);
+            caption.Foreground=SimpleUi.Tone("TextSecondary");caption.VerticalAlignment=VerticalAlignment.Center;
+            Grid.SetColumn(caption,1);row.Children.Add(caption);
+        }
+        var track=new Border{Height=6,Background=SimpleUi.Tone("Track"),CornerRadius=new(3),
+            VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,4,0)};
+        var fill=new Border{Background=SimpleUi.Tone("Bar"),CornerRadius=new(3),HorizontalAlignment=HorizontalAlignment.Left};
+        track.Child=fill;Grid.SetColumn(track,2);row.Children.Add(track);
+        track.SizeChanged+=(_,_)=>{if(countRows.TryGetValue(id,out var current))
+            current.Fill.Width=current.Track.ActualWidth*current.Count/countMaximum;};
+        var text=FlowUi.Id(SimpleUi.Copy($"{count}회",13,true),"Count_"+id);
+        text.TextAlignment=TextAlignment.Right;text.VerticalAlignment=VerticalAlignment.Center;
+        Grid.SetColumn(text,3);row.Children.Add(text);
+        return new(row,text,noteColumn,track,fill){Count=count};
+    }
+
+    private void Edit(RosterCell before,bool focusEditor=true)
+    {
+        if(working||vm.Busy)return;
+        ClearEditor();editingCell=before;
+        editingOccurrence=dateElements.TryGetValue(before.Date,out var day)
+            ?CellButtons(day).Where(b=>Equals(b.Tag,before)).TakeWhile(b=>!ReferenceEquals(b.Tag,before)).Count():0;
+        editor.Children.Add(SimpleUi.Text($"{before.Date:M월 d일} 담당자 변경",16,true));
         if(vm.Confirmed is not null){editor.Children.Add(SimpleUi.Text("확정 해제 후 변경할 수 있습니다."));return;}
-        var people=vm.Draft!.Snapshot.Settings.Workers.Where(w=>!w.Archived).OrderBy(w=>w.DisplayOrder);
-        var person=FlowUi.Choice("EditWorker",people.Select(w=>(w.Id,w.Name)),before.WorkerId);person.MinWidth=170;editor.Children.Add(person);
-        editor.Children.Add(Button("ApplyCell","변경 저장",()=>vm.EditAsync(before,before with {WorkerId=FlowUi.Value(person),State=CellState.Shift,Origin=CellOrigin.Manual})));
-        editor.Children.Add(Button("RemoveCell","빈칸으로",()=>vm.EditAsync(before,before with {WorkerId=null,State=CellState.Unfilled,Origin=CellOrigin.Manual})));
+        var people=vm.Draft!.Snapshot.Settings.Workers;
+        var labels=WorkerLabels.For(people);
+        var person=FlowUi.Choice("EditWorker",people.Where(w=>!w.Archived).OrderBy(w=>w.DisplayOrder).Select(w=>(w.Id,labels[w.Id])),before.WorkerId);
+        person.MinWidth=170;editor.Children.Add(person);
+        void Cancel()
+        {
+            if(editingCell is not { } cell)return;
+            int occurrence=editingOccurrence;
+            ClearEditor();ReturnToCell(cell,occurrence);
+        }
+        async Task Save(RosterCell after)
+        {
+            int occurrence=editingOccurrence;
+            if(await vm.EditAsync(before,after)){ClearEditor();ReturnToCell(after,occurrence);}
+        }
+        editor.Children.Add(SimpleUi.Button("ApplyCell","변경 저장",()=>LastOperation=Run(()=>Save(before with {WorkerId=FlowUi.Value(person),State=CellState.Shift,Origin=CellOrigin.Manual}))));
+        editor.Children.Add(SimpleUi.Button("RemoveCell","빈칸으로",()=>LastOperation=Run(()=>Save(before with {WorkerId=null,State=CellState.Unfilled,Origin=CellOrigin.Manual}))));
+        editor.Children.Add(SimpleUi.Button("CancelCell","취소",Cancel));
+        if(focusEditor){editor.BringIntoView();person.Focus();}
     }
 }
-
-
-
-
-
-
-
-

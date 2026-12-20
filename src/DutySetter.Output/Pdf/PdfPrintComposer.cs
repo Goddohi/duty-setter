@@ -7,14 +7,33 @@ namespace DutySetter.Output.Pdf;
 /// <summary>Print presentation over the frozen OutputModel; never modifies roster/settings data.</summary>
 public static class PdfPrintComposer
 {
-    private sealed record NameUnit(string Text,bool Missing);
+    private sealed record NameUnit(string Text,bool Missing,IReadOnlyList<string>? SharedNames=null);
     private sealed record NameGroup(string Role,bool Leave,IReadOnlyList<NameUnit> Units);
-    private sealed record NameLine(string Role,bool StartsGroup,bool Leave,string Assigned,string Missing)
+    private sealed record NameLine(string Role,bool StartsGroup,bool Leave,string Assigned,string Missing,int SharedSeat=0)
     {
         public string Text=>Assigned+Missing;
     }
     private sealed record AppendixBlock(string? Heading,IReadOnlyList<string> Items);
     private sealed record AppendixSection(string Title,IReadOnlyList<AppendixBlock> Blocks);
+
+    private static List<NameLine[]> SplitCalendarLines(List<NameLine> lines,int capacity)
+    {
+        var sheets=new List<NameLine[]>();
+        for(int first=0;first<lines.Count;)
+        {
+            int end=Math.Min(first+capacity,lines.Count);
+            if(end<lines.Count&&lines[end].SharedSeat is >0)
+            {
+                int seatStart=end;
+                while(seatStart>first&&lines[seatStart-1].SharedSeat==lines[end].SharedSeat)seatStart--;
+                // Move a readable pair together to the next sheet when the current one has other rows.
+                if(seatStart>first)end=seatStart;
+            }
+            sheets.Add(lines.GetRange(first,end-first).ToArray());
+            first=end;
+        }
+        return sheets;
+    }
     public static IReadOnlyDictionary<string,string> Abbreviations(IReadOnlyList<OutputPerson> people,PdfNameMode mode)
     {
         var result=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -65,7 +84,16 @@ public static class PdfPrintComposer
     public static PdfPrintLayout Compose(OutputModel model,PdfPrintSettings settings)
     {
         if(model.Days.Count==0)throw new ArgumentException("출력할 날짜가 없습니다.");
-        var aliases=Abbreviations(model.People,settings.Names);using var fitter=new TextFitter();
+        var namedPeople=model.People;
+        if(settings.Form!=PdfForm.Person)
+        {
+            var known=namedPeople.Select(person=>person.Id).ToHashSet(StringComparer.Ordinal);
+            var calendarOnly=model.Days.SelectMany(day=>day.Entries)
+                .Where(entry=>entry.WorkerId is not null&&known.Add(entry.WorkerId))
+                .Select(entry=>new OutputPerson(entry.WorkerId!,entry.WorkerName));
+            namedPeople=namedPeople.Concat(calendarOnly).ToArray();
+        }
+        var aliases=Abbreviations(namedPeople,settings.Names);using var fitter=new TextFitter();
         var (width,height)=PageLayouter.PaperSize(settings.Paper,settings.Orientation);
         bool wall=settings.Form==PdfForm.Wall;double left=wall?48:30,right=left,top=wall?25.5:27,usable=width-left-right;
         var pages=new List<OutputPageData>();
@@ -123,10 +151,10 @@ public static class PdfPrintComposer
         var longHolidays=settings.Form==PdfForm.Person?[]:model.Days
             .Where(day=>fitter.Width(day.HolidayName,holidaySize)>(usable/7-23)*.99).ToArray();
         var longHolidayDates=longHolidays.Select(day=>day.Date).ToHashSet();
-        if(settings.Names==PdfNameMode.Surname)footer.Add("이름 약어: "+string.Join(" · ",model.People.Where(p=>p.Id!="__unfilled__").Select(p=>aliases[p.Id]+" = "+p.Name)));
+        if(settings.Names==PdfNameMode.Surname)footer.Add("이름 약어: "+string.Join(" · ",namedPeople.Where(p=>p.Id!="__unfilled__").Select(p=>aliases[p.Id]+" = "+p.Name)));
         if(wall&&model.Legend.Any(t=>labels[t.Id]!=t.Label))
             footer.Add("교대 기호: "+string.Join(" · ",legendItems.Select(item=>$"{item.Tag} {item.Caption}")));
-        if(settings.Form==PdfForm.Calendar)footer.Add("근무 횟수: "+string.Join(" · ",model.People.Where(p=>p.Id!="__unfilled__").Select(p=>p.Name+" "+model.Days.Sum(d=>model.ForPerson(d,p.Id).Count(e=>CountsFor(p,e)))+"회")));
+        if(settings.Form==PdfForm.Calendar)footer.Add("근무 횟수: "+string.Join(" · ",model.People.Where(p=>p.Id!="__unfilled__").Select(p=>p.CountName+" "+model.Days.Sum(d=>model.ForPerson(d,p.Id).Count(e=>CountsFor(p,e)))+"회")));
         if(settings.Form==PdfForm.Person)
         {
             var pairs=model.Days.SelectMany(d=>d.Entries).Where(e=>e.MemberIds.Count>1).Select(e=>string.Join("·",e.MemberIds.Select(id=>model.People.First(p=>p.Id==id).Name))).Distinct(StringComparer.Ordinal).ToArray();
@@ -177,6 +205,7 @@ public static class PdfPrintComposer
         List<NameLine> Lines(IReadOnlyList<NameGroup> groups,double size,double available)
         {
             var result=new List<NameLine>();
+            int sharedSeat=0;
             foreach(var group in groups)
             {
                 string assigned="",missing="";
@@ -184,12 +213,23 @@ public static class PdfPrintComposer
                 foreach(var unit in group.Units)
                 {
                     bool hasText=assigned.Length+missing.Length>0;
-                    if(hasText&&fitter.Width(assigned+missing+" "+unit.Text,size,wall)>available)
+                    if(hasText&&(unit.SharedNames is not null||fitter.Width(assigned+missing+" "+unit.Text,size,wall)>available))
                     {
                         result.Add(new(group.Role,firstLine,group.Leave,assigned,missing));
                         firstLine=false;
                         assigned=missing="";
                         hasText=false;
+                    }
+                    if(unit.SharedNames is { } names)
+                    {
+                        sharedSeat++;
+                        foreach(var name in names)
+                        foreach(var segment in fitter.Wrap(name,available,size,wall))
+                        {
+                            result.Add(new(group.Role,firstLine,group.Leave,segment,"",sharedSeat));
+                            firstLine=false;
+                        }
+                        continue;
                     }
                     if(fitter.Width(unit.Text,size,wall)>available)
                     {
@@ -222,7 +262,12 @@ public static class PdfPrintComposer
                     var units=g.OrderBy(e=>e.WorkerId is null).ToArray();
                     var label=hideWallTag?"":CellLabel(units[0]);
                     return new NameGroup(label,g.Key.Leave,units.Select((unit,index)=>
-                        new NameUnit(Name(unit)+(index+1<units.Length?",":""),unit.WorkerId is null)).ToArray());
+                    {
+                        var separator=index+1<units.Length?",":"";
+                        var names=unit.MemberIds.Count>1?unit.MemberIds.Select((id,part)=>
+                            (aliases.GetValueOrDefault(id)??"이름 확인")+(part+1==unit.MemberIds.Count?separator:"")).ToArray():null;
+                        return new NameUnit(Name(unit)+separator,unit.WorkerId is null,names);
+                    }).ToArray());
                 }).ToArray()).ToArray();
             double pad=wall?6:5,maxTagSize=wall?7.5:7;
             var tagWidth=groups.SelectMany(day=>day).Select(group=>fitter.Width(group.Role,maxTagSize,!wall)).DefaultIfEmpty(0).Max();
@@ -230,10 +275,10 @@ public static class PdfPrintComposer
             double available=column-pad*2-labelSpace;
             double memo=wall?8:3;
             double size=hideWallTag?16.5:wall?10.5:9;
-            double widestUnit=groups.SelectMany(day=>day).SelectMany(group=>group.Units).Select(unit=>fitter.Width(unit.Text,size,wall)).DefaultIfEmpty(0).Max();
+            double widestUnit=groups.SelectMany(day=>day).SelectMany(group=>group.Units)
+                .SelectMany(unit=>unit.SharedNames??[unit.Text]).Select(name=>fitter.Width(name,size,wall)).DefaultIfEmpty(0).Max();
             double widthPerPoint=widestUnit/size;
-            // Preserve shared seats as one line where possible. At the readable minimum
-            // the name can continue within the same dated cell or on its next sheet.
+            // Fit each person's name on its own line before wrapping at the readable minimum.
             const double minimumSize=7;
             double TagSize(double fontSize)=>Math.Min(maxTagSize,fontSize*.85);
             double Pitch(double fontSize)=>Math.Max(fontSize*1.25,tagWidth>0?TagSize(fontSize)+1:0);
@@ -247,7 +292,8 @@ public static class PdfPrintComposer
                 maximum=linesByDay.Max(lines=>lines.Count);
             }
             int linesPerPage=Capacity(size);
-            int pageCount=Math.Max(1,(maximum+linesPerPage-1)/linesPerPage);
+            var sheetsByDay=linesByDay.Select(lines=>SplitCalendarLines(lines,linesPerPage)).ToArray();
+            int pageCount=Math.Max(1,sheetsByDay.Max(sheets=>sheets.Count));
             double pitch=Pitch(size),tagSize=TagSize(size);
             for(int sheet=0;sheet<pageCount;sheet++)
             {
@@ -267,7 +313,7 @@ public static class PdfPrintComposer
                         string holiday=longHolidayDates.Contains(day.Date)?"휴일*":day.HolidayName;
                         Text(holiday,x+column-pad-fitter.Width(holiday,holidaySize),y+10,holidaySize,"#C0392B",key:key);
                     }
-                    var lines=linesByDay[index].Skip(sheet*linesPerPage).Take(linesPerPage).ToArray();
+                    var lines=sheet<sheetsByDay[index].Count?sheetsByDay[index][sheet]:[];
                     double baseline=y+dateHeight+Math.Max(size,tagWidth>0?tagSize:0)+4;
                     double blockX=x+pad;
                     if(wall&&lines.Length>0)
@@ -279,6 +325,14 @@ public static class PdfPrintComposer
                     for(int lineIndex=0;lineIndex<lines.Length;lineIndex++)
                     {
                         var line=lines[lineIndex];
+                        if(line.SharedSeat!=0)
+                        {
+                            bool starts=lineIndex==0||lines[lineIndex-1].SharedSeat!=line.SharedSeat;
+                            bool ends=lineIndex+1==lines.Length||lines[lineIndex+1].SharedSeat!=line.SharedSeat;
+                            double lineTop=baseline-(starts?size*.8:pitch*.75);
+                            double lineBottom=baseline+(ends?size*.15:pitch*.25);
+                            Rect(nameX-2.2,lineTop,.6,lineBottom-lineTop,"#8A919E");
+                        }
                         if(line.Role.Length>0&&(line.StartsGroup||lineIndex==0))
                         {
                             if(wall)Text(line.Role,blockX,baseline,tagSize,"#8A919E",key:key);
@@ -318,9 +372,11 @@ public static class PdfPrintComposer
             double longestLabel=model.Days.SelectMany(d=>d.Entries).Select(e=>fitter.Width(CellLabel(e),7,true)).DefaultIfEmpty(0).Max();
             double daySize=longestLabel>dayWidth-2?7*(dayWidth-2)*.98/longestLabel:7;
             double headerHeight=29,availableHeight=footerTop-tableStart-headerHeight;
+            const double noteFont=6.5,notePitch=8;
             var personRows=model.People.Select(person=>
             {
                 string name=aliases[person.Id];
+                var employment=person.EmploymentNote.Length==0?[]:fitter.Wrap(person.EmploymentNote,nameWidth-10,noteFont);
                 bool unfilled=person.Id=="__unfilled__";
                 var days=model.Days.Select(day=>
                 {
@@ -333,7 +389,8 @@ public static class PdfPrintComposer
                 }).ToArray();
                 double dayHeight=days.Max(day=>day.Lines.Length)*daySize*1.25+4;
                 double nameHeight=fitter.Wrap(name,nameWidth-10,7,true).Length*8.4+4;
-                return (Person:person,Name:name,Days:days,Height:Math.Max(22.5,Math.Max(dayHeight,nameHeight)));
+                if(employment.Length>0)nameHeight+=employment.Length*notePitch+2;
+                return (Person:person,Name:name,Employment:employment,Days:days,Height:Math.Max(22.5,Math.Max(dayHeight,nameHeight)));
             }).ToArray();
             for(int begin=0;begin<personRows.Length;)
             {
@@ -348,10 +405,12 @@ public static class PdfPrintComposer
                 for(int i=0;i<model.Days.Count;i++){var day=model.Days[i];double x=left+nameWidth+i*dayWidth;Rect(x,y,dayWidth,headerHeight,DayColor(day)=="#C0392B"?"#FDECEA":day.Date.DayOfWeek==DayOfWeek.Saturday?"#EAF0FC":"#F4F5F7","#E3E6EB",.4);Center(day.Date.Day.ToString(CultureInfo.InvariantCulture),x,y+12,dayWidth,8,DayColor(day),true);Center("일월화수목금토"[(int)day.Date.DayOfWeek].ToString(),x,y+24,dayWidth,6.75,DayColor(day));}
                 double countX=left+nameWidth+dayWidth*model.Days.Count;for(int i=0;i<=totalTypes.Count;i++){Rect(countX+i*countWidth,y,countWidth,headerHeight,"#F4F5F7","#E3E6EB",.4);Center(i==totalTypes.Count?"계":labels[totalTypes[i].Id],countX+i*countWidth,y+18,countWidth,7.5,bold:true);}
                 y+=headerHeight;
-                foreach(var (person,label,personDays,rowHeight) in rows)
+                foreach(var (person,label,employment,personDays,rowHeight) in rows)
                 {
                     var nameLines=fitter.Wrap(label,nameWidth-10,nameSize,true);
                     Rect(left,y,nameWidth,rowHeight,"#FFFFFF","#E3E6EB",.4);for(int line=0;line<nameLines.Length;line++)Text(nameLines[line],left+5,y+nameSize+4+line*nameSize*1.2,nameSize,bold:true);
+                    double noteStart=y+nameSize+4+(nameLines.Length-1)*nameSize*1.2+notePitch;
+                    for(int line=0;line<employment.Length;line++)Text(employment[line],left+5,noteStart+line*notePitch,noteFont,"#4A5160");
                     for(int i=0;i<model.Days.Count;i++)
                     {
                         var day=model.Days[i];double x=left+nameWidth+i*dayWidth;string key="p:"+person.Id+":"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);var (entries,lines)=personDays[i];
@@ -363,6 +422,12 @@ public static class PdfPrintComposer
                 }
                 Finish();
                 begin=end;
+            }
+            if(personRows.Length==0)
+            {
+                double y=Header();
+                Text("이 달에 표시할 근무자가 없습니다.",left,y+18,10);
+                Finish();
             }
         }
         int mainPages=pages.Count;

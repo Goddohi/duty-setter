@@ -10,6 +10,7 @@ public static class LocalSearch
         var protectedPattern = settings.Rules.Any(r => r.Enabled && r.Severity == Severity.Required && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength);
         var hardRules = settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required && r.Kind is not (RuleKind.DailyStaffing or RuleKind.Fairness or RuleKind.DayBalance)).Select(RosterEvaluator.CreateRule).ToArray();
         var rejectedMoves = new HashSet<string>(StringComparer.Ordinal);
+        var startingAssignments=request.QueueStarts.Select(start=>(start.Date,Track:(string?)start.TrackId,Worker:(string?)start.WorkerId)).ToHashSet();
         while (attempts < request.Budget.LocalMoves && state.Roster.Shifts.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
@@ -45,6 +46,8 @@ public static class LocalSearch
                 move = new([new(a, a with { WorkerId = id })]);
             }
             move = PatternCompletion.CompleteMove(state.Roster, move, ctx);
+            if(startingAssignments.Count>0&&move.Changes.Any(change=>change.Before is { } before&&
+                startingAssignments.Contains((before.Date,before.TrackId,before.WorkerId))))continue;
             var moveKey = string.Join(';', move.Changes.Select(c => $"{c.Before?.Date.DayNumber}:{c.Before?.WorkerId}:{c.Before?.ShiftTypeId}:{c.Before?.TrackId}>{c.After?.WorkerId}"));
             if (rejectedMoves.Contains(moveKey)) continue;
             if (move.Changes.Any(c => c.After is { State: CellState.Shift, WorkerId: { } id } after && (!EngineContext.Members(settings, new(after.Date, after.TrackId, after.ShiftTypeId!, 0)).Any(w => w.Id == id) || !EngineContext.Available(settings, settings.Workers.First(w => w.Id == id), new(after.Date, after.TrackId, after.ShiftTypeId!, 0))))) { rejectedMoves.Add(moveKey); continue; }

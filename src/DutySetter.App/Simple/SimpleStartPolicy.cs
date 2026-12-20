@@ -19,14 +19,21 @@ public static class SimpleStartPolicy
     }
     public static StartPositions Recommend(Settings settings,string month,StartPositions opening,IReadOnlySet<string>? changed=null)
     {
+        settings=SimpleSettingsMapper.ForSimpleMode(settings);
         var next=opening.QueueNext.ToDictionary(p=>p.Key,p=>p.Value);
         var days=DayResolver.ResolveMonth(month,settings);
         var plans=new List<QueuePlan>();
         foreach(var track in settings.Tracks.Where(t=>t.Form==TrackForm.Queue))
         {
-            var active=days.Where(d=>d.Tracks.Any(t=>t.TrackId==track.Id&&t.Demand.Any(v=>v.Required>0))).ToArray();if(active.Length==0)continue;
-            var first=active[0];var units=SimpleDutyEligibility.Units(settings,first.Date,track.Id,track.QueueShiftTypeId!);if(units.Count==0)continue;
-            plans.Add(new(track,units,first.Tracks.Single(t=>t.TrackId==track.Id).Demand.Sum(v=>v.Required),active.Select(d=>d.Date).ToHashSet()));
+            var active=days.Where(day=>day.Tracks.Any(t=>t.TrackId==track.Id&&t.Demand.Any(demand=>demand.Required>0))).ToArray();
+            foreach(var day in active)
+            {
+                var units=SimpleDutyEligibility.Units(settings,day.Date,track.Id,track.QueueShiftTypeId!);
+                if(units.Count==0)continue;
+                int needed=day.Tracks.Single(t=>t.TrackId==track.Id).Demand.Sum(demand=>demand.Required);
+                plans.Add(new(track,units,needed,active.Select(item=>item.Date).ToHashSet()));
+                break;
+            }
         }
         var used=new List<(QueuePlan Plan,IReadOnlyList<string> Unit)>();
         void Reserve(QueuePlan plan,int start){for(int i=0;i<Math.Min(plan.Needed,plan.Units.Count);i++)used.Add((plan,plan.Units[(start+i)%plan.Units.Count]));}

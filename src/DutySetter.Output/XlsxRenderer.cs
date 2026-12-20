@@ -70,10 +70,10 @@ public static class XlsxRenderer
         row = 4;
         foreach (var person in model.People)
         {
-            people.Cell(row, 1).Value = person.Name;
+            people.Cell(row, 1).Value = person.TableName;
             // The name column wraps too, including workers with no assignments this month.
             // Reserve a conservative 105pt inside the 21-character Excel column.
-            double h = Math.Max(18, fitter.Wrap(person.Name,105,9).Length * 12 + 4);
+            double h = Math.Max(18, fitter.Wrap(person.TableName,105,9).Length * 12 + 4);
             for (int d = 0; d < model.Days.Count; d++)
             {
                 var day = model.Days[d]; var entries = model.ForPerson(day, person.Id); var cell = people.Cell(row, d + 2);

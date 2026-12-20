@@ -47,7 +47,8 @@ public class CleanUsabilityTests
             w.UpdateLayout();var button=UiThread.Find<Button>(w,"RegenerateWithCurrentSettings");
             Assert.True(button.IsVisible&&button.ActualHeight>0&&PresentationSource.FromVisual(button) is not null);
             InputPolishTests.Capture(w,"QaSettingsBanner");
-            Assert.Contains("이 근무표를 만든 뒤 근무 설정이 바뀌었습니다.",VisibleText(w));string? asked=null;w.Roster.Confirm=message=>{asked=message;return false;};UiThread.Click(w,"RegenerateWithCurrentSettings");await page.LastOperation;Assert.Contains("수동 수정",asked);Assert.Contains("모든 칸",asked);Assert.Equal(before,JsonSerializer.Serialize(w.Roster.Draft!.Cells));
+            Assert.Contains("근무 설정이 변경됐습니다",VisibleText(w));Assert.Contains("현재 근무표에는 이전 설정이 적용돼 있습니다.",VisibleText(w));
+            string? asked=null;w.Roster.Confirm=message=>{asked=message;return false;};UiThread.Click(w,"RegenerateWithCurrentSettings");await page.LastOperation;Assert.Contains("수동 수정",asked);Assert.Contains("모든 칸",asked);Assert.Equal(before,JsonSerializer.Serialize(w.Roster.Draft!.Cells));
             w.Roster.Confirm=_=>true;UiThread.Click(w,"RegenerateWithCurrentSettings");await page.LastOperation;Assert.DoesNotContain(w.Roster.Draft!.Cells,c=>c.Origin==CellOrigin.Manual);Assert.Equal(I("A"),w.Roster.Draft.Cells.Single(c=>c.Date==D(1)).WorkerId);Assert.Equal("가상새A",w.Roster.Draft.Snapshot.Settings.Workers.Single(p=>p.Id==I("A")).Name);
         }finally{w.Close();}
     });
