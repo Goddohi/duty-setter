@@ -77,7 +77,7 @@ public class UiV2FourthReviewTests
             Assert.Equal(I("B"),Assert.Single(window.Roster.Draft!.Cells,cell=>cell.Date==D(1)).WorkerId);
             Assert.Equal(I("C"),window.Roster.Draft.EndPositions.QueueNext[mapped.TrackId]);
             Assert.Equal("이번 초안은 가상B부터",UiThread.Find<TextBlock>(window,"DraftNextTurn_"+mapped.TrackId).Text);
-            Assert.Equal("다시 만들기 기본값은 가상E",UiThread.Find<TextBlock>(window,"RegenerateNextTurn_"+mapped.TrackId).Text);
+            Assert.Equal("다시 만들기 기본값은 가상E",UiThread.Find<TextBlock>(window,"TurnDetails_"+mapped.TrackId).Text);
             Assert.True(await window.Roster.ConfirmAsync(),window.Roster.Message);
             Assert.True(await window.Roster.OpenMonthAsync("2027-01"),window.Roster.Message);
             Assert.Equal(I("C"),window.Roster.Positions!.QueueNext[mapped.TrackId]);
@@ -111,8 +111,8 @@ public class UiV2FourthReviewTests
             Assert.Equal(I("A"),draft.EndPositions.QueueNext[day.Id]);
             Assert.Equal(I("B"),draft.EndPositions.QueueNext[night.Id]);
             Assert.Equal("이번 초안은 가상A부터",UiThread.Find<TextBlock>(window,"DraftNextTurn_"+night.Id).Text);
-            Assert.Equal("선택한 가상B의 시작 차례를 유지하는 배정을 찾지 못했습니다.",
-                UiThread.Find<TextBlock>(window,"AdjustedNextTurn_"+night.Id).Text);
+            Assert.Contains("선택한 가상B의 시작 차례를 유지하는 배정을 찾지 못했습니다.",
+                Assert.IsType<string>(UiThread.Find<TextBlock>(window,"TurnDetails_"+night.Id).ToolTip));
         }
         finally { window.Close(); }
     });

@@ -40,7 +40,11 @@ public class CarryForwardTests
     {
         var s = Own(); var dec = Confirm(Generator.Generate(new("2026-12", s, OwnPositions)).Draft!);
         dec = dec with { Cells = dec.Cells.Select(c => c.Date.Day == 31 ? c with { WorkerId = I("E"), Origin = CellOrigin.Manual } : c).ToArray() };
-        var r = Generator.Generate(new("2027-01", January(s), History: [dec])); Assert.True(r.Recovery!.NeedsConfirmation); Assert.Equal(I("A"), r.Recovery.Suggested.QueueNext[I("week")]); Assert.Null(r.Draft);
+        var r = Generator.Generate(new("2027-01", January(s), History: [dec]));
+        Assert.True(r.Recovery!.NeedsConfirmation);
+        Assert.Equal(I("C"),r.Recovery.Suggested.QueueNext[I("week")]);
+        Assert.Equal(new QueueTurnDifference(I("C"),I("A")),r.Recovery.QueueTurnDifferences[I("week")]);
+        Assert.Null(r.Draft);
     }
     [Fact] public void T44_T45_DeferredMonthCarryRoundTripAndExpiry()
     {

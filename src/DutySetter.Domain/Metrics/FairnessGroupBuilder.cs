@@ -28,6 +28,7 @@ public static class FairnessGroupBuilder
     public static IReadOnlyList<string> ComparableMembers(FairnessGroup group, EvaluationContext ctx) => group.MemberWorkerIds.Where(id =>
     {
         var worker = ctx.Settings.Workers.First(w => w.Id == id);
-        return ctx.Days.Any(day => EmploymentPeriod.Contains(worker, day.Date) && day.Tracks.SelectMany(t => t.Demand).Any(d => d.Required > 0 && group.Demand.Any(x => x.TrackId == d.TrackId && x.ShiftTypeId == d.ShiftTypeId)));
+        return ctx.Days.Any(day => EmploymentPeriod.Contains(worker, day.Date) && worker.CanWorkOn(day.Date,ctx.Settings.WeekStart) &&
+            day.Tracks.SelectMany(t => t.Demand).Any(d => d.Required > 0 && group.Demand.Any(x => x.TrackId == d.TrackId && x.ShiftTypeId == d.ShiftTypeId)));
     }).ToArray();
 }

@@ -1,6 +1,8 @@
 using DutySetter.Domain.Model;
 using DutySetter.Domain.Calendar;
 using DutySetter.Domain.Rules;
+using DutySetter.Engine;
+using DutySetter.Engine.Sequential;
 namespace DutySetter.App.Simple;
 
 /// <summary>Static eligibility only. This is an opportunity bound, not a complete roster solver.</summary>
@@ -10,13 +12,17 @@ internal static class SimpleDutyEligibility
     {
         var track=s.Tracks.FirstOrDefault(t=>t.Id==trackId);
         var members=track is null?s.Workers.OrderBy(w=>w.DisplayOrder).ThenBy(w=>w.Id,StringComparer.Ordinal).Select(w=>w.Id):track.Form==TrackForm.Queue?track.QueueWorkerIds:track.PatternWorkerIds;
-        var hard=s.Rules.Where(r=>r.Enabled&&r.Severity==Severity.Required).ToArray();
-        bool leave=hard.Any(r=>r.Kind==RuleKind.Unavailable);
-        var allowed=hard.Select(r=>r.Params).OfType<AllowedWorkersParams>().Where(p=>p.ShiftTypeId==shiftId).ToArray();
-        var ids=members.Where(id=>s.Workers.FirstOrDefault(w=>w.Id==id) is {Archived:false} worker&&EmploymentPeriod.Contains(worker,date)&&(!leave||!worker.UnavailableDates.Contains(date))&&allowed.All(p=>p.WorkerIds.Contains(id))).ToArray();
+        var slot=new DutySetter.Engine.Ports.DemandSlot(date,trackId,shiftId,0);
+        var ids=members.Where(id=>s.Workers.FirstOrDefault(w=>w.Id==id) is { } worker&&EngineContext.Available(s,worker,slot)).ToArray();
         if(!SharedSeats.Enabled(s))return ids.Select(id=>(IReadOnlyList<string>)new[]{id}).ToArray();
         var eligible=ids.ToHashSet(StringComparer.Ordinal);
         return SharedSeats.Units(s,date,ids).Where(unit=>unit.All(eligible.Contains)).ToArray();
     }
     public static string Key(IReadOnlyList<string> unit)=>string.Join("|",unit.Order(StringComparer.Ordinal));
+
+    public static (IReadOnlyList<IReadOnlyList<string>> Units,int Seats) RotationUnits(Settings settings, ResolvedDay day,
+        PatternTrack track, string shift, int seats,IReadOnlyList<RosterCell>? held=null)
+    {
+        return FixedWeekdays.RotationSeats(settings,day,track,shift,seats,held??[]);
+    }
 }

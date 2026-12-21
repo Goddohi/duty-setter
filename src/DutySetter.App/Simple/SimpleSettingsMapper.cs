@@ -1,5 +1,6 @@
 using System.Globalization;
 using DutySetter.Domain.Model;
+using DutySetter.Domain.Rules;
 using DutySetter.Domain.Validation;
 using DutySetter.App.ViewModels;
 
@@ -162,7 +163,7 @@ public static class SimpleSettingsMapper
                 {
                     var members=inherited is null?workers:workers.Where(inherited.QueueWorkerIds.Contains).ToArray();
                     if(members.Length==0)throw new ArgumentException("이 순번에 참여하는 근무자가 없습니다.");
-                    tracks.Add(new(trackId,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],members,id,shift.Count,LeaveTurnPolicy.LoseTurn));usedTracks.Add(trackId);
+                    tracks.Add(new(trackId,Caption(card)+" "+LocalName(card.Day,shift.Name),Classes(card),TrackForm.Queue,[],[],members,id,shift.Count,inherited?.LeaveTurnPolicy??LeaveTurnPolicy.LoseTurn));usedTracks.Add(trackId);
                     next[trackId]=inherited is not null&&opening.QueueNext.TryGetValue(inherited.Id,out var pointer)&&members.Contains(pointer)
                         ?pointer:members[offset%members.Length];
                     offset+=shift.Count;
@@ -174,11 +175,12 @@ public static class SimpleSettingsMapper
             new("FAIRNESS",RuleKind.Fairness,rules.TotalBalance||rules.HolidayBalance||automaticAdjustment,Severity.Recommended,new NoParams()),
             new("UNAVAILABLE",RuleKind.Unavailable,true,Severity.Required,new NoParams()) };
         fixedRules.AddRange(ForSimpleMode(source).Rules.Where(r=>r.Kind==RuleKind.WorkRelation));
+        fixedRules.AddRange(RemapFixedWeekdays(source,tracks,types,mode!=source.ScheduleGrouping));
         foreach(var shift in types.Where(t=>t.ShortLabel=="야"||t.Name.Contains("야간"))) fixedRules.Add(new("simple-rest-"+shift.Id,RuleKind.ShiftSpecific,rules.NightRest,Severity.Required,new RestAfterShiftParams(shift.Id,1)));
         var candidate = source with { Tracks=tracks,ShiftTypes=types,Rules=fixedRules,Mode=automaticAdjustment?ScheduleMode.Fairness:ScheduleMode.Sequential,
             Carry=rules.TotalBalance||rules.HolidayBalance?CarryMode.Equalize:CarryMode.Continue,AdjustmentEnabled=automaticAdjustment,CorrectLeaveDaysNextMonth=false,
             Fairness=new(new(rules.TotalBalance,1),new(rules.HolidayBalance,1),new(automaticAdjustment,1),new(false,480)),FairnessCriteriaInitialized=true,
-            Staffing=StaffingMode.Exact,WeekStart=DayOfWeek.Sunday,
+            Staffing=StaffingMode.Exact,
             DayClasses=Enum.GetValues<DayClass>().Select(c=>new DayClassConfig(c,cards.Any(card=>Classes(card).Contains(c)&&card.Shifts.Count>0))).ToArray(),
             ScheduleGrouping=mode,PatternVersion=source.PatternVersion+1 };
         if(mode!=source.ScheduleGrouping)candidate=candidate with {DateExceptions=RemapGroupedExceptions(source,candidate)};
@@ -191,13 +193,58 @@ public static class SimpleSettingsMapper
         if(candidate.DateExceptions.Any(e=>e.TrackIds.Any(id=>tracks.All(t=>t.Id!=id))||e.Demand.Any(d=>types.All(t=>t.Id!=d.ShiftTypeId)||d.TrackId is { } tid&&tracks.Any(t=>t.Id==tid&&t.QueueShiftTypeId!=d.ShiftTypeId))))
             throw new ArgumentException("기존 날짜 예외가 사용하는 순번·근무 유형을 보존할 수 없습니다. 해당 예외를 정리한 뒤 근무 방식을 바꿔 주세요. 기존 저장본은 유지됩니다.");
 
-        return (candidate,new(new Dictionary<string,IReadOnlyDictionary<string,TrackPosition>>(),next,tracks.ToDictionary(t=>t.Id,t=>(IReadOnlyList<DeferredTurn>)(opening.QueueDeferred.GetValueOrDefault(t.Id)?.Where(d=>t.QueueWorkerIds.Contains(d.WorkerId)).ToArray()??[]))));
+        return (candidate,new(new Dictionary<string,IReadOnlyDictionary<string,TrackPosition>>(),next,tracks.ToDictionary(t=>t.Id,t=>(IReadOnlyList<DeferredTurn>)
+            (opening.QueueDeferred.GetValueOrDefault(t.Id)?.Where(d=>t.QueueWorkerIds.Contains(d.WorkerId)).ToArray()??[]))));
+    }
+
+    private static IEnumerable<RuleConfig> RemapFixedWeekdays(Settings source,IReadOnlyList<PatternTrack> tracks,IReadOnlyList<ShiftType> types,bool regrouping)
+    {
+        var rules=source.Rules.Where(r=>r.Params is FixedWeekdayParams);
+        if(!regrouping)return rules;
+        var result=new List<(RuleConfig Rule,PatternTrack Before,string Worker)>();
+        foreach(var rule in rules)
+        {
+            var fix=(FixedWeekdayParams)rule.Params;
+            var old=source.Tracks.Single(t=>t.Id==fix.TrackId);
+            var shift=source.ShiftTypes.Single(t=>t.Id==old.QueueShiftTypeId);
+            var worker=source.Workers.Single(w=>w.Id==fix.WorkerId).Name;
+            PatternTrack Target(DayOfWeek day,DayClass applied)
+            {
+                var choices=tracks.Where(t=>t.DayClasses.Contains(applied))
+                    .Select(t=>(Track:t,Shift:types.Single(s=>s.Id==t.QueueShiftTypeId))).ToArray();
+                var matches=choices.Where(t=>LocalName(SimpleDay.Weekday,t.Shift.Name)==LocalName(SimpleDay.Weekday,shift.Name)).ToArray();
+                if(matches.Length==0)matches=choices.Where(t=>t.Shift.ShortLabel==shift.ShortLabel).ToArray();
+                if(matches.Length==1&&matches[0].Track.QueueWorkerIds.Contains(fix.WorkerId))return matches[0].Track;
+                throw new ArgumentException($"{worker} 님 · {WeekdayText.Short(day)}요일 · 기존 {old.Name}의 고정 담당을 연결할 수 없습니다. 명단에서 이 고정을 확인한 뒤 일정 방식을 변경해 주세요.");
+            }
+            var scope=fix.DayClasses??old.DayClasses;
+            var targets=from day in fix.Days
+                        from dayClass in scope
+                        where dayClass==DayClass.Holiday||dayClass==FixedWeekdayRules.RegularClass(day)
+                        select (Day:day,Class:dayClass,Track:Target(day,dayClass).Id);
+            var groups=targets.GroupBy(item=>(item.Track,item.Day)).Select(group=>
+                (group.Key.Track,group.Key.Day,Classes:group.Select(x=>x.Class).Order().ToArray()))
+                .GroupBy(item=>(item.Track,Mask:item.Classes.Sum(c=>1<<(int)c))).ToArray();
+            foreach(var (group,index) in groups.Select((value,index)=>(value,index)))
+                result.Add((rule with {RuleId=index==0?rule.RuleId:$"{rule.RuleId}:{index}:{group.Key.Track}",
+                    Params=fix with {TrackId=group.Key.Track,Days=group.Select(x=>x.Day).ToArray(),DayClasses=group.First().Classes}},old,worker));
+            if(groups.Length==0)
+                throw new ArgumentException($"{worker} 님 · 기존 {old.Name}의 고정 담당 범위를 연결할 수 없습니다. 명단에서 고정을 확인한 뒤 일정 방식을 변경해 주세요.");
+        }
+        var conflict=FixedWeekdayRules.CapacityConflicts(source with {Tracks=tracks,ShiftTypes=types,
+            Rules=result.Select(x=>x.Rule).Concat(source.Rules.Where(r=>r.Kind==RuleKind.WorkRelation)).ToArray(),DateExceptions=[]}).FirstOrDefault();
+        if(conflict is not null)
+        {
+            var people=string.Join(" · ",result.Where(x=>conflict.Rules.Contains(x.Rule)).Select(x=>$"{x.Worker} 님 (기존 {x.Before.Name})"));
+            throw new ArgumentException($"{WeekdayText.Short(conflict.Day)}요일 고정 담당이 필요 인원 {conflict.Capacity}자리를 넘습니다. {people}. 명단에서 담당을 확인한 뒤 일정 방식을 변경해 주세요.");
+        }
+        return result.Select(x=>x.Rule);
     }
     private static IReadOnlyList<DateException> RemapGroupedExceptions(Settings old,Settings current)
     {
         return old.DateExceptions.Select(e=>{
             if(e.Kind==DateExceptionKind.Off)return e;
-            var day=DutySetter.Domain.Calendar.DayClassifier.Classify(e.Date,old.Holidays.Where(h=>!h.UserDeleted).Select(h=>h.Date).ToHashSet());
+            var day=DutySetter.Domain.Calendar.DayClassifier.Classify(e.Date,DutySetter.Domain.Calendar.DayResolver.HolidayDates(old));
             PatternTrack Target(string id)
             {
                 var track=old.Tracks.FirstOrDefault(t=>t.Id==id);var type=old.ShiftTypes.FirstOrDefault(t=>t.Id==track?.QueueShiftTypeId);
@@ -261,11 +308,30 @@ public static class SimpleSettingsMapper
     {
         if(string.IsNullOrWhiteSpace(name))throw new ArgumentException("날짜 이름을 입력하세요.");
         var old=s.Holidays.FirstOrDefault(h=>h.Date==date);
+        if(old?.Source==HolidaySource.Statutory&&!weekdayOverride)
+            throw new ArgumentException($"{date:M월 d일}에는 법정 공휴일 ‘{old.Name}’이 이미 있습니다. ‘{name.Trim()}’을 추가하려면 다른 날짜를 선택하세요.");
         var entry=old is null?new HolidayEntry(date,name.Trim(),HolidaySource.User,[],true,work):old with {Name=name.Trim(),UserModified=true,UserDeleted=work};
-        var day=weekdayOverride?DayClass.Weekday:DutySetter.Domain.Calendar.DayClassifier.Classify(date,s.Holidays.Where(h=>!h.UserDeleted).Select(h=>h.Date).ToHashSet());
+        var existing=s.DateExceptions.FirstOrDefault(e=>e.Date==date);
+        if(old?.Source==HolidaySource.Statutory&&existing is not null&&!DutySetter.Domain.Calendar.DayResolver.IsStatutoryCheckboxException(s,existing))
+            return s with {Holidays=s.Holidays.Select(h=>h.Date==date?entry:h).ToArray()};
+        var day=weekdayOverride?DayClass.Weekday:DutySetter.Domain.Calendar.DayClassifier.Classify(date,DutySetter.Domain.Calendar.DayResolver.HolidayDates(s));
         var tracks=s.Tracks.Where(t=>t.DayClasses.Contains(day)).Select(t=>t.Id).ToArray();
         if(work&&s.Tracks.Count>0&&tracks.Length==0)throw new ArgumentException("해당 날짜 종류의 근무를 먼저 설정하세요.");
-        return s with {Holidays=s.Holidays.Where(h=>h.Date!=date).Append(entry).OrderBy(h=>h.Date).ToArray(),DateExceptions=s.DateExceptions.Where(e=>e.Date!=date).Concat(work?[new DateException(date,DateExceptionKind.Work,tracks,[])]:[]).OrderBy(e=>e.Date).ToArray()};
+        return s with {Holidays=s.Holidays.Where(h=>h.Date!=date).Append(entry).OrderBy(h=>h.Date).ToArray(),DateExceptions=s.DateExceptions.Where(e=>e.Date!=date)
+            .Concat(work?[new DateException(date,DateExceptionKind.Work,tracks,[]){FromHolidayCheckbox=old?.Source==HolidaySource.Statutory&&weekdayOverride}]:[]).OrderBy(e=>e.Date).ToArray()};
+    }
+
+    public static Settings SetStatutoryHolidays(Settings settings,int year,bool useAsHoliday)
+    {
+        var statutory=settings.Holidays.Where(h=>h.Date.Year==year&&h.Source==HolidaySource.Statutory).ToDictionary(h=>h.Date);
+        return settings with
+        {
+            Holidays=settings.Holidays.Select(h=>statutory.ContainsKey(h.Date)&&h.UserDeleted==useAsHoliday
+                ?h with {UserDeleted=!useAsHoliday,UserModified=true}:h).ToArray(),
+            // The individual toggle used an empty weekday override. Drop that override only.
+            DateExceptions=settings.DateExceptions.Where(e=>!statutory.ContainsKey(e.Date)||
+                !DutySetter.Domain.Calendar.DayResolver.IsStatutoryCheckboxException(settings,e)).ToArray()
+        };
     }
 }
 

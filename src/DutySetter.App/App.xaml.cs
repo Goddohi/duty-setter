@@ -71,6 +71,8 @@ public partial class App : Application
         colors["CalendarSelectedText"] = highlightText;
         colors["CalendarHoverText"] = colors["CalendarSaturdayHoverText"] = colors["CalendarSundayHoverText"] = highlightText;
         colors["EmptyDateText"] = colors["HelpText"] = windowText;
+        colors["DatePopupHover"]=window;
+        colors["DatePopupSundayHeading"]=colors["DatePopupSaturdayHeading"]=windowText;
         colors["ChromeBorderThickness"] = new Thickness(1);
         colors["UiHighContrast"] = true;
         colors["AppScrollBar"] = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar));

@@ -21,6 +21,8 @@ public sealed class StructuralChecks : IRule
         foreach (var cell in roster.Shifts)
             if (cell.WorkerId is not { } id || !workers.TryGetValue(id, out var worker) || worker.Archived || !EmploymentPeriod.Contains(worker, cell.Date))
                 yield return Warn("EMPLOYMENT_PERIOD", [cell], $"[{cell.Date}] 입사·퇴사 기간 밖의 근무입니다.");
+            else if (!worker.CanWorkOn(cell.Date,ctx.Settings.WeekStart))
+                yield return Warn("UNAVAILABLE_WEEKDAY", [cell], $"[{cell.Date}] 근무할 수 없는 {(worker.CanWorkOn(cell.Date.DayOfWeek)?"주":"요일")}입니다.");
         foreach (var worker in RuleHistory.Timed(roster, ctx).GroupBy(x => x.Cell.WorkerId))
         {
             var a = worker.ToArray();

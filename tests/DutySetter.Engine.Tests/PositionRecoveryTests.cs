@@ -21,17 +21,28 @@ public class PositionRecoveryTests
         var p = EmptyPositions with { Map = changed.Workers.ToDictionary(w => w.Id, _ => (IReadOnlyDictionary<string, TrackPosition>)new Dictionary<string, TrackPosition> { [newTrack.Id] = new(0, 1) }) };
         var r = Generator.Generate(new("2027-01", changed, p, [dec])); Assert.Equal(GenerationStatus.OK, r.Status); Assert.Empty(r.Evaluation!.Violations);
     }
-    [Fact] public void T21_FairnessQueueDoesNotBlockOnSequentialPointerMismatch()
+    [Fact] public void FairnessUsesTheSameConfirmationForAStoredSequentialPointerMismatch()
     {
         var s = Own(); var dec = Confirm(Generator.Generate(new("2026-12", s, OwnPositions)).Draft!);
         dec = dec with { Cells = dec.Cells.Select(c => c.Date.Day == 31 ? c with { WorkerId = I("E"), Origin = CellOrigin.Manual } : c).ToArray() };
-        var r = Generator.Generate(new("2027-01", Fair(January(s)), History: [dec])); Assert.NotEqual(GenerationStatus.CONFIG_INVALID, r.Status); Assert.NotNull(r.Draft);
+        var nextSettings=Fair(January(s));
+        var r=Generator.Generate(new("2027-01",nextSettings,History:[dec]));
+        Assert.Equal(GenerationStatus.CONFIG_INVALID,r.Status);
+        Assert.Null(r.Draft);
+        var recovery=Assert.IsType<RecoveryResult>(r.Recovery);
+        Assert.Equal(I("C"),recovery.Suggested.QueueNext[I("week")]);
+        Assert.Equal(new QueueTurnDifference(I("C"),I("A")),recovery.QueueTurnDifferences[I("week")]);
+        Assert.NotNull(Generator.Generate(new("2027-01",nextSettings,recovery.Suggested,[dec])).Draft);
     }
     [Fact] public void T27_InconsistentSavedPointerNeedsConfirmation()
     {
         var s = Own(); var dec = Confirm(Generator.Generate(new("2026-12", s, OwnPositions)).Draft!);
         dec = dec with { EndPositions = dec.EndPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("E"), [I("sat")] = I("C") } } };
-        var r = Generator.Generate(new("2027-01", January(s), History: [dec])); Assert.True(r.Recovery!.NeedsConfirmation); Assert.Equal(I("C"), r.Recovery.Suggested.QueueNext[I("week")]);
+        var r=Generator.Generate(new("2027-01",January(s),History:[dec]));
+        Assert.True(r.Recovery!.NeedsConfirmation);
+        Assert.Equal(I("E"),r.Recovery.Suggested.QueueNext[I("week")]);
+        Assert.Equal(new QueueTurnDifference(I("E"),I("C")),r.Recovery.QueueTurnDifferences[I("week")]);
+        Assert.DoesNotContain(I("sat"),r.Recovery.QueueTurnDifferences.Keys);
     }
     [Fact] public void T23_PatternPositionCanBeRecoveredWithoutSavedState()
     {

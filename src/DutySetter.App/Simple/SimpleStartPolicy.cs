@@ -17,7 +17,8 @@ public static class SimpleStartPolicy
         string[] Pairs(Settings s)=>s.Rules.Where(r=>r.Enabled).Select(r=>r.Params).OfType<WorkRelationParams>().Where(p=>p.Relation==RelationKind.Together&&(track.QueueWorkerIds.Contains(p.WorkerA)||track.QueueWorkerIds.Contains(p.WorkerB))).Select(p=>string.Join("|",new[]{p.WorkerA,p.WorkerB}.Order(StringComparer.Ordinal))+"|"+p.From+"|"+p.To+"|"+p.SharedSlot).Order(StringComparer.Ordinal).ToArray();
         return Pairs(before).SequenceEqual(Pairs(after));
     }
-    public static StartPositions Recommend(Settings settings,string month,StartPositions opening,IReadOnlySet<string>? changed=null)
+    public static StartPositions Recommend(Settings settings,string month,StartPositions opening,IReadOnlySet<string>? changed=null,
+        IReadOnlyList<RosterCell>? dateLocks=null)
     {
         settings=SimpleSettingsMapper.ForSimpleMode(settings);
         var next=opening.QueueNext.ToDictionary(p=>p.Key,p=>p.Value);
@@ -28,10 +29,10 @@ public static class SimpleStartPolicy
             var active=days.Where(day=>day.Tracks.Any(t=>t.TrackId==track.Id&&t.Demand.Any(demand=>demand.Required>0))).ToArray();
             foreach(var day in active)
             {
-                var units=SimpleDutyEligibility.Units(settings,day.Date,track.Id,track.QueueShiftTypeId!);
-                if(units.Count==0)continue;
                 int needed=day.Tracks.Single(t=>t.TrackId==track.Id).Demand.Sum(demand=>demand.Required);
-                plans.Add(new(track,units,needed,active.Select(item=>item.Date).ToHashSet()));
+                var (units,seats)=SimpleDutyEligibility.RotationUnits(settings,day,track,track.QueueShiftTypeId!,needed,dateLocks);
+                if(units.Count==0)continue;
+                plans.Add(new(track,units,seats,active.Select(item=>item.Date).ToHashSet()));
                 break;
             }
         }

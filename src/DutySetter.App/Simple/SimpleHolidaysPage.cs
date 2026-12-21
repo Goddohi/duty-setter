@@ -67,9 +67,26 @@ public sealed class SimpleHolidaysPage : SimpleEditor
         var table=SimpleUi.Card(list);table.Padding=new(0);table.Margin=new(0);table.ClipToBounds=true;
         var root=new DockPanel();
         Body.Children.Remove(Heading);DockPanel.SetDock(Heading,Dock.Top);root.Children.Add(Heading);
+        var bulk=new WrapPanel{Margin=new(0,0,0,4),HorizontalAlignment=HorizontalAlignment.Right};
+        var bulkHint=FlowUi.Id(SimpleUi.Copy("직접 추가한 날짜는 그대로 유지됩니다.",12),"StatutoryBulkHint");
+        bulkHint.Foreground=SimpleUi.Tone("TextSecondary");bulkHint.VerticalAlignment=VerticalAlignment.Center;bulkHint.Margin=new(0,0,6,0);
+        bulk.Children.Add(bulkHint);
+        foreach(var (id,caption,enabled) in new[]{("StatutoryAllWork","올해 공휴일 모두 근무일로",false),("StatutoryAllHoliday","모두 휴일로",true)})
+        {
+            var button=SimpleUi.Button(id,caption,()=>Bulk(enabled));button.MinHeight=32;button.Margin=new(6,0,0,0);bulk.Children.Add(button);
+        }
+        DockPanel.SetDock(bulk,Dock.Top);root.Children.Add(bulk);
         DockPanel.SetDock(addCard,Dock.Top);root.Children.Add(addCard);
         root.Children.Add(table);Content=root;
+        SizeChanged+=(_,e)=>SetCompactHeight(e.NewSize.Height is >0 and <350);
         Render();Loading=false;
+    }
+    private void Bulk(bool enabled)
+    {
+        draft=SimpleSettingsMapper.SetStatutoryHolidays(draft,year,enabled);
+        Dirty();Render();
+        Session.Inform(draft.IgnoreStatutoryHolidays?"공휴일 제외 설정을 끄면 이 연도의 선택이 적용됩니다.":
+            enabled?$"{year}년 공휴일을 모두 휴일로 바꿨습니다.":$"{year}년 공휴일을 모두 근무일 기준으로 바꿨습니다.");
     }
     internal void SetCompactHeight(bool compact)
     {

@@ -46,6 +46,7 @@ public static class LocalSearch
                 move = new([new(a, a with { WorkerId = id })]);
             }
             move = PatternCompletion.CompleteMove(state.Roster, move, ctx);
+            if (move.Changes.Any(change => change.Before is { CountsAsFixed: true } or { FulfillsDeferredTurn: true } or { FixedReplacementFor: not null })) continue;
             if(startingAssignments.Count>0&&move.Changes.Any(change=>change.Before is { } before&&
                 startingAssignments.Contains((before.Date,before.TrackId,before.WorkerId))))continue;
             var moveKey = string.Join(';', move.Changes.Select(c => $"{c.Before?.Date.DayNumber}:{c.Before?.WorkerId}:{c.Before?.ShiftTypeId}:{c.Before?.TrackId}>{c.After?.WorkerId}"));

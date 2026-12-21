@@ -38,7 +38,7 @@ public static class RosterNoticeFormatter
         var s=draft.Snapshot.Settings;var groups=FairnessGroupBuilder.Build(s,draft.YearMonth);
         var raw=violation.MessageKo;int end=raw.IndexOf(']');var groupId=raw.StartsWith('[')&&end>0?raw[1..end]:null;
         var group=groups.FirstOrDefault(g=>g.GroupId==groupId)??groups.FirstOrDefault(g=>violation.WorkerIds.All(g.MemberWorkerIds.Contains));if(group is null)return null;
-        var ctx=new EvaluationContext(draft.YearMonth,s,s.Holidays.Where(h=>!h.UserDeleted).Select(h=>h.Date).ToHashSet(),DayResolver.ResolveMonth(draft.YearMonth,s),draft.Snapshot.OpeningPositions,[],draft.Snapshot.OpeningBaselines,groups);
+        var ctx=new EvaluationContext(draft.YearMonth,s,DayResolver.HolidayDates(s),DayResolver.ResolveMonth(draft.YearMonth,s),draft.Snapshot.OpeningPositions,[],draft.Snapshot.OpeningBaselines,groups);
         var metrics=FairnessMetrics.Calculate(new RosterView(draft.Cells),ctx,group,s.Carry==CarryMode.Equalize);if(metrics.Count<2)return null;
         string? type=s.ShiftTypes.FirstOrDefault(t=>raw.Contains("유형별:"+t.Id,StringComparison.Ordinal))?.Id;
         bool hours=raw.Contains("근무 시간",StringComparison.Ordinal),weekend=raw.Contains("주말·공휴일",StringComparison.Ordinal);

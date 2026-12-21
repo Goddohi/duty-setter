@@ -6,6 +6,13 @@ public static class Precheck
     {
         var ctx = request.Ctx; var s = EngineContext.ActiveSettings(ctx.Settings, request.ActiveRuleIds);
         var activeCtx = ctx with { Settings = s };
+        bool Available(Worker worker, DemandSlot slot)
+        {
+            var pin=request.PinnedAssignments.GetValueOrDefault(slot);
+            if(pin?.IsDateLocked==true)return pin.WorkerId==worker.Id;
+            return (pin is null||pin.WorkerId==worker.Id)&&EngineContext.Members(s,slot).Any(w=>w.Id==worker.Id)&&
+                EngineContext.Available(s,worker,slot);
+        }
         InfeasibilityReport Report(IEnumerable<string> rules, IEnumerable<DateOnly> dates, int need, int possible, string detail) =>
             new(Confidence.PROVEN, rules.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), dates.Distinct().Order().ToArray(), [], new(need, possible, detail), null, "이 설정으로는 불가능합니다.");
         var staffing = s.Rules.FirstOrDefault(r => r.Enabled && r.Kind == RuleKind.DailyStaffing && r.Severity == Severity.Required);
@@ -15,14 +22,16 @@ public static class Precheck
             {
                 ct.ThrowIfCancellationRequested();
                 var slots = day.ToArray(); var capacity = s.AllowMultipleShiftsPerDay ? s.MaxShiftsPerDay : 1;
-                var workers = s.Workers.Where(w => !w.Archived).OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
+                var lockedPeople=slots.Select(slot=>request.PinnedAssignments.GetValueOrDefault(slot)).Where(c=>c?.IsDateLocked==true)
+                    .Select(c=>c!.WorkerId).ToHashSet();
+                var workers = s.Workers.Where(w => !w.Archived||lockedPeople.Contains(w.Id)).OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
                 var clones = workers.SelectMany(w => Enumerable.Range(0, capacity).Select(i => (Worker: w, Index: i))).ToArray();
                 var owner = Enumerable.Repeat(-1, clones.Length).ToArray();
                 bool Match(int slot, HashSet<int> seen)
                 {
                     for (int j = 0; j < clones.Length; j++)
                     {
-                        if (seen.Contains(j) || !EngineContext.Members(s, slots[slot]).Any(w => w.Id == clones[j].Worker.Id) || !EngineContext.Available(s, clones[j].Worker, slots[slot])) continue;
+                        if (seen.Contains(j) || !Available(clones[j].Worker, slots[slot])) continue;
                         seen.Add(j);
                         if (owner[j] < 0 || Match(owner[j], seen)) { owner[j] = slot; return true; }
                     }
@@ -44,7 +53,11 @@ public static class Precheck
                         ct.ThrowIfCancellationRequested();
                         if (++visits > 20000) { cut = true; return false; }
                         if (i == slots.Length) return relations.All(r => r.CheckDayComplete(new PartialRoster(cells), day.Key, activeCtx).Allowed);
-                        foreach (var w in EngineContext.Members(s, slots[i]).Where(w => EngineContext.Available(s, w, slots[i])))
+                        if(request.PinnedAssignments.GetValueOrDefault(slots[i]) is {IsDateLocked:true} held)
+                        {
+                            cells.Add(held);bool found=Fill(i+1);cells.RemoveAt(cells.Count-1);return found;
+                        }
+                        foreach (var w in workers.Where(w => Available(w, slots[i])))
                         {
                             var c = EngineContext.Cell(slots[i], w.Id);
                             if (!EngineContext.CanAdd(cells, c, activeCtx) || relations.Any(r => !r.CanAssign(new PartialRoster(cells), new(c.Date, w.Id, c.ShiftTypeId!, c.TrackId), activeCtx).Allowed)) continue;

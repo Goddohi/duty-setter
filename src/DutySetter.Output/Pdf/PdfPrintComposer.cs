@@ -108,13 +108,13 @@ public static class PdfPrintComposer
         {
             if(entry.WorkerId is null)return "미배정";
             string name=entry.MemberIds.Count>0?string.Join("·",entry.MemberIds.Select(id=>aliases.GetValueOrDefault(id)??"이름 확인")):aliases.GetValueOrDefault(entry.WorkerId)??entry.WorkerName;
-            return entry.State==CellState.LeaveBlank?name+" (휴가)":name;
+            return entry.State==CellState.LeaveBlank?name+" (휴가)":entry.IsFixedWeekday?name+" (고정)":name;
         }
         bool CountsFor(OutputPerson person,OutputEntry entry)=>person.Id=="__unfilled__"?entry.State==CellState.Unfilled:entry.State==CellState.Shift;
         void Text(string text,double x,double baseline,double size,string color="#1B1F27",bool bold=false,string? key=null){if(text.Length>0)texts.Add(new(text,x,baseline,size,color,bold,key));}
         void Rect(double x,double y,double w,double h,string fill,string stroke="#FFFFFF",double line=0,double radius=0)=>rects.Add(new(x,y,w,h,fill,stroke,line,radius));
         void Center(string text,double x,double y,double w,double size,string color="#1B1F27",bool bold=false,string? key=null)=>Text(text,x+Math.Max(0,(w-fitter.Width(text,size,bold))/2),y,size,color,bold,key);
-        string DayColor(OutputDay day)=>day.HolidayName.Length>0||day.Date.DayOfWeek==DayOfWeek.Sunday?"#C0392B":day.Date.DayOfWeek==DayOfWeek.Saturday?"#2447B8":"#4A5160";
+        string DayColor(OutputDay day)=>day.HolidayName.Length>0&&!day.StatutoryNameOnly||day.Date.DayOfWeek==DayOfWeek.Sunday?"#C0392B":day.Date.DayOfWeek==DayOfWeek.Saturday?"#2447B8":"#4A5160";
         string TagColor(string label)=>label.StartsWith('저')?"#E7E0FF":label.StartsWith('야')?"#DCE8FB":"#FFE9C7";
         string TagInk(string label)=>label.StartsWith('저')?"#4B2FA8":label.StartsWith('야')?"#1F4AA8":"#7A4A00";
         var legendItems=model.Legend.Select(role=>
@@ -143,6 +143,7 @@ public static class PdfPrintComposer
         double headlineExtra=wall?(subtitles.Length-1)*11:(titles.Length-1)*24;
         double tableStart=top+(wall?56:58)+headlineExtra+(wall||appendixLegend?0:Math.Max(0,legendRows.Count-1)*15);
         var footer=new List<string>();
+        if(settings.Form==PdfForm.Person)footer.AddRange(model.Days.Where(day=>day.StatutoryNameOnly).Select(day=>$"{day.Date:M/d} {day.HolidayName}"));
         var shortageDetails=new List<string>();
         var appendix=new List<AppendixSection>();
         void AppendNotes(string title,IReadOnlyList<string> notes)=>appendix.Add(new(title,[new(null,notes)]));
@@ -265,7 +266,8 @@ public static class PdfPrintComposer
                     {
                         var separator=index+1<units.Length?",":"";
                         var names=unit.MemberIds.Count>1?unit.MemberIds.Select((id,part)=>
-                            (aliases.GetValueOrDefault(id)??"이름 확인")+(part+1==unit.MemberIds.Count?separator:"")).ToArray():null;
+                            (aliases.GetValueOrDefault(id)??"이름 확인")+
+                            (part+1==unit.MemberIds.Count?(unit.IsFixedWeekday?" (고정)":"")+separator:"")).ToArray():null;
                         return new NameUnit(Name(unit)+separator,unit.WorkerId is null,names);
                     }).ToArray());
                 }).ToArray()).ToArray();
@@ -306,7 +308,7 @@ public static class PdfPrintComposer
                     int index=slot-offset;double x=left+(slot%7)*column,y=head+weekdayHeight+(slot/7)*weekHeight+weekGap;
                     if(!wall)Rect(x,y,column,weekHeight,"#FAFBFC","#D5D9E0",.4);
                     if(index<0||index>=model.Days.Count)continue;var day=model.Days[index];string key="d:"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-                    if(!wall)Rect(x,y,column,weekHeight,day.HolidayName.Length>0||day.Date.DayOfWeek==DayOfWeek.Sunday?"#FFF6F5":day.Date.DayOfWeek==DayOfWeek.Saturday?"#F5F8FF":"#FFFFFF","#D5D9E0",.4);
+                    if(!wall)Rect(x,y,column,weekHeight,day.HolidayName.Length>0&&!day.StatutoryNameOnly||day.Date.DayOfWeek==DayOfWeek.Sunday?"#FFF6F5":day.Date.DayOfWeek==DayOfWeek.Saturday?"#F5F8FF":"#FFFFFF","#D5D9E0",.4);
                     Text(day.Date.Day.ToString(CultureInfo.InvariantCulture),x+pad,y+(wall?10:12),wall?8.25:9.75,DayColor(day),true,key);
                     if(day.HolidayName.Length>0)
                     {
@@ -381,7 +383,7 @@ public static class PdfPrintComposer
                 var days=model.Days.Select(day=>
                 {
                     var entries=model.ForPerson(day,person.Id);
-                    var parts=unfilled?entries.GroupBy(e=>e.ShiftTypeId).Select(g=>CellLabel(g.First())+(g.Count()>1?$"×{g.Count()}":"")):entries.Select(CellLabel);
+                    var parts=unfilled?entries.GroupBy(e=>e.ShiftTypeId).Select(g=>CellLabel(g.First())+(g.Count()>1?$"×{g.Count()}":"")):entries.Select(entry=>CellLabel(entry)+(entry.IsFixedWeekday?"·고정":""));
                     var lines=fitter.Wrap(string.Join("/",parts),dayWidth-2,daySize,true);
                     if(unfilled&&lines.Length*daySize*1.25+4>availableHeight)
                         lines=fitter.Wrap($"{entries.Count}자리*",dayWidth-2,daySize,true);
@@ -414,7 +416,7 @@ public static class PdfPrintComposer
                     for(int i=0;i<model.Days.Count;i++)
                     {
                         var day=model.Days[i];double x=left+nameWidth+i*dayWidth;string key="p:"+person.Id+":"+day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);var (entries,lines)=personDays[i];
-                        Rect(x,y,dayWidth,rowHeight,entries.Count==0?(day.HolidayName.Length>0||day.Date.DayOfWeek==DayOfWeek.Sunday?"#FFF6F5":day.Date.DayOfWeek==DayOfWeek.Saturday?"#F5F8FF":"#FFFFFF"):entries[0].State==CellState.LeaveBlank?OutputModel.NeutralColor:TagColor(entries[0].Label),"#E3E6EB",.4);
+                        Rect(x,y,dayWidth,rowHeight,entries.Count==0?(day.HolidayName.Length>0&&!day.StatutoryNameOnly||day.Date.DayOfWeek==DayOfWeek.Sunday?"#FFF6F5":day.Date.DayOfWeek==DayOfWeek.Saturday?"#F5F8FF":"#FFFFFF"):entries[0].State==CellState.LeaveBlank?OutputModel.NeutralColor:TagColor(entries[0].Label),"#E3E6EB",.4);
                         for(int line=0;line<lines.Length;line++)Center(lines[line],x,y+daySize+4+line*daySize*1.25,dayWidth,daySize,person.Id=="__unfilled__"?"#B4231A":"#1B1F27",true,key);
                     }
                     for(int i=0;i<=totalTypes.Count;i++){bool total=i==totalTypes.Count;int count=Count(person,total?null:totalTypes[i].Id);Rect(countX+i*countWidth,y,countWidth,rowHeight,total?"#F8F9FB":"#FFFFFF","#E3E6EB",.4);Center(count.ToString(CultureInfo.InvariantCulture),countX+i*countWidth,y+rowHeight*.65,countWidth,8,bold:total);}

@@ -48,7 +48,7 @@ public static class PageLayouter
                 Enumerable.Range(0, 7).Select(c => w * 7 + c - offset).Select(i => i >= 0 && i < model.Days.Count ? model.Days[i] : null).ToArray()).ToArray();
             double legendReserve = 10 + model.Legend.Sum(l => fitter.Wrap($"{l.Label} · {l.Name}", usable - 20, 8).Length * 10 + 3);
             double minimumWeekHeight = Math.Max(32, Math.Min(72, (bottom - y - 18 - legendReserve - 2) / weeks.Length));
-            string Entry(OutputEntry e) => e.State switch { CellState.Unfilled => "미배정", CellState.LeaveBlank => e.WorkerName + " · 휴가", _ => e.WorkerName };
+            string Entry(OutputEntry e) => e.State switch { CellState.Unfilled => "미배정", CellState.LeaveBlank => e.WorkerName + " · 휴가", _ => e.WorkerName+(e.IsFixedWeekday?" (고정)":"") };
             (int Columns, double Height) DayMeasure(OutputDay? day, double size)
             {
                 if (day is null) return (1, minimumWeekHeight);

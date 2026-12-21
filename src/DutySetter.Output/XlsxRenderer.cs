@@ -46,13 +46,21 @@ public static class XlsxRenderer
             {
                 var day = days[c]; var dateCell = calendar.Cell(row, c + 1); if (day is null) continue;
                 dateCell.Value = day.Date.ToDateTime(TimeOnly.MinValue); dateCell.Style.DateFormat.Format = "yyyy-mm-dd";
+                if(day.StatutoryNameOnly)
+                {
+                    dateCell.Clear(XLClearOptions.Contents);
+                    dateCell.CreateRichText().AddText(day.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+"\n")
+                        .SetFontSize(9);
+                    dateCell.GetRichText().AddText(day.HolidayName).SetFontSize(7);
+                    calendar.Row(row).Height=Math.Max(calendar.Row(row).Height,30);
+                }
                 Fill(dateCell, day.Working ? OutputModel.NeutralColor : OutputModel.OffColor);
                 for (int i = 0; i < count; i++)
                 {
                     var cell = calendar.Cell(row + 1 + i, c + 1);
                     if (i < day.Entries.Count)
                     {
-                        var e = day.Entries[i]; cell.Value = e.WorkerName + "\n" + e.ShiftName + (e.State == CellState.LeaveBlank ? " · 휴가" : "");
+                        var e = day.Entries[i]; cell.Value = e.WorkerName + "\n" + e.ShiftName + (e.State == CellState.LeaveBlank ? " · 휴가" : e.IsFixedWeekday ? " · 고정" : "");
                         Fill(cell, e.State == CellState.LeaveBlank ? OutputModel.NeutralColor : e.Color);
                         calendar.Row(row + 1 + i).Height = Math.Max(calendar.Row(row + 1 + i).Height, fitter.Wrap(cell.GetString(), 130, 9).Length * 12 + 4);
                     }
@@ -66,7 +74,16 @@ public static class XlsxRenderer
         if (row - 1 > 60) { calendar.PageSetup.FitToPages(1, 0); foreach (var after in breaks.SkipLast(1)) calendar.PageSetup.AddHorizontalPageBreak(after); }
         Header(people, model.Days.Count + 1); people.Column(1).Width = 21; people.Columns(2, model.Days.Count + 1).Width = 4.5;
         people.Cell(3, 1).Value = "근무자";
-        for (int d = 0; d < model.Days.Count; d++) { people.Cell(3, d + 2).Value = model.Days[d].Date.ToDateTime(TimeOnly.MinValue); people.Cell(3, d + 2).Style.DateFormat.Format = "dd"; }
+        for (int d = 0; d < model.Days.Count; d++)
+        {
+            var day=model.Days[d];var dateCell=people.Cell(3,d+2);
+            dateCell.Value=day.Date.ToDateTime(TimeOnly.MinValue);dateCell.Style.DateFormat.Format="dd";
+            if(!day.StatutoryNameOnly)continue;
+            dateCell.Clear(XLClearOptions.Contents);
+            var text=dateCell.CreateRichText();text.AddText(day.Date.Day.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\n").SetFontSize(9);
+            text.AddText(day.HolidayName).SetFontSize(7);
+            people.Row(3).Height=Math.Max(people.Row(3).Height,16+fitter.Wrap(day.HolidayName,22,7).Length*9);
+        }
         row = 4;
         foreach (var person in model.People)
         {
@@ -77,7 +94,7 @@ public static class XlsxRenderer
             for (int d = 0; d < model.Days.Count; d++)
             {
                 var day = model.Days[d]; var entries = model.ForPerson(day, person.Id); var cell = people.Cell(row, d + 2);
-                if (entries.Count > 0) cell.Value = string.Join("/", entries.Select(e => e.State == CellState.LeaveBlank ? "휴" : e.Label)); cell.Style.Font.FontSize = 7;
+                if (entries.Count > 0) cell.Value = string.Join("/", entries.Select(e => e.State == CellState.LeaveBlank ? "휴" : e.Label+(e.IsFixedWeekday?"·고정":""))); cell.Style.Font.FontSize = 7;
                 Fill(cell, entries.Count == 1 ? entries[0].State == CellState.LeaveBlank ? OutputModel.NeutralColor : entries[0].Color : entries.Count > 1 ? OutputModel.NeutralColor : day.Working ? "#FFFFFF" : OutputModel.OffColor);
                 cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 h = Math.Max(h, fitter.Wrap(cell.GetString(), 22, 7).Length * 10 + 4);

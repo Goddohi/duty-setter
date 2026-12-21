@@ -2,12 +2,12 @@ using DutySetter.Domain.Validation;
 
 namespace DutySetter.Engine;
 
-internal static class EngineContext
+public static class EngineContext
 {
     public static StartPositions EmptyPositions() => new(new SortedDictionary<string, IReadOnlyDictionary<string, TrackPosition>>(StringComparer.Ordinal),
         new SortedDictionary<string, string>(StringComparer.Ordinal), new SortedDictionary<string, IReadOnlyList<DeferredTurn>>(StringComparer.Ordinal));
     public static EvaluationContext Create(GenerateInput input, Settings settings, StartPositions positions, IReadOnlyList<FairnessGroupLedger> ledger) =>
-        new(input.YearMonth, settings, settings.Holidays.Where(h => !h.UserDeleted).Select(h => h.Date).ToHashSet(),
+        new(input.YearMonth, settings, DayResolver.HolidayDates(settings),
             DayResolver.ResolveMonth(input.YearMonth, settings), positions, (input.History ?? []).OrderBy(h => h.YearMonth, StringComparer.Ordinal).ToArray(), ledger, FairnessGroupBuilder.Build(settings, input.YearMonth));
     public static Demand Demand(EvaluationContext ctx) => new(ctx.Days.SelectMany(d => d.Tracks.SelectMany(t => t.Demand.SelectMany(q =>
         Enumerable.Range(0, q.Required).Select(i => new DemandSlot(d.Date, q.TrackId, q.ShiftTypeId, i))))).ToArray());
@@ -19,8 +19,8 @@ internal static class EngineContext
         return settings.Workers.Where(w => ids.Contains(w.Id) && !w.Archived && EmploymentPeriod.Contains(w, slot.Date))
             .OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
     }
-    public static bool EligibleForShift(Settings settings,Worker worker,DateOnly date,string shiftId,IReadOnlySet<string>? active=null) =>
-        !worker.Archived&&EmploymentPeriod.Contains(worker,date)&&!settings.Rules.Any(rule=>
+    public static bool EligibleForShift(Settings settings,Worker worker,DateOnly date,string shiftId,IReadOnlySet<string>? active=null,bool ignoreWeekday=false) =>
+        !worker.Archived&&EmploymentPeriod.Contains(worker,date)&&(ignoreWeekday||worker.CanWorkOn(date,settings.WeekStart))&&!settings.Rules.Any(rule=>
             rule.Enabled&&rule.Severity==Severity.Required&&(active is null||active.Contains(rule.RuleId))&&
             rule.Params is AllowedWorkersParams list&&list.ShiftTypeId==shiftId&&!list.WorkerIds.Contains(worker.Id));
 

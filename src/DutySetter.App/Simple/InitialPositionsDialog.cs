@@ -3,21 +3,26 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using DutySetter.App.Views;
 using DutySetter.Domain.Model;
+using DutySetter.Engine.Ports;
 namespace DutySetter.App.Simple;
 
 public static class InitialPositionsDialog
 {
     public static Task<StartPositions?> OpenAsync(Window owner,Settings settings,StartPositions opening,string month,
-        IReadOnlySet<string>? changed=null,StartPositions? savedOpening=null)=>
-        EditAsync(owner,settings,opening,month,changed,savedOpening,continuation:false);
+        IReadOnlySet<string>? changed=null,StartPositions? savedOpening=null,IReadOnlyList<RosterCell>? dateLocks=null,
+        IReadOnlyDictionary<string,QueueTurnDifference>? turnDifferences=null)=>
+        EditAsync(owner,settings,opening,month,changed,savedOpening,continuation:false,dateLocks,turnDifferences);
 
     public static Task<StartPositions?> ContinueAsync(Window owner,Settings settings,StartPositions opening,string month,
-        StartPositions? savedOpening=null)=>EditAsync(owner,settings,opening,month,null,savedOpening,continuation:true);
+        StartPositions? savedOpening=null,IReadOnlyList<RosterCell>? dateLocks=null,
+        IReadOnlyDictionary<string,QueueTurnDifference>? turnDifferences=null,IReadOnlySet<string>? changed=null)=>
+        EditAsync(owner,settings,opening,month,changed,savedOpening,continuation:true,dateLocks,turnDifferences);
 
     private static async Task<StartPositions?> EditAsync(Window owner,Settings settings,StartPositions opening,string month,
-        IReadOnlySet<string>? changed,StartPositions? savedOpening,bool continuation)
+        IReadOnlySet<string>? changed,StartPositions? savedOpening,bool continuation,IReadOnlyList<RosterCell>? dateLocks,
+        IReadOnlyDictionary<string,QueueTurnDifference>? turnDifferences)
     {
-        var basis=new MonthlyQueueBasis(settings,month);
+        var basis=new MonthlyQueueBasis(settings,month,dateLocks);
         var body=new StackPanel();
         var description=FlowUi.Id(SimpleUi.Copy(continuation
             ?"이 달에 이어갈 차례를 확인하세요. 변경한 차례는 이번 만들기에만 적용됩니다."
@@ -28,6 +33,7 @@ public static class InitialPositionsDialog
         foreach(var track in settings.Tracks.Where(t=>t.Form==TrackForm.Queue))
         {
             var queue=basis.Resolve(track,opening);
+            var difference=turnDifferences?.GetValueOrDefault(track.Id);
             var group=new StackPanel{Margin=new(0,0,0,12)};
             var row=new DockPanel();
             group.Children.Add(row);
@@ -41,16 +47,32 @@ public static class InitialPositionsDialog
                 var note=FlowUi.Id(SimpleUi.Copy(deferred,12),"RecoveryDebt_"+track.Id);
                 note.Foreground=SimpleUi.Tone("TextSecondary");note.Margin=new(0,4,0,0);group.Children.Add(note);
             }
+            if(difference is not null)
+            {
+                var comparison=$"저장한 차례 {basis.Label(difference.SavedWorkerId)} · 재계산 제안 {basis.Label(difference.RecalculatedWorkerId)}";
+                if(changed?.Contains(track.Id)==true&&queue.Next is { } recommended&&
+                    recommended!=difference.SavedWorkerId&&recommended!=difference.RecalculatedWorkerId)
+                    comparison+=$" · 조건 변경 후 권장 {basis.Label(recommended)}";
+                var detail=FlowUi.Id(SimpleUi.Copy(comparison,12),"RecoveryCarryDetail_"+track.Id);
+                detail.Foreground=SimpleUi.Tone("TextSecondary");detail.Margin=new(0,4,0,0);group.Children.Add(detail);
+            }
+            else if(savedOpening is not null)
+            {
+                var savedTurn=savedOpening.QueueNext.GetValueOrDefault(track.Id);
+                var detail=FlowUi.Id(SimpleUi.Copy($"저장한 차례 {(savedTurn is null?"미정":basis.Label(savedTurn))} · 이번 권장 시작 {(queue.Next is { } recommended?basis.Label(recommended):"없음")}",12),
+                    prefix+"BasisDetail_"+track.Id);
+                detail.Foreground=SimpleUi.Tone("TextSecondary");detail.Margin=new(0,4,0,0);group.Children.Add(detail);
+            }
             if(queue.Candidates.Count==0)
             {
-                row.Children.Add(FlowUi.Id(SimpleUi.Copy("이 달에 근무할 사람이 없습니다.",13),prefix+"NoCandidate_"+track.Id));
+                row.Children.Add(FlowUi.Id(SimpleUi.Copy(MonthlyQueueBasis.NoCandidate(queue),13),prefix+"NoCandidate_"+track.Id));
                 AddDeferredNote();
                 body.Children.Add(group);
                 continue;
             }
 
             var choice=FlowUi.Choice(prefix+"Next_"+track.Id,queue.Candidates.Select(person=>(person.Id,basis.CandidateLabel(queue,person))),queue.Next);
-            choice.Margin=new(0);choice.IsEnabled=changed is null||changed.Contains(track.Id);choices[track.Id]=(choice,queue.Next);
+            choice.Margin=new(0);choice.IsEnabled=continuation||changed is null||changed.Contains(track.Id)||difference is not null;choices[track.Id]=(choice,queue.Next);
             AutomationProperties.SetName(choice,label+(continuation?" 다음 차례":" 시작 차례"));
             var direct=FlowUi.Id(SimpleUi.Copy("직접 지정",12,true),"RecoveryDirect_"+track.Id);
             var reset=SimpleUi.Button("ResetRecoveryNext_"+track.Id,"되돌리기",()=>choice.SelectedValue=queue.Next);
@@ -64,6 +86,13 @@ public static class InitialPositionsDialog
                 DockPanel.SetDock(action,Dock.Right);row.Children.Add(action);
             }
             row.Children.Add(choice);
+            if(difference is not null&&queue.Candidates.Any(person=>person.Id==difference.RecalculatedWorkerId))
+            {
+                var use=SimpleUi.Button("UseCarryProposal_"+track.Id,"재계산 제안 사용",()=>choice.SelectedValue=difference.RecalculatedWorkerId);
+                use.SetResourceReference(FrameworkElement.StyleProperty,"GhostButton");
+                use.HorizontalAlignment=HorizontalAlignment.Left;use.Margin=new(0,4,0,0);
+                group.Children.Add(use);
+            }
 
             TextBlock? skip=null;
             var savedQueue=savedOpening is null||ReferenceEquals(savedOpening,opening)?queue:basis.Resolve(track,savedOpening);
@@ -84,12 +113,19 @@ public static class InitialPositionsDialog
                 direct.Visibility=reset.Visibility=overridden?Visibility.Visible:Visibility.Collapsed;
                 if(skip is not null)skip.Visibility=overridden&&!skipNote.FromSavedOrder?Visibility.Collapsed:Visibility.Visible;
                 firstAssignment.Text="";
-                if(worker is not null&&queue.FirstEligible.TryGetValue(worker,out var eligibleOn)&&eligibleOn!=queue.FirstAssignment)
+                if(worker is not null&&queue.FirstEligible.TryGetValue(worker,out var eligibleOn))
                 {
-                    var positions=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
-                    positions[track.Id]=worker;
-                    var actual=basis.Resolve(track,opening with {QueueNext=positions}).Next;
-                    if(actual is not null)firstAssignment.Text=$"{basis.Label(worker)}의 첫 배정 가능일은 {eligibleOn:M월 d일}입니다. 첫 배정은 {basis.Label(actual)}부터 시작합니다.";
+                    var person=queue.Candidates.First(p=>p.Id==worker);
+                    var weekdays=basis.WeekdayHint(queue,person);
+                    if(weekdays.Length>0)firstAssignment.Text=$"{weekdays.TrimStart(' ','·')} · {eligibleOn:M/d}부터";
+                    if(eligibleOn!=queue.FirstAssignment)
+                    {
+                        var positions=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
+                        positions[track.Id]=worker;
+                        var actual=basis.Resolve(track,opening with {QueueNext=positions}).Next;
+                        if(actual is not null)firstAssignment.Text+=(firstAssignment.Text.Length>0?" · ":"")+
+                            $"{basis.Label(worker)}의 첫 배정 가능일은 {eligibleOn:M월 d일}입니다. 첫 배정은 {basis.Label(actual)}부터 시작합니다.";
+                    }
                 }
                 firstAssignment.Visibility=firstAssignment.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             }

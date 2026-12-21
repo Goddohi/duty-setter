@@ -32,7 +32,11 @@ public class UiV2CaptureTests
             UiThread.Find<RadioButton>(window, "RelationTogether").IsChecked = true;
             UiThread.Find<ComboBox>(window, "RelationPartner").SelectedValue = I("B");
             await Capture(window, "TonalRelationModal");
+            var modal = UiThread.Find<Grid>(window, "AppModal");
+            var dismissed = new TaskCompletionSource();
+            modal.Unloaded += (_, _) => dismissed.TrySetResult();
             UiThread.Click(window, "ModalCancel");
+            await dismissed.Task.WaitAsync(TimeSpan.FromSeconds(3));
             window.Session.DiscardInputs();
 
             var store = new JsonStore(window.Session.Root);

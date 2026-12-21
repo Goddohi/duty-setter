@@ -16,6 +16,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private sealed record UiPreferences(int SchemaVersion, bool HideRetiredWorkers);
     public bool HideRetiredWorkers { get; private set; }
     public Settings Current { get; private set; } = DefaultSettings.Create();
+    private IReadOnlyList<PatternTrack> savedTracks=[];
     public StartPositions Positions { get; private set; } = new(new Dictionary<string, IReadOnlyDictionary<string, TrackPosition>>(), new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<DeferredTurn>>());
     public bool IsFirstRun { get; private set; } = true;
     public bool ReadOnly { get; private set; }
@@ -62,6 +63,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 var errors = SettingsValidator.ValidateStored(snapshot.Settings);
                 if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors.Select(i => i.MessageKo)));
                 Current = snapshot.Settings with { Holidays = HolidayCatalog.Merge(HolidayCatalog.BuiltIn(), snapshot.Settings.Holidays) };
+                savedTracks=Current.Tracks;
                 Positions = snapshot.OpeningPositions; IsFirstRun = false;changed=false;
             }
             catch (Exception ex) when (ex is InvalidDataException or NullReferenceException or ArgumentException)
@@ -106,8 +108,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             // Existing Step 2 snapshot is the atomic unit: settings and starting state cannot tear.
             var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
-            var committedPositions = CleanPositions(next.Tracks, Positions, previousTracks: Current.Tracks, clearLoseTurns: true);
+            var changedToLose=next.Tracks.Where(t=>t.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&
+                savedTracks.Any(old=>old.Id==t.Id&&old.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)).Select(t=>t.Id).ToHashSet();
+            var committedPositions = CleanPositions(next.Tracks, Positions, previousTracks: Current.Tracks, clearLeaveOnTracks: changedToLose);
             await store.SaveAsync("configuration.json", new RosterSnapshot(next, committedPositions, [], 0, new([], [])), ct);
+            savedTracks=next.Tracks;
             Current = next; Positions = committedPositions; changed = false; IsFirstRun = false; Message = "저장했습니다. 다시 실행해도 이 설정이 유지됩니다."; return true;
         }
         catch (OperationCanceledException) { Message = "저장을 취소했습니다. 직전 저장본은 유지됩니다."; return false; }
@@ -121,7 +126,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         if(ReadOnly||Busy)return false;
         var saved=new SettingsViewModel(Root);await saved.LoadAsync();
         if(saved.ReadOnly){Inform(saved.Message);return false;}
-        editor?.DiscardInputs();Current=saved.Current;Positions=saved.Positions;IsFirstRun=saved.IsFirstRun;changed=false;Message="저장하지 않은 입력을 버렸습니다.";Notify();return true;
+        editor?.DiscardInputs();Current=saved.Current;savedTracks=saved.savedTracks;Positions=saved.Positions;IsFirstRun=saved.IsFirstRun;changed=false;Message="저장하지 않은 입력을 버렸습니다.";Notify();return true;
     }
     private static Settings WithPatternDefaults(Settings settings)
     {
@@ -140,7 +145,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         var tracks = Current.Tracks.Select(t => t with { QueueWorkerIds = t.QueueWorkerIds.Where(x => x != id).ToArray(), PatternWorkerIds = t.PatternWorkerIds.Where(x => x != id).ToArray() }).Where(t => t.Form == TrackForm.Queue ? t.QueueWorkerIds.Count > 0 : t.PatternWorkerIds.Count > 0).ToArray();
         var ids = tracks.Select(t => t.Id).ToHashSet();
-        var rules = Current.Rules.Where(r => r.Params is not WorkRelationParams p || p.WorkerA != id && p.WorkerB != id).Select(r => r.Params is AllowedWorkersParams a ? r with { Params = a with { WorkerIds = a.WorkerIds.Where(x => x != id).ToArray() } } : r).Select(r => r.Params is DailyStaffingParams d ? r with { Params = d with { Demands = d.Demands.Where(x => x.TrackId is null || ids.Contains(x.TrackId)).ToArray() } } : r).ToArray();
+        var rules = Current.Rules.Where(r => r.Params is not WorkRelationParams p || p.WorkerA != id && p.WorkerB != id)
+            .Where(r => r.Params is not FixedWeekdayParams fixedDays || fixedDays.WorkerId != id && ids.Contains(fixedDays.TrackId))
+            .Select(r => r.Params is AllowedWorkersParams a ? r with { Params = a with { WorkerIds = a.WorkerIds.Where(x => x != id).ToArray() } } : r)
+            .Select(r => r.Params is DailyStaffingParams d ? r with { Params = d with { Demands = d.Demands.Where(x => x.TrackId is null || ids.Contains(x.TrackId)).ToArray() } } : r).ToArray();
         var p = CleanPositions(tracks, Positions, id, Current.Tracks);
         return Change(Current with { Workers = Current.Workers.Select(w => w.Id == id ? w with { Archived = true } : w).ToArray(), Tracks = tracks, Rules = rules,
             DateExceptions = Current.DateExceptions.Select(e => e with { TrackIds = e.TrackIds.Where(ids.Contains).ToArray(), Demand = e.Demand.Where(d => d.TrackId is null || ids.Contains(d.TrackId)).ToArray() }).Where(e => e.Kind == DateExceptionKind.Off || e.TrackIds.Count > 0 || tracks.Length == 0).ToArray() }, p);
@@ -162,7 +170,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         if(accepted&&track.Form==TrackForm.Pattern)patternDefaultsPrepared=true;
         return accepted;
     }
-    public static StartPositions CleanPositions(IReadOnlyList<PatternTrack> tracks, StartPositions original, string? removed = null, IReadOnlyList<PatternTrack>? previousTracks = null, bool clearLoseTurns = false)
+    public static StartPositions CleanPositions(IReadOnlyList<PatternTrack> tracks, StartPositions original, string? removed = null, IReadOnlyList<PatternTrack>? previousTracks = null, IReadOnlySet<string>? clearLeaveOnTracks = null)
     {
         string Next(PatternTrack track)
         {
@@ -176,7 +184,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             return track.QueueWorkerIds.FirstOrDefault() ?? "";
         }
         var queue = tracks.Where(t => t.Form == TrackForm.Queue).ToDictionary(t => t.Id, Next);
-        var debt = tracks.Where(t => t.Form == TrackForm.Queue).ToDictionary(t => t.Id, t => (IReadOnlyList<DeferredTurn>)(clearLoseTurns && t.LeaveTurnPolicy == LeaveTurnPolicy.LoseTurn ? [] : original.QueueDeferred.GetValueOrDefault(t.Id)?.Where(d => d.WorkerId != removed && t.QueueWorkerIds.Contains(d.WorkerId)).ToArray() ?? []));
+        var debt = tracks.Where(t => t.Form == TrackForm.Queue).ToDictionary(t => t.Id, t => (IReadOnlyList<DeferredTurn>)(original.QueueDeferred.GetValueOrDefault(t.Id)?
+            .Where(d => d.WorkerId != removed && t.QueueWorkerIds.Contains(d.WorkerId) &&
+                (clearLeaveOnTracks?.Contains(t.Id)!=true || d.Reason == DeferredReason.Weekday)).ToArray() ?? []));
         var map = original.Map.Where(p => p.Key != removed).ToDictionary(p => p.Key, p => (IReadOnlyDictionary<string, TrackPosition>)p.Value.Where(x => tracks.Any(t => t.Id == x.Key && t.Form == TrackForm.Pattern && t.PatternWorkerIds.Contains(p.Key))).ToDictionary(x => x.Key, x => x.Value));
         return new(map, queue, debt);
     }
