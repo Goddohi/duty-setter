@@ -128,15 +128,14 @@ public class UiV2FifthReviewTests
             var page=await Open(window,"2026-12");
             Assert.True(window.Roster.NeedsStartBasisReview);
             Assert.Equal("이번 초안은 가상C부터",UiThread.Find<TextBlock>(window,"DraftNextTurn_"+I("week")).Text);
-            Assert.Equal(expected is null?"저장한 차례 미정\n이번 권장 시작 없음":"저장한 차례 가상C\n이번 권장 시작 가상A",
-                UiThread.Find<TextBlock>(window,"ReviewStartBasis_"+I("week")).Text);
-            Assert.Equal(expected is null?"다시 만들기 기본값 없음":"다시 만들기 기본값은 가상A",
-                UiThread.Find<TextBlock>(window,"RegenerateNextTurn_"+I("week")).Text);
+            Assert.Equal(expected is null?"권장 없음":"권장 가상A",UiThread.Find<TextBlock>(window,"TurnDetails_"+I("week")).Text);
 
             foreach(var (button,prefix) in new[]{("ChangeNextPositions","Recovery"),("RegenerateWithCurrentSettings","Initial")})
             {
                 UiThread.Click(window,button);
                 await MonthlyQueueUiTests.WaitForDialog(window,page);
+                Assert.Equal(expected is null?"저장한 차례 가상C · 이번 권장 시작 없음":"저장한 차례 가상C · 이번 권장 시작 가상A",
+                    UiThread.Find<TextBlock>(window,prefix+"BasisDetail_"+I("week")).Text);
                 if(expected is null)
                 {
                     Assert.Equal("이 달에 근무할 사람이 없습니다.",UiThread.Find<TextBlock>(window,prefix+"NoCandidate_"+I("week")).Text);

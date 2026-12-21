@@ -7,9 +7,11 @@ public class DeferredFulfillmentRecoveryTests
     // QA follow-up: the debt fulfilled on Dec9 belongs to Dec8, not a previously consumed cycle.
     // QA S45/U09/T43-T44 require FirstSkippedDate/QueueIndexAtSkip FIFO and explicit confirmation.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void DeletedSecondFulfillmentRestoresItsOwnDebtAndFifo(bool openingDebt)
+    [InlineData(true,false)]
+    [InlineData(false,false)]
+    [InlineData(true,true)]
+    [InlineData(false,true)]
+    public void DeletedSecondFulfillmentCarriesItsOwnDebtOnlyIfStillUnpaid(bool openingDebt,bool workedLater)
     {
         var s = OnlyWeek(Own(), ["A", "B", "C"]);
         s = s with {
@@ -20,7 +22,11 @@ public class DeferredFulfillmentRecoveryTests
                 "C" => w with { UnavailableDates = Enumerable.Range(7, 25).Select(D).ToArray() },
                 _ => w
             }).ToArray(),
-            DateExceptions = openingDebt ? [new(D(2), DateExceptionKind.Off, [], [])] : []
+            DateExceptions =
+            [
+                ..(openingDebt?new[]{new DateException(D(2),DateExceptionKind.Off,[],[])}:[]),
+                ..Enumerable.Range(workedLater?11:10,workedLater?21:22).Select(day=>new DateException(D(day),DateExceptionKind.Off,[],[]))
+            ]
         };
         var opening = EmptyPositions with {
             QueueNext = new Dictionary<string, string> { [I("week")] = I(openingDebt ? "A" : "B") },
@@ -41,15 +47,19 @@ public class DeferredFulfillmentRecoveryTests
         var recovery = QueueStateRecovery.Recover("2027-01", January(s), [edited]);
         Assert.True(recovery.NeedsConfirmation);
         var restored = recovery.Suggested.QueueDeferred[I("week")];
-        Assert.Equal(new DeferredTurn(I("B"), D(8), 1), Assert.Single(restored, t => t.WorkerId == I("B")));
-        Assert.Collection(restored,
-            c => Assert.Equal(new DeferredTurn(I("C"), D(7), 2), c),
-            b => Assert.Equal(new DeferredTurn(I("B"), D(8), 1), b));
+        if(workedLater)
+        {
+            Assert.Contains(edited.Cells,c=>c.WorkerId==I("B")&&c.Date==D(10)&&!c.FulfillsDeferredTurn);
+            Assert.Equal(new DeferredTurn(I("C"),D(7),2),Assert.Single(restored));
+        }
+        else
+            Assert.Collection(restored,c=>Assert.Equal(new DeferredTurn(I("C"),D(7),2),c),
+                b=>Assert.Equal(new DeferredTurn(I("B"),D(8),1),b));
 
         // Supplying the reviewed suggestion represents explicit confirmation, not an expected-value oracle.
         var january = Generator.Generate(new("2027-01", January(s), recovery.Suggested, [edited]));
         Assert.NotNull(january.Draft);
         Assert.Contains(january.Draft!.Cells, c => c.Date == new DateOnly(2027, 1, 4) && c.WorkerId == I("C") && c.FulfillsDeferredTurn);
-        Assert.Contains(january.Draft.Cells, c => c.Date == new DateOnly(2027, 1, 5) && c.WorkerId == I("B") && c.FulfillsDeferredTurn);
+        Assert.Equal(!workedLater,january.Draft.Cells.Any(c=>c.Date==new DateOnly(2027,1,5)&&c.WorkerId==I("B")&&c.FulfillsDeferredTurn));
     }
 }

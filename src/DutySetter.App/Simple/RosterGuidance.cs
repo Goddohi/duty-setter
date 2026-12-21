@@ -90,7 +90,7 @@ public static class RosterGuidance
             if(!consumed)continue;
             var prefix=draft.Cells.Where(c=>c.State==CellState.Shift&&c.Date<=date&&!(c.Date==date&&unit.Contains(c.WorkerId!))).ToArray();
             var additions=unit.Select(id=>new RosterCell(date,id,shift,target.Id,CellState.Shift,CellOrigin.Generated)).ToArray();
-            var ctx=new EvaluationContext(draft.YearMonth,s,s.Holidays.Where(h=>!h.UserDeleted).Select(h=>h.Date).ToHashSet(),days,draft.Snapshot.OpeningPositions,[],draft.Snapshot.OpeningBaselines,[]);
+            var ctx=new EvaluationContext(draft.YearMonth,s,DayResolver.HolidayDates(s),days,draft.Snapshot.OpeningPositions,[],draft.Snapshot.OpeningBaselines,[]);
             var rules=required.Select(RosterEvaluator.CreateRule).ToArray();
             bool permitted=additions.All(cell=>{
                 var partial=new PartialRoster(prefix.Concat(additions.Where(other=>other.WorkerId!=cell.WorkerId)));

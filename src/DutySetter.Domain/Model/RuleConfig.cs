@@ -14,6 +14,7 @@ public record RuleConfig(string RuleId, RuleKind Kind, bool Enabled,
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ForbiddenNextParams), "ForbiddenNextParams")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(AllowedWorkersParams), "AllowedWorkersParams")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(WorkRelationParams), "WorkRelationParams")]
+[System.Text.Json.Serialization.JsonDerivedType(typeof(FixedWeekdayParams), "FixedWeekdayParams")]
 public abstract record RuleParams;
 
 public record NoParams : RuleParams;
@@ -35,6 +36,12 @@ public record RestAfterShiftParams(string ShiftTypeId, int RestDays) : RuleParam
 public record ForbiddenNextParams(string FromShiftTypeId, string ToShiftTypeId) : RuleParams;
 
 public record AllowedWorkersParams(string ShiftTypeId, IReadOnlyList<string> WorkerIds) : RuleParams;
+
+public record FixedWeekdayParams(string WorkerId, IReadOnlyList<DayOfWeek> Days, string TrackId) : RuleParams
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DayClass>? DayClasses { get; init; }
+}
 
 public record WorkRelationParams(RelationKind Relation, string WorkerA, string WorkerB,
                           DateOnly? From, DateOnly? To) : RuleParams

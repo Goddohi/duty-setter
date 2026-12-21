@@ -34,13 +34,14 @@ public static class Adjuster
                 foreach (var cell in view.Shifts.OrderByDescending(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ToArray())
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (cell.FulfillsDeferredTurn || !group.Demand.Any(d => d.TrackId == cell.TrackId && d.ShiftTypeId == cell.ShiftTypeId)) continue;
+                    if (cell.CountsAsFixed || cell.FixedReplacementFor is not null || cell.FulfillsDeferredTurn || !group.Demand.Any(d => d.TrackId == cell.TrackId && d.ShiftTypeId == cell.ShiftTypeId)) continue;
                     int Count(string id) => view.ForWorker(id).Count(c => group.Demand.Any(d => d.TrackId == c.TrackId && d.ShiftTypeId == c.ShiftTypeId));
                     if (Count(cell.WorkerId!) <= target.GetValueOrDefault(cell.WorkerId!)) continue;
                     var track = ctx.Settings.Tracks.FirstOrDefault(t => t.Id == cell.TrackId);
                     foreach (var id in group.MemberWorkerIds.Where(id => Count(id) < target.GetValueOrDefault(id)).OrderBy(Count).ThenBy(id => ctx.Settings.Workers.First(w => w.Id == id).DisplayOrder))
                     {
                         if (track?.Form == TrackForm.Queue && !track.QueueWorkerIds.Contains(id)) continue;
+                        if (!EngineContext.EligibleForShift(ctx.Settings, ctx.Settings.Workers.First(w => w.Id == id), cell.Date, cell.ShiftTypeId!)) continue;
                         var off = view.Cells.FirstOrDefault(c => c.Date == cell.Date && c.WorkerId == id && c.TrackId == cell.TrackId && c.State == CellState.PatternOff);
                         if (track?.Form == TrackForm.Pattern && off is null || view.ForDate(cell.Date).Any(c => c.WorkerId == id)) continue;
                         var changes = new List<CellChange> { new(cell, cell with { WorkerId = id, Origin = CellOrigin.Adjusted }) };

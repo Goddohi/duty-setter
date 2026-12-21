@@ -1,8 +1,26 @@
+using DutySetter.Engine.Sequential;
+
 namespace DutySetter.Engine;
 
 /// <summary>Re-evaluates existing cells without regenerating or moving any assignment.</summary>
 public static class RosterReview
 {
+    public static DraftRoster ChangeDateLock(DraftRoster draft,IReadOnlyList<RosterCell> seat,bool locked, IReadOnlyList<ConfirmedRoster> history)
+    {
+        var cells=draft.Cells.Select(cell=>seat.Contains(cell)?cell with {IsDateLocked=locked}:cell).ToArray();
+        return RecalculateTurns(draft with {Cells=cells},history);
+    }
+
+    public static DraftRoster RecalculateTurns(DraftRoster draft,IReadOnlyList<ConfirmedRoster> history,CancellationToken ct=default)
+    {
+        var settings=draft.Snapshot.Settings;
+        var opening=draft.Snapshot.OpeningPositions;
+        var input=new GenerateInput(draft.YearMonth,settings,opening,history,draft.Snapshot.Seed);
+        var ctx=EngineContext.Create(input,settings,opening,draft.Snapshot.OpeningBaselines);
+        var replay=QueueExpander.Recalculate(draft.Cells,ctx,draft.EndPositions,ct);
+        return draft with {Cells=replay.Cells,TurnEvents=replay.Events,EndPositions=replay.EndPositions};
+    }
+
     public static (DraftRoster Draft, EvaluationResult Evaluation) Evaluate(DraftRoster draft,
         IReadOnlyList<ConfirmedRoster> history, Settings? settings = null, bool rebase = false)
     {

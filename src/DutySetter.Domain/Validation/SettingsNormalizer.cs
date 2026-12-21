@@ -14,11 +14,16 @@ public static class SettingsNormalizer
 
     public static Settings Normalize(Settings settings) => settings with
     {
-        Workers = settings.Workers.Select(w => w with { Name = Text(w.Name), UnavailableDates = w.UnavailableDates.Distinct().Order().ToArray() }).ToArray(),
+        Workers = settings.Workers.Select(w => w with { Name = Text(w.Name), UnavailableDates = w.UnavailableDates.Distinct().Order().ToArray(),
+            AvailableDays = w.AvailableDays?.Order().ToArray() }).ToArray(),
         ShiftTypes = settings.ShiftTypes.Select(s => s with { Name = Text(s.Name), ShortLabel = Text(s.ShortLabel), Color = s.Color.ToUpperInvariant() }).ToArray(),
         Tracks = settings.Tracks.Select(t => t with { Name = Text(t.Name), DayClasses = t.DayClasses.Distinct().Order().ToArray(), PatternWorkerIds = t.PatternWorkerIds.Order(StringComparer.Ordinal).ToArray() }).ToArray(),
-        Rules = settings.Rules.Select(r => r.Params is AllowedWorkersParams p
-            ? r with { Params = p with { WorkerIds = p.WorkerIds.Order(StringComparer.Ordinal).ToArray() } } : r).OrderBy(r => r.RuleId, StringComparer.Ordinal).ToArray(),
+        Rules = settings.Rules.Select(r => r.Params switch
+        {
+            AllowedWorkersParams p => r with { Params = p with { WorkerIds = p.WorkerIds.Order(StringComparer.Ordinal).ToArray() } },
+            FixedWeekdayParams p => r with { Params = p with { Days = p.Days.Order().ToArray(),DayClasses=p.DayClasses?.Order().ToArray() } },
+            _ => r
+        }).OrderBy(r => r.RuleId, StringComparer.Ordinal).ToArray(),
         Holidays = Holidays.HolidayCatalog.Merge([], settings.Holidays),
         DayClasses = settings.DayClasses.OrderBy(d => d.Class).ToArray(),
         DateExceptions = settings.DateExceptions.Select(e => e.Kind == DateExceptionKind.Off ? e with { TrackIds = [], Demand = [] }

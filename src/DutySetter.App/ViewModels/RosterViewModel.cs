@@ -198,24 +198,44 @@ public sealed class RosterViewModel
         if (settings.Dirty && !await settings.SaveAsync()) { Inform(settings.Message); return false; }
         if (Recovery is null) { if (!await OpenMonthAsync(YearMonth)) return false; }
         if (!PositionsConfirmed && thisRun is null) { Inform("다음 차례와 지난달 빠진 차례 또는 패턴 시작 위치를 확인해 주세요."); return false; }
-        var start = new Simple.MonthlyQueueBasis(settings.Current, YearMonth).Resolve(thisRun ?? Positions!,preserveLeaveTurns:true);
+        var dateLocks=Draft?.Cells.Where(c=>c.IsDateLocked).ToArray()??[];
+        var start = new Simple.MonthlyQueueBasis(settings.Current, YearMonth,dateLocks).Resolve(thisRun ?? Positions!,preserveLeaveTurns:true);
         if (thisRun is not null)
         {
             var issues = SettingsValidator.ValidatePositions(settings.Current, start);
             if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
         }
-        if (Draft is not null && !Confirm(Confirmed is null
-            ? "기존 초안의 수동 수정 칸을 포함한 모든 칸을 덮어쓰고 다시 생성할까요?"
-            : "확정본을 해제하고 수동 수정 칸을 포함한 모든 칸을 덮어쓸까요? 후속 확정본의 기준도 다시 계산됩니다.")) return false;
+        if(Draft is { } current&&dateLocks.Length>0)
+        {
+            var settingsForGeneration=Simple.SimpleSettingsMapper.ForSimpleMode(settings.Current);
+            if(!DateLockUnits(dateLocks,current.Snapshot.Settings).SetEquals(DateLockUnits(dateLocks,settingsForGeneration)))
+            {
+                Inform("같이 근무 짝이 바뀐 확정 칸이 있습니다. 칸의 확정을 해제한 뒤 다시 만들기를 눌러 주세요.");
+                return false;
+            }
+        }
+        int lockedSeats=Draft is null?0:SharedSeats.Group(dateLocks,Draft.Snapshot.Settings).Count;
+        if(Draft is not null)
+        {
+            string overwrite=lockedSeats==0?"수동 수정 칸을 포함한 모든 칸을 덮어쓸까요?":
+                $"확정한 {lockedSeats}칸을 유지하고 나머지 칸을 다시 배정할까요?";
+            if(!Confirm(Confirmed is null?$"기존 초안의 {overwrite}":
+                $"월 전체 확정본을 해제합니다. {overwrite} 후속 확정본의 기준도 다시 계산됩니다."))return false;
+        }
         var seed = different && Draft is not null ? unchecked(Draft.Snapshot.Seed + 1) : DefaultSeed(YearMonth, settings.Current.SettingsVersion);
         Busy = true; generation = new(); var ct = generation.Token; Report = null; Inform("근무표 생성 중… 취소할 수 있습니다.");
         try
         {
-            var input = new GenerateInput(YearMonth, settings.Current, start, Prior(), seed, Budget);
+            var input = new GenerateInput(YearMonth, settings.Current, start, Prior(), seed, Budget){DateLocks=dateLocks};
             var result = await Task.Run(() => {var generated=GenerateOperation(input,Solver,ct);if(generated.Draft is { } draft)Simple.RosterGuidance.Prepare(draft);return generated;}, ct);
             ct.ThrowIfCancellationRequested();
             Status = result.Status; Report = result.Report;
             if (result.Draft is null) { Inform(string.Join("\n", result.Issues.Select(i => i.FieldPath + ": " + i.MessageKo))); return false; }
+            if(dateLocks.Any(held=>!result.Draft.Cells.Any(c=>c.IsDateLocked&&c.Date==held.Date&&c.TrackId==held.TrackId&&
+                c.ShiftTypeId==held.ShiftTypeId&&c.WorkerId==held.WorkerId)))
+            {
+                Inform("확정한 칸을 유지할 수 없어 이전 근무표를 보존했습니다.");return false;
+            }
             var changes = new Dictionary<string, object?> { [DraftPath(YearMonth)] = result.Draft };
             bool replacesConfirmation = Confirmed is not null;
             IReadOnlyList<ConfirmedRoster> following = [];
@@ -243,6 +263,10 @@ public sealed class RosterViewModel
         }
         finally { generation.Dispose(); generation = null; Busy = false; Changed?.Invoke(); }
     }
+
+    private static HashSet<(DateOnly Date,string? Track,string? Shift,string Members)> DateLockUnits(IReadOnlyList<RosterCell> cells,Settings settings) =>
+        SharedSeats.Group(cells,settings).Select(unit=>(unit[0].Date,unit[0].TrackId,unit[0].ShiftTypeId,
+            string.Join("|",unit.Select(c=>c.WorkerId).Order(StringComparer.Ordinal)))).ToHashSet();
     public async Task<bool> EditAsync(RosterCell? before, RosterCell? after)
     {
         if (Busy || ReadOnly || RecalculationRequired || Confirmed is not null || Draft is null) return false;
@@ -250,18 +274,51 @@ public sealed class RosterViewModel
             after.WorkerId is { } id && !Draft.Snapshot.Settings.Workers.Any(w => w.Id == id) ||
             after.ShiftTypeId is { } shift && !Draft.Snapshot.Settings.ShiftTypes.Any(s => s.Id == shift))) { Inform("이 달의 등록된 사람과 근무 유형을 선택해 주세요."); return false; }
         var cells = Draft.Cells.ToList();
-        if(before is not null){var unit=SharedSeats.Group(cells,Draft.Snapshot.Settings).FirstOrDefault(group=>group.Contains(before));if(unit is null)return false;foreach(var member in unit)cells.Remove(member);}
+        IReadOnlyList<RosterCell> previous=[];
+        if(before is not null)
+        {
+            var unit=SharedSeats.Group(cells,Draft.Snapshot.Settings).FirstOrDefault(group=>group.Contains(before));
+            if(unit is null)return false;
+            if(unit.Any(cell=>cell.IsDateLocked)){Inform("이 칸의 확정을 해제한 뒤 담당자를 바꿔 주세요.");return false;}
+            previous=unit;
+            foreach(var member in unit)cells.Remove(member);
+        }
         if (after is { State: CellState.Shift } && cells.Any(c => c.State == CellState.Shift && c.Date == after.Date && c.WorkerId == after.WorkerId && c.ShiftTypeId == after.ShiftTypeId))
         { Inform("같은 날짜·사람·유형의 근무는 중복 입력할 수 없습니다."); return false; }
-        var editedCell = after is null ? null : after with { Origin = CellOrigin.Manual };
-        if(editedCell is {State:CellState.Shift,WorkerId:{ } person} edited&&SharedSeats.Partner(Draft.Snapshot.Settings,edited.Date,person) is { } partner)
+        string? partner=after is {State:CellState.Shift,WorkerId:{ } person}?
+            SharedSeats.Partner(Draft.Snapshot.Settings,after.Date,person):null;
+        var workerIds=partner is null?new[]{after?.WorkerId}:new[]{after?.WorkerId,partner};
+        bool sameSeat=before is {State:CellState.Shift}&&after is {State:CellState.Shift}&&
+            before.Date==after.Date&&before.TrackId==after.TrackId&&before.ShiftTypeId==after.ShiftTypeId&&
+            previous.Select(c=>c.WorkerId).ToHashSet().SetEquals(workerIds);
+        RosterCell Edited(RosterCell cell,string? id)
+        {
+            var old=sameSeat?previous.First(c=>c.WorkerId==id):null;
+            return cell with {WorkerId=id,Origin=CellOrigin.Manual,IsFixedWeekday=old?.IsFixedWeekday==true,
+                FixedReplacementFor=old?.FixedReplacementFor,FulfillsDeferredTurn=old?.FulfillsDeferredTurn==true};
+        }
+        var editedCell=after is null?null:Edited(after,after.WorkerId);
+        if(editedCell is { } edited&&partner is not null)
         {
             if(cells.Any(c=>c.Date==edited.Date&&c.WorkerId==partner&&c.ShiftTypeId==edited.ShiftTypeId)){Inform("함께 근무할 상대가 이미 같은 근무에 배정되어 있습니다.");return false;}
-            cells.Add(edited with {WorkerId=partner});
+            cells.Add(Edited(edited,partner));
         }
         LastEditedCell=editedCell;
         if(editedCell is not null)cells.Add(editedCell);
         return await SaveEditedAsync(Draft with { Cells = cells.OrderBy(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ThenBy(c => c.ShiftTypeId, StringComparer.Ordinal).ToArray() });
+    }
+
+    public Task<bool> SetDateLockAsync(RosterCell selected,bool locked)
+    {
+        if(Busy||ReadOnly||RecalculationRequired||Confirmed is not null||Draft is not { } draft||selected.State!=CellState.Shift)
+            return Task.FromResult(false);
+        var unit=SharedSeats.Group(draft.Cells.Where(cell=>cell.Date==selected.Date),draft.Snapshot.Settings)
+            .FirstOrDefault(cells=>cells.Contains(selected));
+        if(unit is null)return Task.FromResult(false);
+        var updated=RosterReview.ChangeDateLock(draft,unit,locked,Prior());
+        LastEditedCell=updated.Cells.First(cell=>cell.Date==selected.Date&&cell.TrackId==selected.TrackId&&
+            cell.ShiftTypeId==selected.ShiftTypeId&&cell.WorkerId==selected.WorkerId);
+        return SaveEditedAsync(updated);
     }
     public async Task<bool> ApplyCurrentSettingsAsync()
     {
@@ -302,11 +359,13 @@ public sealed class RosterViewModel
         Busy = true; Changed?.Invoke();
         try
         {
-            var d = Draft;
+            var draft=Draft;
+            var prior=Prior();
+            var d=await Task.Run(()=>RosterReview.RecalculateTurns(draft,prior,ct),ct);
             var value = new ConfirmedRoster(d.YearMonth, d.Cells, d.Snapshot, d.EndPositions, d.Baselines, d.TurnEvents, violations, d.Output);
             var request = await NewRecalculationRequestAsync(ct);
             await store.SaveBatchAsync(new Dictionary<string, object?> { [RecalculationName] = request, [ConfirmedPath(YearMonth)] = value }, ct);
-            recalculationFrom = request.FromMonth; RecalculationRequired = true; Confirmed = value;
+            recalculationFrom = request.FromMonth; RecalculationRequired = true; Draft=d; Confirmed = value;
             history.RemoveAll(h => h.YearMonth == YearMonth); history.Add(value);
             await RecalculateFollowingAsync(ct); Inform("확정했습니다." + FollowingMessage()); return true;
         }

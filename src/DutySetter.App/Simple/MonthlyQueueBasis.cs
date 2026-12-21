@@ -4,12 +4,12 @@ using DutySetter.Domain.Rules;
 
 namespace DutySetter.App.Simple;
 
-internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
+internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IReadOnlyList<RosterCell>? held=null)
 {
     internal sealed record Queue(PatternTrack Track,IReadOnlyList<Worker> Candidates,string? Next,Worker? Skipped,
-        DateOnly? FirstAssignment,IReadOnlyDictionary<string,DateOnly> FirstEligible);
+        DateOnly? FirstAssignment,IReadOnlyDictionary<string,DateOnly> FirstEligible,bool FixedOnly);
 
-    private sealed record Availability(DateOnly? FirstAssignment,IReadOnlyDictionary<string,DateOnly> FirstEligible);
+    private sealed record Availability(DateOnly? FirstAssignment,IReadOnlyDictionary<string,DateOnly> FirstEligible,bool FixedOnly);
 
     private readonly DateOnly first=DayResolver.MonthStart(yearMonth);
     private readonly IReadOnlyDictionary<string,Worker> workers=settings.Workers.ToDictionary(worker=>worker.Id);
@@ -26,12 +26,12 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
         var candidates=people.Where(person=>available.FirstEligible.ContainsKey(person.Id)).ToArray();
         var current=opening.QueueNext.GetValueOrDefault(track.Id)??people.FirstOrDefault()?.Id;
         if(current is not null&&available.FirstEligible.TryGetValue(current,out var eligibleOn)&&eligibleOn==available.FirstAssignment)
-            return new(track,candidates,current,null,available.FirstAssignment,available.FirstEligible);
+            return new(track,candidates,current,null,available.FirstAssignment,available.FirstEligible,available.FixedOnly);
         var skipped=current is null?null:workers.GetValueOrDefault(current);
         int at=Array.FindIndex(people,person=>person.Id==current);
         var next=people.Skip(at+1).Concat(people.Take(at+1)).FirstOrDefault(person=>
             available.FirstEligible.TryGetValue(person.Id,out var date)&&date==available.FirstAssignment);
-        return new(track,candidates,next?.Id,skipped,available.FirstAssignment,available.FirstEligible);
+        return new(track,candidates,next?.Id,skipped,available.FirstAssignment,available.FirstEligible,available.FixedOnly);
     }
 
     private Availability Available(PatternTrack track)
@@ -40,20 +40,26 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
         days??=DayResolver.ResolveMonth(yearMonth,assignmentSettings.Value);
         var firstEligible=new Dictionary<string,DateOnly>(StringComparer.Ordinal);
         DateOnly? firstAssignment=null;
+        bool hasFixed=false,hasRotation=false;
         foreach(var day in days)
         {
             var demand=day.Tracks.FirstOrDefault(item=>item.TrackId==track.Id);
             if(demand is null)continue;
             foreach(var shift in demand.Demand.Where(shift=>shift.Required>0))
             {
-                var units=SimpleDutyEligibility.Units(assignmentSettings.Value,day.Date,track.Id,shift.ShiftTypeId);
+                var (units,seats)=SimpleDutyEligibility.RotationUnits(assignmentSettings.Value,day,track,shift.ShiftTypeId,shift.Required,held);
+                hasFixed|=seats<shift.Required;
+                hasRotation|=seats>0;
                 if(units.Count==0)continue;
                 firstAssignment??=day.Date;
                 foreach(var person in units.SelectMany(unit=>unit))firstEligible.TryAdd(person,day.Date);
             }
         }
-        return availability[track.Id]=new(firstAssignment,firstEligible);
+        return availability[track.Id]=new(firstAssignment,firstEligible,hasFixed&&!hasRotation);
     }
+
+    internal static string NoCandidate(Queue queue)=>queue.FixedOnly?
+        "고정 배정으로 이 달에 순번 자리가 없습니다.":"이 달에 근무할 사람이 없습니다.";
 
     public StartPositions Resolve(StartPositions opening,bool preserveLeaveTurns=false)
     {
@@ -63,9 +69,10 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
             var turn=Resolve(track,opening);
             if(turn.Next is not { } next||opening.QueueNext.GetValueOrDefault(track.Id)==next)continue;
             // Let the expander pass over unavailable turns when it needs to record leave debt.
-            if(preserveLeaveTurns&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst&&
-                opening.QueueNext.TryGetValue(track.Id,out var cursor)&&track.QueueWorkerIds.Contains(cursor)&&
-                settings.Rules.Any(rule=>rule.Enabled&&rule.Kind==RuleKind.Unavailable&&rule.Severity==Severity.Required))continue;
+            if(preserveLeaveTurns&&opening.QueueNext.TryGetValue(track.Id,out var cursor)&&track.QueueWorkerIds.Contains(cursor)&&
+                (track.QueueWorkerIds.Any(id=>workers.GetValueOrDefault(id)?.HasAvailabilityLimit==true) ||
+                 track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst&&
+                 settings.Rules.Any(rule=>rule.Enabled&&rule.Kind==RuleKind.Unavailable&&rule.Severity==Severity.Required)))continue;
             changed??=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value,StringComparer.Ordinal);
             changed[track.Id]=next;
         }
@@ -89,7 +96,18 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
         };
         string delayed=queue.FirstEligible[person.Id]!=queue.FirstAssignment
             ?$" · 첫 배정 가능 {queue.FirstEligible[person.Id]:M월 d일}":"";
-        return Label(person.Id)+period+delayed;
+        return Label(person.Id)+WeekdayHint(queue,person)+period+delayed;
+    }
+
+    public string WeekdayHint(Queue queue, Worker person)
+    {
+        var date=queue.FirstEligible[person.Id];
+        var partner=SharedSeats.Partner(assignmentSettings.Value,date,person.Id);
+        var other=partner is null?null:workers.GetValueOrDefault(partner);
+        if(!person.HasAvailabilityLimit&&other?.HasAvailabilityLimit!=true)return "";
+        var days=WeekdayText.Days.Where(day=>person.CanWorkOn(day)&&(other?.CanWorkOn(day)??true));
+        string cycle=person.BiweeklyStart is not null||other?.BiweeklyStart is not null?"격주 ":"";
+        return $" · {cycle}{WeekdayText.Label(days)}만 가능";
     }
 
     public string? SkipMessage(Queue queue)
@@ -115,8 +133,8 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth)
         if(turns.Count==0)return null;
         var deferred=turns.OrderBy(turn=>turn.FirstSkippedDate).ThenBy(turn=>turn.QueueIndexAtSkip).Select(turn=>
             $"{Label(turn.WorkerId)} ({turn.FirstSkippedDate:yyyy-MM-dd}, "+
-            (queue.Candidates.Any(person=>person.Id==turn.WorkerId)?"휴가·근무 불가)":"이번 달 근무 기간 없음)"));
-        string suffix=queue.Track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn?" — 차례를 넘깁니다.":
+            (turn.Reason==DeferredReason.Weekday?"근무 불가 요일)":queue.Candidates.Any(person=>person.Id==turn.WorkerId)?"휴가·근무 불가)":"이번 달 근무 기간 없음)"));
+        string suffix=queue.Track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&turns.All(turn=>turn.Reason==DeferredReason.Leave)?" — 차례를 넘깁니다.":
             turns.Any(turn=>queue.Candidates.Any(person=>person.Id==turn.WorkerId))?" — 근무할 수 있는 날 먼저 배정합니다.":
             " — 이 달 배정에는 포함하지 않습니다.";
         return $"지난달 빠진 차례 {turns.Count}건: "+string.Join(", ",deferred)+suffix;

@@ -104,7 +104,16 @@ public class GroupingRecheckTests
     [Fact] public void ManualLastSharedSeatACSuggestsBNotD()
     {
         var m=SimpleSettingsMapper.Write(Basic(4),EmptyPositions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Duty)],new(false,false,false));var s=m.Settings with {Rules=m.Settings.Rules.Append(Rule(RuleKind.WorkRelation,new WorkRelationParams(RelationKind.Together,I("A"),I("C"),null,null){SharedSlot=true},Severity.Required)).ToArray(),DateExceptions=Enumerable.Range(1,30).Select(d=>new DateException(D(d),DateExceptionKind.Off,[],[])).ToArray()};var track=s.Tracks[0];var p=m.Positions with {QueueNext=new Dictionary<string,string>{{track.Id,I("B")}}};var r=Generator.Generate(new("2026-12",s,p,Seed:42));Assert.NotNull(r.Draft);var c=Assert.Single(r.Draft.Cells,x=>x.State==CellState.Shift);var history=new ConfirmedRoster(r.Draft.YearMonth,[c with {WorkerId=I("A"),Origin=CellOrigin.Manual},c with {WorkerId=I("C"),Origin=CellOrigin.Manual}],r.Draft.Snapshot,r.Draft.EndPositions,r.Draft.Baselines,[],[],r.Draft.Output);
-        var recovery=QueueStateRecovery.Recover("2027-01",s with {DateExceptions=[]},[history]);Assert.True(recovery.NeedsConfirmation);Assert.Equal(I("B"),recovery.Suggested.QueueNext[track.Id]);var next=Generator.Generate(new("2027-01",s with {DateExceptions=[]},recovery.Suggested,[history],Seed:42));Assert.NotNull(next.Draft);Assert.Equal(I("B"),Assert.Single(next.Draft.Cells,x=>x.Date==new DateOnly(2027,1,1)&&x.State==CellState.Shift).WorkerId);
+        var current=s with {DateExceptions=[]};
+        var recovery=QueueStateRecovery.Recover("2027-01",current,[history]);
+        Assert.True(recovery.NeedsConfirmation);
+        Assert.Equal(I("D"),recovery.Suggested.QueueNext[track.Id]);
+        var proposal=recovery.QueueTurnDifferences[track.Id].RecalculatedWorkerId;
+        Assert.Equal(I("B"),proposal);
+        var accepted=recovery.Suggested with {QueueNext=new Dictionary<string,string>{{track.Id,proposal}}};
+        var next=Generator.Generate(new("2027-01",current,accepted,[history],Seed:42));
+        Assert.NotNull(next.Draft);
+        Assert.Equal(I("B"),Assert.Single(next.Draft.Cells,x=>x.Date==new DateOnly(2027,1,1)&&x.State==CellState.Shift).WorkerId);
     }
     [Theory][InlineData(0,3,"0|1|2,3","A","A","A")][InlineData(1,2,"0|1,2,3","A","B","A")][InlineData(2,2,"0,1|2,3","A","A","B")][InlineData(3,1,"0,1,2,3","A","B","C")]
     public Task FourScheduleModesShareExactlyOneQueue(int mode,int tracks,string classes,string sat,string sun,string mon)=>UiThread.Run(async()=>{

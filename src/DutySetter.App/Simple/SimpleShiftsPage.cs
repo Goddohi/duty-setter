@@ -13,6 +13,7 @@ public sealed class SimpleShiftsPage : SimpleEditor
     private sealed class Card(SimpleCard value,StackPanel panel){public SimpleCard Value=value;public StackPanel Panel=panel;public List<Inputs> Inputs=[]; public Dictionary<ShiftPreset,Button> ModeButtons {get;}=new();}
     private readonly List<Card> cards=[];
     private readonly CheckBox night,total,holiday;
+    private readonly CheckBox ignoreStatutory;
     private readonly ComboBox method,daily;
     private bool dailyChanged;
     private readonly Grid cardGrid=new();
@@ -57,11 +58,36 @@ public sealed class SimpleShiftsPage : SimpleEditor
         var dailyHelp=HelpHint.Create("HelpDailyWorkLimit","한 사람 하루 근무",
             "주간 07–15 후 같은 날 저녁 15–23 근무를 허용할지 정합니다. 1교대는 하루 한 번만, 2교대는 두 번까지입니다.");
         dailyHelp.Margin=new(4,2,0,0);methodRow.Children.Add(dailyHelp);
-        rulePanel.Children.Add(methodRow);var rulesCard=FlowUi.Id(SimpleUi.Card(rulePanel),"RulesCard");rulesCard.Padding=new(24,20,24,20);Body.Children.Add(rulesCard);
+        rulePanel.Children.Add(methodRow);
+        ignoreStatutory=Check("IgnoreStatutoryHolidays","공휴일은 휴일로 판단하지 않기",session.Current.IgnoreStatutoryHolidays);
+        ignoreStatutory.Margin=new(0);ignoreStatutory.SetResourceReference(StyleProperty,"HolidaySwitch");Watch(ignoreStatutory);
+        var statutoryOption=new StackPanel();
+        statutoryOption.Children.Add(SimpleUi.Copy("공휴일은 휴일로 판단하지 않기",14,true));
+        var statutoryNote=SimpleUi.Copy("공휴일만 휴일에서 제외합니다 (일요일, 직접 만든 휴일은 휴일입니다)",13);
+        statutoryNote.Foreground=SimpleUi.Tone("TextSecondary");statutoryOption.Children.Add(statutoryNote);
+        ignoreStatutory.Content=statutoryOption;
+        System.Windows.Automation.AutomationProperties.SetName(ignoreStatutory,"공휴일은 휴일로 판단하지 않기");
+        var statutoryCard=new Border{Child=ignoreStatutory,CornerRadius=new(10),Padding=new(12,6,12,6),Margin=new(0,6,0,0)};
+        void ShadeStatutory()=>statutoryCard.Background=SimpleUi.Tone(ignoreStatutory.IsChecked==true?"SelectionBackground":"SummarySurface");
+        ignoreStatutory.Checked+=(_,_)=>ShadeStatutory();ignoreStatutory.Unchecked+=(_,_)=>ShadeStatutory();
+        ShadeStatutory();rulePanel.Children.Add(statutoryCard);
+        ignoreStatutory.Checked+=(_,_)=>UpdateHolidayScope();ignoreStatutory.Unchecked+=(_,_)=>UpdateHolidayScope();
+        UpdateHolidayScope();
+        var rulesCard=FlowUi.Id(SimpleUi.Card(rulePanel),"RulesCard");rulesCard.Padding=new(24,16,24,16);Body.Children.Add(rulesCard);
         System.Windows.Automation.AutomationProperties.SetHelpText(method,
             "기존 상세 설정을 저장하면 표시된 교대·규칙·배정 방식으로 바뀝니다. 과거 확정 근무표는 유지됩니다.");
         cardGrid.SizeChanged+=(_,_)=>ArrangeCards();
         Loading=false;
+    }
+    private void UpdateHolidayScope()
+    {
+        foreach(var card in cards)
+        {
+            var heading=(DockPanel)card.Panel.Children[0];
+            var caption=(TextBlock)heading.Children[0];
+            if(SimpleSettingsMapper.Days(card.Value).Count==1&&card.Value.Day==SimpleDay.Holiday)
+                caption.Text=ignoreStatutory?.IsChecked==true?"일요일 · 직접 만든 휴일":"일요일 · 공휴일";
+        }
     }
     private void RenderCards(IReadOnlyList<SimpleCard> values)
     {
@@ -69,11 +95,11 @@ public sealed class SimpleShiftsPage : SimpleEditor
         foreach(var value in values)
         {
             var body=new StackPanel();var card=new Card(value,body);cards.Add(card);Render(card);
-            var border=SimpleUi.Card(body);border.Padding=new(18,20,18,20);border.MinHeight=348;
+            var border=SimpleUi.Card(body);border.Padding=new(18,14,18,14);border.MinHeight=318;
             if(values.Count==1){border.MaxWidth=560;border.HorizontalAlignment=HorizontalAlignment.Left;border.MinWidth=320;}
             cardGrid.Children.Add(border);
         }
-        ArrangeCards();
+        ArrangeCards();UpdateHolidayScope();
     }
 
     private void ArrangeCards()
@@ -107,7 +133,12 @@ public sealed class SimpleShiftsPage : SimpleEditor
     private static CheckBox Check(string id,string text,bool value)=>FlowUi.Id(new CheckBox{Content=text,IsChecked=value,Margin=new(0,4,20,8),MinHeight=24},id);
     private void Render(Card card)
     {
-        var panel=card.Panel;panel.Children.Clear();card.Inputs.Clear();card.ModeButtons.Clear();var heading=new DockPanel{Margin=new(0,0,0,16)};var hint=SimpleUi.Copy(SimpleSettingsMapper.Days(card.Value).Count>1?"함께 이어지는 순번":card.Value.Day==SimpleDay.Weekday?"월 – 금":card.Value.Day==SimpleDay.Saturday?"토":"일요일 · 공휴일",12);hint.Foreground=SimpleUi.Tone("TextSecondary");hint.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(hint,Dock.Right);heading.Children.Add(hint);heading.Children.Add(SimpleUi.Copy(SimpleSettingsMapper.Caption(card.Value),18,true));panel.Children.Add(heading);
+        var panel=card.Panel;panel.Children.Clear();card.Inputs.Clear();card.ModeButtons.Clear();var heading=new DockPanel{Margin=new(0,0,0,10)};var hint=SimpleUi.Copy(SimpleSettingsMapper.Days(card.Value).Count>1?"함께 이어지는 순번":card.Value.Day==SimpleDay.Weekday?"월 – 금":card.Value.Day==SimpleDay.Saturday?"토":"일요일 · 공휴일",12);hint.Foreground=SimpleUi.Tone("TextSecondary");hint.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(hint,Dock.Right);heading.Children.Add(hint);heading.Children.Add(SimpleUi.Copy(SimpleSettingsMapper.Caption(card.Value),18,true));panel.Children.Add(heading);
+        if(card.Value.Day==SimpleDay.Holiday&&SimpleSettingsMapper.Days(card.Value).Count==1)
+        {
+            FlowUi.Id(hint,"HolidayScope");
+            if(ignoreStatutory?.IsChecked==true)hint.Text="일요일 · 직접 만든 휴일";
+        }
         var modes=new UniformGrid{Columns=4,Margin=new(0,0,0,12)};
         foreach(var (preset,label) in new[]{(ShiftPreset.Three,"3교대"),(ShiftPreset.Two,"2교대"),(ShiftPreset.Duty,"당직"),(ShiftPreset.None,"없음")})
         {
@@ -122,7 +153,7 @@ public sealed class SimpleShiftsPage : SimpleEditor
             card.ModeButtons.Add(preset,b);b.Padding=new(3);b.Margin=new(0);b.FontSize=12;
             UiChrome.SetSelected(b,card.Value.Preset==preset);b.IsTabStop=card.Value.Preset==preset;modes.Children.Add(b);
         }
-        var modeRail=SimpleUi.Segments(modes.Children.OfType<Button>().ToArray().Select(b=>{modes.Children.Remove(b);return b;}).ToArray());modeRail.Margin=new(0,0,0,16);panel.Children.Add(modeRail);
+        var modeRail=SimpleUi.Segments(modes.Children.OfType<Button>().ToArray().Select(b=>{modes.Children.Remove(b);return b;}).ToArray());modeRail.Margin=new(0,0,0,10);panel.Children.Add(modeRail);
         foreach(var (shift,index) in card.Value.Shifts.Select((v,i)=>(v,i)))
         {
             var line=new DockPanel{MinHeight=44,Margin=new(0,2,0,2)};
@@ -171,7 +202,18 @@ public sealed class SimpleShiftsPage : SimpleEditor
     protected override bool Apply()
     {
         var values=CaptureCards();
-        var mapped=SimpleSettingsMapper.Write(Session.Current,Session.Positions,values,new(night.IsChecked==true,total.IsChecked==true,holiday.IsChecked==true),FlowUi.Value(method)=="Auto",grouping);var settings=dailyChanged&&FlowUi.Value(daily)!="Existing"?mapped.Settings with {AllowMultipleShiftsPerDay=FlowUi.Value(daily)=="Two",MaxShiftsPerDay=2}:mapped.Settings;return Session.Change(settings,mapped.Positions);
+        var current=Session.Current;
+        var withHoliday=current with {IgnoreStatutoryHolidays=ignoreStatutory.IsChecked==true};
+        var rules=new SimpleRules(night.IsChecked==true,total.IsChecked==true,holiday.IsChecked==true);
+        bool auto=FlowUi.Value(method)=="Auto";
+        if(withHoliday.IgnoreStatutoryHolidays!=current.IgnoreStatutoryHolidays&&!dailyChanged&&grouping==current.ScheduleGrouping&&
+            rules==SimpleSettingsMapper.ReadRules(current)&&auto==(current.Mode==ScheduleMode.Fairness)&&
+            SimpleSettingsMapper.GroupCards(SimpleSettingsMapper.Read(current),grouping).Zip(values,
+                (old,edited)=>old.Day==edited.Day&&old.Shifts.SequenceEqual(edited.Shifts)).All(same=>same))
+            return Session.Change(withHoliday,Session.Positions);
+        var mapped=SimpleSettingsMapper.Write(withHoliday,Session.Positions,values,rules,auto,grouping);
+        var settings=dailyChanged&&FlowUi.Value(daily)!="Existing"?mapped.Settings with {AllowMultipleShiftsPerDay=FlowUi.Value(daily)=="Two",MaxShiftsPerDay=2}:mapped.Settings;
+        return Session.Change(settings,mapped.Positions);
     }
 }
 

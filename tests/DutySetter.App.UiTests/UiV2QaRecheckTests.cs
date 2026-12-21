@@ -36,8 +36,9 @@ public class UiV2QaRecheckTests
 
             Assert.Equal(before, await File.ReadAllBytesAsync(file));
             Assert.Equal(1, w.Roster.Draft!.Snapshot.Settings.Tracks.Single().PeoplePerDay);
-            var basis = UiThread.Find<TextBlock>(w, "ReviewStartBasis_" + I("week"));
-            Assert.Equal("저장한 차례 C\n이번 권장 시작 A", basis.Text);
+            var basis = UiThread.Find<TextBlock>(w, "TurnDetails_" + I("week"));
+            Assert.Equal("권장 A", basis.Text);
+            Assert.Contains("저장한 차례 C",Assert.IsType<string>(basis.ToolTip));
             string? recommended = null;
             w.Roster.SelectInitialPositions = p => { recommended = p.QueueNext[I("week")]; return Task.FromResult<StartPositions?>(null); };
             UiThread.Click(w, "RegenerateWithCurrentSettings"); await Roster(w).LastOperation;

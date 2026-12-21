@@ -28,7 +28,7 @@ public enum StaffingMode { Exact, Minimum }
 public enum HolidaySource { Statutory, User }
 
 public enum RuleKind { DailyStaffing, Fairness, Unavailable, MaxConsecutiveWork, PatternOrder,
-                PatternRunLength, ShiftSpecific, MinRestHours, DayBalance, WorkRelation, Structural }
+                PatternRunLength, ShiftSpecific, MinRestHours, DayBalance, WorkRelation, Structural, FixedWeekday }
 
 public enum OutputLayout { Calendar, PersonDay }
 

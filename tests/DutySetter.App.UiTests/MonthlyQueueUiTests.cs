@@ -99,7 +99,7 @@ public class MonthlyQueueUiTests
 
             var page=await Open(w,"2027-02");
             Assert.Equal("평일 당직 · 가상D부터",UiThread.Find<TextBlock>(w,"NextTurn_"+I("week")).Text);
-            Assert.Equal("가상C(퇴사)를 건너뛰고 가상D부터",UiThread.Find<TextBlock>(w,"NextTurnSkip_"+I("week")).Text);
+            Assert.Equal("가상C(퇴사)를 건너뛰고 가상D부터",UiThread.Find<TextBlock>(w,"TurnDetails_"+I("week")).Text);
             string button=openFromCard?"ChangeNextPositions":"GenerateRoster";
             UiThread.Click(w,button);
             await WaitForDialog(w,page);

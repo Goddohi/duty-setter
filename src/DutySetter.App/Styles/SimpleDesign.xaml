@@ -423,4 +423,104 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="DayChoice" TargetType="ToggleButton">
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Margin" Value="2,0,2,0"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Choice" CornerRadius="8" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource BorderInput}" BorderThickness="{DynamicResource ChromeBorderThickness}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource FieldHover}"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource OnAccent}"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="HolidaySwitch" TargetType="CheckBox">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+            <DockPanel Background="Transparent">
+                <Border x:Name="Rail" DockPanel.Dock="Right" Width="44" Height="26" Margin="8,0,0,0" CornerRadius="13" Background="{DynamicResource CheckOff}" BorderBrush="{DynamicResource BorderInput}" BorderThickness="{DynamicResource ChromeBorderThickness}">
+                    <Ellipse x:Name="Knob" Width="20" Height="20" Margin="3,0" Fill="{DynamicResource Surface}" HorizontalAlignment="Left"/>
+                </Border>
+                <ContentPresenter VerticalAlignment="Center"/>
+            </DockPanel>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Rail" Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnAccent}"/>
+                    <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DatePopupDay" TargetType="Button">
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Margin" Value="3"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="DateDisc" Background="{TemplateBinding Background}" CornerRadius="16"
+                        BorderBrush="Transparent" BorderThickness="{DynamicResource ChromeBorderThickness}">
+                    <Grid>
+                        <ContentPresenter x:Name="DayText" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ui:UiGlyph x:Name="Arrow" Visibility="Collapsed" FontSize="14"
+                                    Glyph="{Binding Path=(ui:UiChrome.Icon), RelativeSource={RelativeSource TemplatedParent}}"/>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="ui:UiChrome.IconOnly" Value="True">
+                        <Setter TargetName="DayText" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="DateDisc" Property="Background" Value="{DynamicResource DatePopupHover}"/>
+                        <Setter TargetName="DateDisc" Property="BorderBrush" Value="{DynamicResource FocusBorder}"/>
+                    </Trigger>
+                    <Trigger Property="ui:UiChrome.Selected" Value="True">
+                        <Setter TargetName="DateDisc" Property="Background" Value="{DynamicResource Accent}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter TargetName="DateDisc" Property="Background" Value="Transparent"/>
+                        <Setter TargetName="DateDisc" Property="BorderBrush" Value="Transparent"/>
+                        <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Today">
+                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+            </Trigger>
+            <Trigger Property="ui:UiChrome.Selected" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="DatePopupAction" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="5,3"/>
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="Button">
+                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
 </ResourceDictionary>

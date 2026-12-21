@@ -37,6 +37,8 @@ public static partial class SettingsValidator
         foreach (var w in s.Workers)
         {
             Text($"Workers[{w.Id}].Name", w.Name, 1, MaxWorkerNameLength);
+            if (w.AvailableDays is { } days && !ValidWeekdays(days))
+                Error($"Workers[{w.Id}].AvailableDays", "근무 가능 요일", "중복 없는 요일 한 개 이상");
             if (w.EmploymentStart > w.EmploymentEnd) issues.Add(new($"Workers[{w.Id}].EmploymentEnd", w.EmploymentEnd.ToString()!, "퇴사일은 입사일과 같거나 뒤여야 합니다."));
         }
         foreach (var t in s.ShiftTypes)
@@ -92,12 +94,24 @@ public static partial class SettingsValidator
                 RuleKind.DayBalance => r.Params is DayBalanceParams,
                 RuleKind.ShiftSpecific => r.Params is ShiftMaxConsecutiveParams or RestAfterShiftParams or ForbiddenNextParams or AllowedWorkersParams,
                 RuleKind.WorkRelation => r.Params is WorkRelationParams,
+                RuleKind.FixedWeekday => r.Params is FixedWeekdayParams,
                 RuleKind.Structural => false,
                 _ => r.Params is NoParams
             };
             if (!matches) Error(path, r.Params.GetType().Name, "규칙 종류에 맞는 매개변수");
             switch (r.Params)
             {
+                case FixedWeekdayParams fixedDays:
+                    var person = s.Workers.FirstOrDefault(w => !w.Archived && w.Id == fixedDays.WorkerId);
+                    var queue = s.Tracks.FirstOrDefault(t => t.Form == TrackForm.Queue && t.Id == fixedDays.TrackId);
+                    if (person is null || queue is null || !queue.QueueWorkerIds.Contains(fixedDays.WorkerId) ||
+                          !ValidWeekdays(fixedDays.Days) || r.Severity != Severity.Required ||
+                          fixedDays.DayClasses is { } classes&&(classes.Count==0||classes.Distinct().Count()!=classes.Count||
+                            classes.Any(c=>!queue.DayClasses.Contains(c))))
+                        Error(path, "고정 담당", "순번에 포함된 근무자와 유효한 고정 요일");
+                    else if (fixedDays.Days.Any(day => !person.CanWorkOn(day)))
+                        issues.Add(new(path, person.Name, $"{person.Name}의 고정 요일은 근무 가능 요일 안에서 지정해 주세요."));
+                    break;
                 case MaxConsecutiveParams p when p.Days is < 1 or > 366: Error(path, p.Days, "1–366일"); break;
                 case ShiftMaxConsecutiveParams p when p.Days is < 1 or > 366: Error(path, p.Days, "1–366일"); break;
                 case RestAfterShiftParams p when p.RestDays is < 1 or > 366: Error(path, p.RestDays, "1–366일"); break;
@@ -120,6 +134,12 @@ public static partial class SettingsValidator
             }
             foreach (var id in ReferencedShifts(r.Params)) if (!shifts.Contains(id)) Error(path, id, "사용 가능한 유형");
         }
+        foreach(var conflict in FixedWeekdayRules.CapacityConflicts(s))
+            issues.Add(new("Rules.FixedWeekday",conflict.Track.Id,$"{conflict.Track.Name}의 {conflict.Day switch
+            {
+                DayOfWeek.Monday=>"월",DayOfWeek.Tuesday=>"화",DayOfWeek.Wednesday=>"수",DayOfWeek.Thursday=>"목",
+                DayOfWeek.Friday=>"금",DayOfWeek.Saturday=>"토",_=>"일"
+            }}요일 고정 담당은 필요 인원 {conflict.Capacity}자리를 넘을 수 없습니다."));
         if (s.Rules.Where(r => r.Params is WorkRelationParams).Select(r => (WorkRelationParams)r.Params).GroupBy(p => (p.Relation, Pair: string.Join('|', new[] { p.WorkerA, p.WorkerB }.Order(StringComparer.Ordinal)), p.From, p.To)).Any(g => g.Count() > 1)) Error("Rules.WorkRelation", "중복 관계", "동일 관계·동일 기간 중복 금지");
         var shared=s.Rules.Where(r=>r.Enabled).Select(r=>r.Params).OfType<WorkRelationParams>().Where(p=>p.SharedSlot).ToArray();
         for(int i=0;i<shared.Length;i++)for(int j=i+1;j<shared.Length;j++)
@@ -137,6 +157,9 @@ public static partial class SettingsValidator
         }
         return issues;
     }
+
+    private static bool ValidWeekdays(IReadOnlyList<DayOfWeek> days) =>
+        days.Count > 0 && days.All(Enum.IsDefined) && days.Distinct().Count() == days.Count;
 
     public static IReadOnlyList<ValidationIssue> ValidateForGeneration(Settings s, string yearMonth)
     {

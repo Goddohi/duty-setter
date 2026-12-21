@@ -62,6 +62,9 @@
     <SolidColorBrush x:Key="SaturdayText" Color="#2552B4"/>
     <SolidColorBrush x:Key="SaturdaySurface" Color="#F5F8FF"/>
     <SolidColorBrush x:Key="SundayText" Color="#BA3945"/>
+    <SolidColorBrush x:Key="DatePopupHover" Color="#F0F1F3"/>
+    <SolidColorBrush x:Key="DatePopupSundayHeading" Color="#AF6269"/>
+    <SolidColorBrush x:Key="DatePopupSaturdayHeading" Color="#5A77A9"/>
     <SolidColorBrush x:Key="SundaySurface" Color="#FFF7F7"/>
     <SolidColorBrush x:Key="InfoBackground" Color="#EDF4FF"/>
     <SolidColorBrush x:Key="InfoBorder" Color="#CBDCF9"/>
@@ -153,4 +156,6 @@
     <sys:Boolean x:Key="UiHighContrast">False</sys:Boolean>
     <DropShadowEffect x:Key="CardShadow" Color="#172C4B" Direction="270" ShadowDepth="3" BlurRadius="12" Opacity=".06"/>
     <DropShadowEffect x:Key="PopupShadow" Color="#192946" Direction="270" ShadowDepth="6" BlurRadius="24" Opacity=".15"/>
+    <sys:String x:Key="GlyphPin">&#xE718;</sys:String>
+    <sys:String x:Key="GlyphLock">&#xE72E;</sys:String>
 </ResourceDictionary>

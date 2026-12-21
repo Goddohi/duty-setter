@@ -9,6 +9,7 @@ public static class RosterEvaluator
         RuleKind.PatternOrder => new PatternOrderRule(config), RuleKind.PatternRunLength => new PatternRunLengthRule(config),
         RuleKind.ShiftSpecific => new ShiftSpecificRules(config), RuleKind.DayBalance => new DayBalanceRule(config),
         RuleKind.MinRestHours => new MinRestHoursRule(config), RuleKind.WorkRelation => new WorkRelationRule(config),
+        RuleKind.FixedWeekday => new FixedWeekdayRule(config),
         _ => throw new ArgumentException("설정 가능한 규칙 종류가 아닙니다.", nameof(config))
     };
     public static EvaluationResult Evaluate(RosterView roster, EvaluationContext ctx)

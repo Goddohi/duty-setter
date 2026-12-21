@@ -27,13 +27,16 @@ public class FairnessGroupTests
         s = s with { Fairness = new(f.Total with { Enabled = disabled != "total" }, f.WeekendHoliday with { Enabled = disabled != "weekend" }, f.PerShiftType with { Enabled = disabled != "type" }, f.Hours with { Enabled = disabled != "hours" }) };
         var r = Generator.Generate(new("2026-12", s, Seed: 3)); Assert.Equal(GenerationStatus.OK, r.Status); Assert.DoesNotContain(r.Evaluation!.Violations, v => v.Kind == RuleKind.Fairness);
     }
-    [Fact] public void T21_FairnessIgnoresQueuePointerAndDebt()
+    [Fact] public void T21_FairnessIgnoresTheInputPointerForPlacementAndCarriesTheActualLastTurn()
     {
         var s = Fair(Own()); var a = Generator.Generate(new("2026-12", s, OwnPositions));
         var alternate = OwnPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("E"), [I("sat")] = I("B") }, QueueDeferred = new Dictionary<string, IReadOnlyList<DeferredTurn>> { [I("week")] = [new(I("D"), D(1), 3)] } };
         var b = Generator.Generate(new("2026-12", s, alternate));
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(a.Draft!.Cells), System.Text.Json.JsonSerializer.Serialize(b.Draft!.Cells));
-        Assert.DoesNotContain(b.Draft.Cells, c => c.FulfillsDeferredTurn); Assert.Equal(I("E"), b.Draft.EndPositions.QueueNext[I("week")]);
+        Assert.DoesNotContain(b.Draft.Cells, c => c.FulfillsDeferredTurn);
+        Assert.Equal("C",Names(b.Draft,31,"week"));
+        Assert.Equal(I("D"),a.Draft.EndPositions.QueueNext[I("week")]);
+        Assert.Equal(I("D"),b.Draft.EndPositions.QueueNext[I("week")]);
     }
     [Fact] public void T51_OffExceptionAndZeroDemandNeverProduceLeaveCredit()
     {

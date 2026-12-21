@@ -25,23 +25,45 @@ public static class Generator
             var groups = FairnessGroupBuilder.Build(settings, input.YearMonth);
             var openingLedger = BalanceLedger.Opening(input, groups);
             var ctx = EngineContext.Create(input, settings, positions, openingLedger);
+            issues=DateLockedSeats.Validate(ctx,input.DateLocks);
+            if(issues.Count>0)return new(GenerationStatus.CONFIG_INVALID,null,null,issues,recovery,null,null);
+            var dateLocks=input.DateLocks;
             var demand = EngineContext.Demand(ctx);
             int seed = input.Seed ?? OperationalSeed(input.YearMonth, settings, positions);
             Expansion expansion; SolveTrace? trace = null; InfeasibilityReport? report = null;
             if(SharedSeats.Enabled(settings))
-                expansion=SequentialExpander.Expand(ctx,cancellationToken);
+                expansion=SequentialExpander.Expand(ctx,cancellationToken,dateLocks);
             else if (settings.Mode == ScheduleMode.Sequential)
-                expansion = Adjuster.Apply(SequentialExpander.Expand(ctx, cancellationToken), ctx, cancellationToken);
+                expansion = Adjuster.Apply(SequentialExpander.Expand(ctx, cancellationToken,dateLocks), ctx, cancellationToken);
             else
             {
                 solver ??= new BacktrackingSolver();
+                var rotation = dateLocks.Count>0||settings.Workers.Any(w => w.HasAvailabilityLimit) ||
+                    settings.Rules.Any(r => r.Enabled && r.Kind == RuleKind.FixedWeekday) ||
+                    positions.QueueDeferred.Values.Any(turns => turns.Count>0) ||
+                    settings.Tracks.Any(track=>track.Form==TrackForm.Queue&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst) &&
+                    settings.Rules.Any(rule=>rule.Enabled&&rule.Kind==RuleKind.Unavailable&&rule.Severity==Severity.Required)
+                    ? SequentialExpander.Expand(ctx, cancellationToken,dateLocks) : null;
+                var pinned = new Dictionary<DemandSlot, RosterCell>();
+                if (rotation is not null)
+                {
+                    foreach (var group in demand.Slots.GroupBy(slot => (slot.Date, slot.TrackId, slot.ShiftTypeId)))
+                    {
+                        var reservations = rotation.Cells.Where(cell => cell.State == CellState.Shift &&
+                            cell.Date == group.Key.Date && cell.TrackId == group.Key.TrackId && cell.ShiftTypeId == group.Key.ShiftTypeId &&
+                            (cell.CountsAsFixed || cell.FulfillsDeferredTurn || cell.FixedReplacementFor is not null))
+                            .OrderByDescending(cell=>cell.IsDateLocked);
+                        foreach (var (slot, reservation) in group.OrderBy(slot => slot.Index).Zip(reservations))
+                            pinned.Add(slot, reservation);
+                    }
+                }
                 var required = settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
                 var quotas = BalanceLedger.Allocate(ctx, demand);
                 var request = new SolveRequest(ctx, demand, required, quotas, input.Budget ?? new(), seed, input.UsePatternInitial)
-                    {QueueStarts=input.QueueStarts};
+                    {QueueStarts=input.QueueStarts, PinnedAssignments=pinned};
                 report = Precheck.Check(request, cancellationToken);
                 if (report is not null)
-                    expansion = new(demand.Slots.Select(slot => EngineContext.Cell(slot, null)).ToArray(), positions, []);
+                    expansion = rotation ?? new(demand.Slots.Select(slot => EngineContext.Cell(slot, null)).ToArray(), positions, []);
                 else
                 {
                     var outcome = solver.Solve(request, cancellationToken);
@@ -52,11 +74,15 @@ public static class Generator
                     }
                     trace = outcome.Trace;
                     if (outcome.Kind == SolveKind.Cancelled) return new(GenerationStatus.CANCELLED, null, null, [], null, null, trace);
-                    expansion = new(outcome.Cells, PatternCompletion.EndPositions(outcome.Cells, ctx,input.QueueStarts.Count>0), []);
+                    var ending = PatternCompletion.EndPositions(outcome.Cells,ctx);
+                    expansion = rotation is not null&&outcome.Kind!=SolveKind.Found ? rotation : new(outcome.Cells,ending,[]);
                     if (outcome.Kind != SolveKind.Found) report = Diagnoser.Explain(request, outcome, solver, cancellationToken);
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
+            var turns=QueueExpander.Recalculate(expansion.Cells,ctx,expansion.EndPositions,cancellationToken,
+                prioritize:settings.Mode==ScheduleMode.Fairness||settings.AdjustmentEnabled);
+            expansion=turns with {Blocked=expansion.Blocked};
             var view = new RosterView(expansion.Cells); var evaluation = RosterEvaluator.Evaluate(view, ctx);
             var notes = evaluation.Notes.Concat((recovery.Notes ?? []).Select(n => new EvaluationNote("QUEUE_MEMBERSHIP_CHANGE", n.MessageKo, null))).ToList();
             if (settings.Mode == ScheduleMode.Fairness && report is null && evaluation.Violations.Any(v => v.Kind is RuleKind.Fairness or RuleKind.DayBalance))
@@ -115,6 +141,16 @@ public static class Generator
                 s.Rules.Any(r => r.Enabled && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength) ? positions.Map : EngineContext.EmptyPositions().Map,
                 EngineContext.EmptyPositions().QueueNext, EngineContext.EmptyPositions().QueueDeferred)
         };
-        return unchecked((int)StableHash.Compute(System.Text.Json.JsonSerializer.Serialize(functional)));
+        var serialized = System.Text.Json.JsonSerializer.Serialize(functional);
+        if (s.IgnoreStatutoryHolidays || s.Workers.Any(w => w.AvailableDays is not null))
+            serialized += System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Holidays = DayResolver.HolidayDates(s).Order(),
+                Days = s.Workers.Where(w => !w.Archived && w.AvailableDays is not null).Select(w => new { w.Id, w.AvailableDays })
+            });
+        if(s.Workers.Any(w=>!w.Archived&&w.BiweeklyStart is not null))
+            serialized+=System.Text.Json.JsonSerializer.Serialize(new {s.WeekStart,
+                Weeks=s.Workers.Where(w=>!w.Archived&&w.BiweeklyStart is not null).Select(w=>new {w.Id,w.BiweeklyStart})});
+        return unchecked((int)StableHash.Compute(serialized));
     }
 }

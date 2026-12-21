@@ -106,9 +106,9 @@ public class UiV2QaTests
             Assert.True(w.Session.Change(changed, opening)); Assert.True(await w.Session.SaveAsync());
             await Create(w.Roster, opening);
             w.Navigate("Roster"); var page = Roster(w); await page.Ready;
-            var card = UiThread.Find<TextBlock>(w, "ReviewStartBasis_" + I("week"));
-            Assert.Contains("저장한 차례 C", card.Text);
-            Assert.Contains("이번 권장 시작 A", card.Text);
+            var card = UiThread.Find<TextBlock>(w, "TurnDetails_" + I("week"));
+            Assert.Equal("권장 A",card.Text);
+            Assert.Contains("저장한 차례 C",Assert.IsType<string>(card.ToolTip));
             string? recommended = null;
             w.Roster.SelectInitialPositions = p => { recommended = p.QueueNext[I("week")]; return Task.FromResult<StartPositions?>(null); };
             UiThread.Click(w, "GenerateRoster"); await page.LastOperation;

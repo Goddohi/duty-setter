@@ -38,13 +38,14 @@ public class UiV2SixthReviewTests
             Assert.Equal(I("C"),window.Session.Positions.QueueNext[I("week")]);
             Assert.Equal(I("C"),window.Roster.Draft!.Snapshot.OpeningPositions.QueueNext[I("week")]);
             Assert.Equal("이번 초안은 가상C부터",UiThread.Find<TextBlock>(window,"DraftNextTurn_"+I("week")).Text);
-            Assert.Equal("다시 만들기 기본값은 가상A",UiThread.Find<TextBlock>(window,"RegenerateNextTurn_"+I("week")).Text);
+            Assert.Equal("권장 가상A",UiThread.Find<TextBlock>(window,"TurnDetails_"+I("week")).Text);
 
             const string reason="저장한 순번은 가상C(퇴사)를 건너뛰고 가상D부터입니다.";
             if(button is null)
             {
-                Assert.Equal("저장한 차례 가상C\n이번 권장 시작 가상A",UiThread.Find<TextBlock>(window,"ReviewStartBasis_"+I("week")).Text);
-                Assert.Equal(reason,UiThread.Find<TextBlock>(window,"NextTurnSkip_"+I("week")).Text);
+                var detail=Assert.IsType<string>(UiThread.Find<TextBlock>(window,"TurnDetails_"+I("week")).ToolTip);
+                Assert.Contains("저장한 차례 가상C",detail);
+                Assert.Contains(reason,detail);
                 return;
             }
 
@@ -59,6 +60,7 @@ public class UiV2SixthReviewTests
             Assert.Equal(new[]{"A","B","D","E"}.Select(I),choice.Items.Cast<object>().Select(option=>
                 (string)option.GetType().GetProperty("Id")!.GetValue(option)!));
             Assert.Equal(reason,UiThread.Find<TextBlock>(window,prefix+"Skip_"+I("week")).Text);
+            Assert.Equal("저장한 차례 가상C · 이번 권장 시작 가상A",UiThread.Find<TextBlock>(window,prefix+"BasisDetail_"+I("week")).Text);
             UiThread.Click(window,"ModalCancel");
             await page.LastOperation;
             Assert.Equal(saved,await File.ReadAllBytesAsync(config));
