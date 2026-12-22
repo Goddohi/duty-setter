@@ -10,6 +10,44 @@ namespace DutySetter.Output.Tests;
 
 public class WeekdayOutputTests
 {
+    [Fact]
+    public void ShiftLimitsDoNotChangeSavedAssignmentsInPdfOrExcel()
+    {
+        var pm=Shift("오후",8,"14:00","22:00");
+        var am=Shift("오전");
+        var worker=Worker("가상보라") with {AvailableShiftTypeIds=[pm.Id]};
+        var settings=Basic(0) with {Workers=[worker],ShiftTypes=[am,pm]};
+        // The saved morning cell was manually kept despite the restriction.
+        var cells=new[]{new RosterCell(D(4),worker.Id,am.Id,null,CellState.Shift,CellOrigin.Manual),
+            new RosterCell(D(7),worker.Id,pm.Id,null,CellState.Shift,CellOrigin.Generated)};
+        var draft=new DraftRoster("2026-12",cells,new(settings,EmptyPositions,[],42,new([],[])),EmptyPositions,[],[],
+            new(OutputLayout.Calendar,PaperKind.A4,PageOrientation.Landscape,null,new Dictionary<string,string>()));
+        var model=OutputModel.Create(draft,true);
+        Assert.Single(model.Days.Single(day=>day.Date==D(4)).Entries);
+        Assert.Single(model.Days.Single(day=>day.Date==D(7)).Entries);
+        var folder=Path.Combine(Path.GetTempPath(),"가상-출력",Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var xlsx=Path.Combine(folder,"가능근무.xlsx");
+        XlsxRenderer.Save(model,xlsx);
+        using(var book=new XLWorkbook(xlsx))
+        {
+            var row=book.Worksheet("사람별").RowsUsed().Single(row=>row.Cell(1).GetString()=="가상보라");
+            Assert.Equal("오전",row.Cell(5).GetString());
+            Assert.Equal("오후",row.Cell(8).GetString());
+        }
+        foreach(var form in Enum.GetValues<PdfForm>())
+        {
+            var layout=PdfPrintComposer.Compose(model,new(form,PaperKind.A4,PageOrientation.Landscape,PdfNameMode.Full,D(31)));
+            var path=Path.Combine(folder,form+".pdf");
+            PdfRenderer.Save(layout.Document,path);
+            using var pdf=PdfDocument.Open(path);
+            var text=string.Concat(pdf.GetPages().Select(page=>page.Text));
+            Assert.Contains("가상보라",text);
+            Assert.Contains("오전",text);
+            Assert.Contains("오후",text);
+        }
+    }
+
     [Theory]
     [InlineData(PdfForm.Wall,5)]
     [InlineData(PdfForm.Calendar,5)]

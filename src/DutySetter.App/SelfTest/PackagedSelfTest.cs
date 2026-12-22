@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using DutySetter.App.Simple;
 using DutySetter.App.Views;
 using DutySetter.Engine;
+using DutySetter.Engine.Fairness;
 using DutySetter.Output;
 using DutySetter.Output.Pdf;
 using DutySetter.Domain.Model;
@@ -39,27 +40,79 @@ public static class PackagedSelfTest
         FixedDocumentRenderer.SavePreview(doc, Path.Combine(output, "wpf-preview.png"));
         var uiThread = Environment.CurrentManagedThreadId; int workerThread = 0; var intervals = new List<double>();
         var clock = Stopwatch.StartNew(); double last = clock.Elapsed.TotalMilliseconds;
+        var heartbeat=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(20) };
-        timer.Tick += (_, _) => { var now = clock.Elapsed.TotalMilliseconds; intervals.Add(now - last); last = now; };
+        timer.Tick += (_, _) =>
+        {
+            var now=clock.Elapsed.TotalMilliseconds;intervals.Add(now-last);last=now;
+            if(intervals.Count>=10)heartbeat.TrySetResult();
+        };
         timer.Start();
-        var generationInput = GenerationInput();
-        var generated = await Task.Run(() => { workerThread = Environment.CurrentManagedThreadId; return Generator.Generate(generationInput); });
-        if (generated.Draft is null) throw new InvalidOperationException("실제 생성 엔진 self-test 실패");
-        long value = generated.Draft.Cells.Count;
-        using var cts = new CancellationTokenSource(); bool canceled = false;
-        var work = Task.Run(() => Generator.Generate(generationInput with { Budget = new(Nodes: 2000000, LocalMoves: 2000000) }, cancellationToken: cts.Token));
-        await Task.Delay(100); var cancelClock = Stopwatch.StartNew(); cts.Cancel();
-        canceled = (await work).Status == GenerationStatus.CANCELLED;
-        if (!canceled) throw new InvalidOperationException("실제 생성 엔진 취소 self-test 실패");
-        var cancelMs = cancelClock.Elapsed.TotalMilliseconds;
-        await Task.Delay(80); timer.Stop();
+        int value;
+        CancellationObservation cancellation;
+        try
+        {
+            var generationInput=GenerationInput();
+            var generated=await Task.Run(()=>
+            {
+                workerThread=Environment.CurrentManagedThreadId;
+                return Generator.Generate(generationInput);
+            });
+            if(generated.Draft is null)throw new InvalidOperationException("실제 생성 엔진 self-test 실패");
+            value=generated.Draft.Cells.Count;
+            cancellation=await VerifyCancellationAsync(window.Dispatcher,generationInput,clock);
+            await heartbeat.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally{timer.Stop();}
+        ThreadPool.GetMaxThreads(out int maxWorkerThreads,out _);
         var modules = Process.GetCurrentProcess().Modules.Cast<ProcessModule>().Select(m => m.FileName).ToArray();
         var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.Location).Where(p => p.Length > 0).ToArray();
         var report = new { executable = Environment.ProcessPath, baseDirectory = AppContext.BaseDirectory, runtime = Environment.Version.ToString(), uiThread, workerThread,
-            returnThread = Environment.CurrentManagedThreadId, value, canceled, cancelMs, intervals, modules, assemblies,
+            returnThread = Environment.CurrentManagedThreadId, value, canceled=cancellation.Status==GenerationStatus.CANCELLED,
+            cancelMs=cancellation.ResponseMs, intervals, modules, assemblies,
+            cancelRequestedAtMs=cancellation.RequestedAtMs, cancelCompletedAtMs=cancellation.CompletedAtMs,
+            cancelStatus=cancellation.Status.ToString(), cancelDraftProduced=cancellation.DraftProduced,
+            cancelSearchNodes=cancellation.SearchNodes, completedBeforeCancel=cancellation.CompletedBeforeCancel, maxWorkerThreads,
             previewLoaded = window.IsLoaded && window.Preview.Document != null };
         await File.WriteAllTextAsync(Path.Combine(output, "observations.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         await File.WriteAllTextAsync(Path.Combine(output, "page.json"), JsonSerializer.Serialize(page, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private sealed record CancellationObservation(double RequestedAtMs,double CompletedAtMs,double ResponseMs,
+        GenerationStatus Status,bool DraftProduced,long SearchNodes,bool CompletedBeforeCancel);
+
+    private sealed class SearchCheckpoint(Action firstNode) : IFairnessSolver
+    {
+        public SolveOutcome Solve(SolveRequest request,CancellationToken token)=>new BacktrackingSolver().Solve(request,token,firstNode);
+    }
+
+    private static async Task<CancellationObservation> VerifyCancellationAsync(Dispatcher dispatcher,GenerateInput input,Stopwatch clock)
+    {
+        using var cts=new CancellationTokenSource();
+        double? requestedAt=null;
+        bool completedBeforeCancel=false;
+        Task<(GenerateResult Result,double CompletedAt)>? work=null;
+        // The UI requests cancellation while the real solver is at its first node.
+        // Dispatcher work is independent of the only worker when the pool is capped at one.
+        var solver=new SearchCheckpoint(()=>dispatcher.Invoke(()=>
+        {
+            completedBeforeCancel=work?.IsCompleted??false;
+            requestedAt=clock.Elapsed.TotalMilliseconds;
+            cts.Cancel();
+        },DispatcherPriority.Send));
+        work=Task.Run(()=>
+        {
+            var result=Generator.Generate(input with {Budget=new(Nodes:2000000,LocalMoves:2000000)},solver,cts.Token);
+            return (result,clock.Elapsed.TotalMilliseconds);
+        });
+        var (result,completedAt)=await work;
+        long nodes=result.Trace?.Nodes??0;
+        bool draftProduced=result.Draft is not null;
+        if(requestedAt is not { } requested||completedBeforeCancel||completedAt<requested||
+            result.Status!=GenerationStatus.CANCELLED||draftProduced||nodes==0)
+            throw new InvalidOperationException($"실제 생성 엔진 취소 self-test 실패 ({result.Status}, 취소 요청 {requestedAt}, 완료 {completedAt}, " +
+                $"요청 전 완료 {completedBeforeCancel}, 탐색 노드 {nodes}, 초안 생성 {draftProduced})");
+        return new(requested,completedAt,clock.Elapsed.TotalMilliseconds-requested,result.Status,draftProduced,nodes,completedBeforeCancel);
     }
 
     private static async Task VerifyPrintPreviewAsync(MainWindow window,string output)

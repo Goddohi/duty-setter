@@ -81,6 +81,13 @@ public partial class App : Application
             colors[key] = new System.Windows.Media.Effects.DropShadowEffect { Opacity = 0 };
         colors["SelectionBackground"] = colors["FocusBorder"] = highlight;
         colors["SelectionText"] = colors["OnAccent"] = colors["NavigationSelectedText"] = highlightText;
+        foreach(var kind in new[]{"SingleRestriction","NightRestriction","MultiRestriction"})
+        {
+            colors[kind+"Background"]=highlight;
+            colors[kind+"Text"]=highlightText;
+        }
+        foreach(var key in new[]{"ShiftCountMorning","ShiftCountAfternoon","ShiftCountNight","ShiftCountOther"})
+            colors[key]=highlight;
         colors["DisabledText"] = ColorFor(SystemColors.GrayTextBrushKey,SystemColors.GrayTextBrush);
         Resources.MergedDictionaries.Add(colors);
         highContrastColors=colors;

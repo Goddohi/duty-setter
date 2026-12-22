@@ -29,7 +29,28 @@ public static class InitialPositionsDialog
             :"교대·묶음별로 처음 근무할 사람을 선택하세요.",13),continuation?"RecoveryDescription":"InitialDescription");
         description.Foreground=SimpleUi.Tone("TextSecondary");description.Margin=new(0,0,0,20);body.Children.Add(description);
         var choices=new Dictionary<string,(ComboBox Control,string? Default)>();
+        var priorities=new Dictionary<string,TextBlock>();
         string prefix=continuation?"Recovery":"Initial";
+        StartPositions ReadOpening()
+        {
+            var next=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
+            foreach(var (id,choice) in choices)
+            {
+                var worker=FlowUi.Value(choice.Control)??throw new ArgumentException("각 교대의 시작 차례를 골라 주세요.");
+                if(worker!=choice.Default||!next.ContainsKey(id))next[id]=worker;
+            }
+            return opening with {QueueNext=next};
+        }
+        void UpdatePriorities()
+        {
+            if(choices.Count==0||choices.Values.Any(choice=>FlowUi.Value(choice.Control) is null))return;
+            var rows=basis.PriorityAssignments(ReadOpening(),choices.ToDictionary(pair=>pair.Key,pair=>FlowUi.Value(pair.Value.Control)));
+            foreach(var (id,label) in priorities)
+            {
+                label.Text=rows.GetValueOrDefault(id)??"";
+                label.Visibility=label.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
+            }
+        }
         foreach(var track in settings.Tracks.Where(t=>t.Form==TrackForm.Queue))
         {
             var queue=basis.Resolve(track,opening);
@@ -106,6 +127,9 @@ public static class InitialPositionsDialog
             var firstAssignment=FlowUi.Id(SimpleUi.Copy("",12),prefix+"FirstAssignment_"+track.Id);
             firstAssignment.Foreground=SimpleUi.Tone("TextSecondary");
             firstAssignment.Margin=new(0,4,0,0);group.Children.Add(firstAssignment);
+            var priority=FlowUi.Id(SimpleUi.Copy("",12),prefix+"Priority_"+track.Id);
+            priority.Foreground=SimpleUi.Tone("InfoText");priority.Margin=new(0,4,0,0);
+            priorities[track.Id]=priority;group.Children.Add(priority);
             void Update()
             {
                 var worker=FlowUi.Value(choice);
@@ -129,22 +153,17 @@ public static class InitialPositionsDialog
                 }
                 firstAssignment.Visibility=firstAssignment.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             }
-            choice.SelectionChanged+=(_,_)=>Update();
+            choice.SelectionChanged+=(_,_)=>{Update();UpdatePriorities();};
             Update();
             body.Children.Add(group);
         }
+        UpdatePriorities();
         StartPositions? selected=null;
         var title=continuation?"계속 진행할까요?":changed is null?"첫 근무표 시작 기준":"근무 조건이 바뀌었습니다. 교대별 시작 사람을 정해 주세요";
         var saved=await AppModal.EditorAsync(owner,title,body,continuation?"SaveRecoveryPositions":"SaveInitialPositions",
             continuation?"이 순서로 만들기":"기준 저장하고 만들기",()=>
             {
-                var next=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
-                foreach(var (id,choice) in choices)
-                {
-                    var worker=FlowUi.Value(choice.Control)??throw new ArgumentException("각 교대의 시작 차례를 골라 주세요.");
-                    if(worker!=choice.Default||!next.ContainsKey(id))next[id]=worker;
-                }
-                selected=opening with {QueueNext=next};
+                selected=ReadOpening();
                 return true;
             },saveIcon:"Check");
         return saved?selected:null;

@@ -6,6 +6,32 @@ namespace DutySetter.Storage.Tests;
 
 public class WeekdayCompatibilityTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FilesWithoutShiftLimitsLoadAsAllShiftsAndEmptySelectionStaysDistinct(bool hasWeekdays)
+    {
+        var path=Path.Combine(Path.GetTempPath(),"가상-가능근무",Guid.NewGuid().ToString("N"));
+        var store=new JsonStore(path);
+        var s=Own();
+        if(hasWeekdays)s=s with {Workers=s.Workers.Select(w=>w with {AvailableDays=[DayOfWeek.Monday]}).ToArray()};
+        await store.SaveAsync("configuration.json",s);
+        var bytes=await File.ReadAllBytesAsync(Path.Combine(path,"configuration.json"));
+        using var json=JsonDocument.Parse(bytes);
+        Assert.False(json.RootElement.GetProperty("workers")[0].TryGetProperty("availableShiftTypeIds",out _));
+        var previous=(await store.LoadAsync<Settings>("configuration.json")).Value!;
+        Assert.All(previous.ShiftTypes,shift=>Assert.True(previous.Workers[0].CanWorkShift(shift.Id)));
+        var restricted=previous.Workers.Select((w,i)=>i==0?w with {AvailableShiftTypeIds=[I("saturday")]}:
+            i==1?w with {AvailableShiftTypeIds=[]}:w).ToArray();
+        await store.SaveAsync("configuration.json",previous with {Workers=restricted});
+        var reopened=(await new JsonStore(path).LoadAsync<Settings>("configuration.json")).Value!;
+        Assert.Equal(new[]{I("saturday")},reopened.Workers[0].AvailableShiftTypeIds);
+        Assert.Empty(reopened.Workers[1].AvailableShiftTypeIds!);
+        Assert.Null(reopened.Workers[2].AvailableShiftTypeIds);
+        Assert.Equal(previous.Workers[0].AvailableDays,reopened.Workers[0].AvailableDays);
+        Assert.Equal(bytes,await File.ReadAllBytesAsync(Path.Combine(path,"configuration.json.bak")));
+    }
+
     [Fact]
     public async Task LegacySchemaLoadsDefaultsAndTheAdditiveFieldsRoundTrip()
     {

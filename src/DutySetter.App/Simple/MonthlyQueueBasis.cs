@@ -1,6 +1,9 @@
 using DutySetter.Domain.Calendar;
 using DutySetter.Domain.Model;
 using DutySetter.Domain.Rules;
+using DutySetter.Engine;
+using DutySetter.Engine.Ports;
+using DutySetter.Engine.Sequential;
 
 namespace DutySetter.App.Simple;
 
@@ -70,7 +73,8 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IRead
             if(turn.Next is not { } next||opening.QueueNext.GetValueOrDefault(track.Id)==next)continue;
             // Let the expander pass over unavailable turns when it needs to record leave debt.
             if(preserveLeaveTurns&&opening.QueueNext.TryGetValue(track.Id,out var cursor)&&track.QueueWorkerIds.Contains(cursor)&&
-                (track.QueueWorkerIds.Any(id=>workers.GetValueOrDefault(id)?.HasAvailabilityLimit==true) ||
+                (track.QueueWorkerIds.Any(id=>workers.GetValueOrDefault(id) is { } worker&&
+                    (worker.HasAvailabilityLimit||worker.AvailableShiftTypeIds is not null)) ||
                  track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst&&
                  settings.Rules.Any(rule=>rule.Enabled&&rule.Kind==RuleKind.Unavailable&&rule.Severity==Severity.Required)))continue;
             changed??=opening.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value,StringComparer.Ordinal);
@@ -82,6 +86,32 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IRead
     public string Label(string id)=>labels.GetValueOrDefault(id)??"미정";
     public string Caption(PatternTrack track)=>settings.ScheduleGrouping==ScheduleGrouping.AllTogether
         ?DisplayNames.Shift(settings.ShiftTypes.FirstOrDefault(type=>type.Id==track.QueueShiftTypeId)):track.Name;
+
+    public IReadOnlyDictionary<string,string> PriorityAssignments(StartPositions opening,IReadOnlyDictionary<string,string?> regular)
+    {
+        if(!workers.Values.Any(person=>!person.Archived&&person.AvailableShiftTypeIds is not null)&&
+            !opening.QueueDeferred.Values.SelectMany(turns=>turns).Any(turn=>turn.Includes(DeferredReason.Shift)))
+            return new Dictionary<string,string>();
+        var tracks=settings.Tracks.Where(track=>regular.ContainsKey(track.Id)).ToArray();
+        var through=tracks.Select(track=>Available(track).FirstAssignment).Max();
+        if(through is null)return new Dictionary<string,string>();
+        var s=assignmentSettings.Value;
+        var ctx=EngineContext.Create(new GenerateInput(yearMonth,s,opening),s,opening,[]);
+        var simulation=SequentialExpander.Expand(ctx with {Days=ctx.Days.TakeWhile(day=>day.Date<=through).ToArray()},CancellationToken.None,held);
+        var firstTurns=simulation.Cells.Where(cell=>cell.State==CellState.Shift&&!cell.CountsAsFixed)
+            .ToLookup(cell=>cell.TrackId);
+        var notes=new Dictionary<string,string>();
+        foreach(var track in tracks)
+        {
+            var firstTurn=firstTurns[track.Id].FirstOrDefault();
+            if(firstTurn is not {FulfillsDeferredTurn:true,WorkerId:{ } worker}||regular[track.Id] is not { } next||worker==next)continue;
+            var fulfillment=simulation.Events.FirstOrDefault(item=>item.Kind==TurnEventKind.Fulfilled&&item.Date==firstTurn.Date&&item.WorkerId==worker);
+            var source=settings.Tracks.FirstOrDefault(item=>item.Id==fulfillment?.TrackId);
+            string reason=source is null||source.Id==track.Id?"빠진 차례 우선":$"{Caption(source)}에서 빠진 차례 우선";
+            notes[track.Id]=$"정규 차례 {Label(next)} · {firstTurn.Date:M월 d일} 첫 배정 {Label(worker)} ({reason})";
+        }
+        return notes;
+    }
 
     public string CandidateLabel(Queue queue,Worker person)
     {
@@ -131,11 +161,19 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IRead
     {
         var turns=opening.QueueDeferred.GetValueOrDefault(queue.Track.Id)??[];
         if(turns.Count==0)return null;
+        bool CanReturn(DeferredTurn turn)=>queue.Candidates.Any(person=>person.Id==turn.WorkerId)||
+            settings.Tracks.Where(queue.Track.SharesRotationWith)
+                .Any(track=>(turn.Includes(DeferredReason.Shift)||turn.AdditionalTrackIds?.Contains(track.Id)==true)&&
+                    Available(track).FirstEligible.ContainsKey(turn.WorkerId));
         var deferred=turns.OrderBy(turn=>turn.FirstSkippedDate).ThenBy(turn=>turn.QueueIndexAtSkip).Select(turn=>
-            $"{Label(turn.WorkerId)} ({turn.FirstSkippedDate:yyyy-MM-dd}, "+
-            (turn.Reason==DeferredReason.Weekday?"근무 불가 요일)":queue.Candidates.Any(person=>person.Id==turn.WorkerId)?"휴가·근무 불가)":"이번 달 근무 기간 없음)"));
-        string suffix=queue.Track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&turns.All(turn=>turn.Reason==DeferredReason.Leave)?" — 차례를 넘깁니다.":
-            turns.Any(turn=>queue.Candidates.Any(person=>person.Id==turn.WorkerId))?" — 근무할 수 있는 날 먼저 배정합니다.":
+            $"{Label(turn.WorkerId)} ({turn.FirstSkippedDate:yyyy-MM-dd}, {Reasons(turn)})");
+        string Reasons(DeferredTurn turn)=>string.Join("·",Enum.GetValues<DeferredReason>().Where(turn.Includes).Select(reason=>reason switch
+        {
+            DeferredReason.Weekday=>"근무 불가 요일",DeferredReason.Shift=>"가능 근무 제한",
+            _=>queue.Candidates.Any(person=>person.Id==turn.WorkerId)?"휴가·근무 불가":"이번 달 근무 기간 없음"
+        }));
+        string suffix=queue.Track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&turns.All(turn=>turn.WithoutLeave() is null)?" — 차례를 넘깁니다.":
+            turns.Any(CanReturn)?" — 근무할 수 있는 날 먼저 배정합니다.":
             " — 이 달 배정에는 포함하지 않습니다.";
         return $"지난달 빠진 차례 {turns.Count}건: "+string.Join(", ",deferred)+suffix;
     }

@@ -8,7 +8,9 @@ public static class FixedWeekdays
         var ctx=new EvaluationContext(EngineContext.Month(day.Date),settings,new HashSet<DateOnly>(),[day],null,[],[],[]);
         var held=locks.Where(cell=>cell.IsDateLocked).ToArray();
         var assigned=held.Where(cell=>cell.Date<=day.Date).ToList();
-        var plan=Reserve(track,day,shift,demand,assigned,ctx,held);
+        var ordered=QueueExpander.InShiftOrder(settings,settings.Tracks,EngineContext.EmptyPositions());
+        var plans=ReserveDay(day,ordered,assigned,ctx,held);
+        var plan=plans.TryGetValue(track.Id,out var saved)?saved:Reserve(track,day,shift,demand,assigned,ctx,held);
         if(plan.OpenSeats==0)return([],0);
         var excluded=plan.Workers.Concat(plan.ReplacementTargets).ToHashSet(StringComparer.Ordinal);
         var slot=new DemandSlot(day.Date,track.Id,shift,0);
@@ -17,8 +19,23 @@ public static class FixedWeekdays
         var units=SharedSeats.Units(settings,day.Date,track.Form==TrackForm.Queue?track.QueueWorkerIds:track.PatternWorkerIds);
         var rules=held.Length==0?[]:settings.Rules.Where(rule=>rule.Enabled&&rule.Severity==Severity.Required)
             .Select(RosterEvaluator.CreateRule).Prepend(new StructuralChecks()).ToArray();
+        var fixedElsewhere=assigned.Where(cell=>cell.IsFixedWeekday&&cell.TrackId!=track.Id).ToArray();
+        var prefix=new PartialRoster(fixedElsewhere);
+        var structural=new StructuralChecks();
         return (units.Where(unit=>unit.All(id=>eligible.Contains(id)&&!DateLockedSeats.Blocks(
-            EngineContext.Cell(slot,id),assigned,held,rules,ctx))).ToArray(),plan.OpenSeats);
+            EngineContext.Cell(slot,id),assigned,held,rules,ctx)&&
+            (!fixedElsewhere.Any(cell=>cell.WorkerId==id)||
+             structural.CanAssign(prefix,new Candidate(day.Date,id,shift,track.Id),ctx).Allowed))).ToArray(),plan.OpenSeats);
+    }
+
+    internal static Dictionary<string,FixedDay> ReserveDay(ResolvedDay day,IEnumerable<PatternTrack> tracks,
+        List<RosterCell> cells,EvaluationContext ctx,IReadOnlyList<RosterCell> locks)
+    {
+        var plans=new Dictionary<string,FixedDay>(StringComparer.Ordinal);
+        foreach(var track in tracks.Where(track=>track.Form==TrackForm.Queue))
+            if(day.Tracks.FirstOrDefault(resolved=>resolved.TrackId==track.Id) is { } resolved)
+                plans[track.Id]=Reserve(track,day,track.QueueShiftTypeId!,resolved.Demand.Sum(demand=>demand.Required),cells,ctx,locks);
+        return plans;
     }
 
     internal static FixedDay Reserve(PatternTrack track, ResolvedDay day, string shift,int demand, List<RosterCell> cells,

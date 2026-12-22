@@ -20,9 +20,8 @@ public static class EngineContext
             .OrderBy(w => w.DisplayOrder).ThenBy(w => w.Id, StringComparer.Ordinal).ToArray();
     }
     public static bool EligibleForShift(Settings settings,Worker worker,DateOnly date,string shiftId,IReadOnlySet<string>? active=null,bool ignoreWeekday=false) =>
-        !worker.Archived&&EmploymentPeriod.Contains(worker,date)&&(ignoreWeekday||worker.CanWorkOn(date,settings.WeekStart))&&!settings.Rules.Any(rule=>
-            rule.Enabled&&rule.Severity==Severity.Required&&(active is null||active.Contains(rule.RuleId))&&
-            rule.Params is AllowedWorkersParams list&&list.ShiftTypeId==shiftId&&!list.WorkerIds.Contains(worker.Id));
+        !worker.Archived&&EmploymentPeriod.Contains(worker,date)&&(ignoreWeekday||worker.CanWorkOn(date,settings.WeekStart))&&
+        ShiftEligibility.Allows(settings,worker,shiftId,active);
 
     public static bool Available(Settings settings, Worker worker, DemandSlot slot, IReadOnlySet<string>? active = null) =>
         EligibleForShift(settings,worker,slot.Date,slot.ShiftTypeId,active)&&

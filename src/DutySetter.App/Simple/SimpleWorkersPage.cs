@@ -11,13 +11,13 @@ namespace DutySetter.App.Simple;
 
 public sealed partial class SimpleWorkersPage : SimpleEditor
 {
-    private sealed record Row(Worker Worker,TextBox Name,DateInput Start,DateInput End,WrapPanel Relations,Grid View,Border Surface,Border DragLabel,Button DaysChip);
+    private sealed record Row(Worker Worker,TextBox Name,Border ShiftBadgeSlot,DateInput Start,DateInput End,WrapPanel Relations,Grid View,Border Surface,Border DragLabel,Button DaysChip);
     private readonly List<Row> rows=[];
     private readonly HashSet<string> revealedErrors=[];
     private readonly StackPanel table=new();
     private readonly TextBlock rosterSize=FlowUi.Id(SimpleUi.Copy("",13,true),"WorkerRosterSize");
     private readonly CheckBox hideRetired;
-    private static readonly double[] Columns=[94,140,161,161,double.NaN,133,52];
+    private static readonly double[] Columns=[94,168,161,161,double.NaN,133,52];
     private static readonly double[] CompactColumns=[70,112,132,132,double.NaN,0,40];
     private bool compact;
     private string? dragOrigin,dropTarget;
@@ -37,16 +37,19 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
     private readonly List<RuleConfig> fixedDays;
     private readonly Dictionary<string,IReadOnlyList<DayOfWeek>?> dayChanges=new();
     private readonly Dictionary<string,DateOnly?> weekChanges=new();
+    private readonly Dictionary<string,IReadOnlyList<string>?> shiftChanges=new();
+    private readonly IReadOnlyList<ShiftType> availableTypes;
     private readonly Popup weekdayPopup=FlowUi.Id(new Popup{Placement=PlacementMode.Custom,StaysOpen=false,AllowsTransparency=true},"WorkerWeekdayEditor");
     private readonly List<Worker> archived;
     private Row? owner;
     private ComboBox? partner;
     private RadioButton? together;
     private DateInput? from,to;
-    public SimpleWorkersPage(SettingsViewModel session):base(session,"명단","근무할 사람과 근무 기간, 함께 한 자리를 채울 사람을 한 줄에서 정합니다.","WorkersHeading")
+    public SimpleWorkersPage(SettingsViewModel session):base(session,"명단","사람마다 가능한 요일과 근무를 정하세요.","WorkersHeading")
     {
         relations=SimpleSettingsMapper.ForSimpleMode(session.Current).Rules.Where(r=>r.Kind==RuleKind.WorkRelation).ToList();archived=session.Current.Workers.Where(w=>w.Archived).ToList();
         fixedDays=session.Current.Rules.Where(r=>r.Kind==RuleKind.FixedWeekday).ToList();
+        availableTypes=ShiftEligibility.ActiveTypes(session.Current);
         var add=SimpleUi.Decorate(SimpleUi.Button("AddWorker","사람 추가",()=>{Add(new(Guid.NewGuid().ToString(),"",rows.Count,false,[],null,null));Dirty();}),"Add");
         add.Margin=new(0);add.VerticalAlignment=VerticalAlignment.Center;
         hideRetired=FlowUi.Id(new CheckBox{Content="퇴사자 숨기기",IsChecked=session.HideRetiredWorkers,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,16,0)},"HideRetiredWorkers");
@@ -86,7 +89,8 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
     private void Add(Worker worker)
     {
         var name=SimpleUi.Input("WorkerName_"+worker.Id,worker.Name,140);var start=SimpleUi.Date("EmploymentStart_"+worker.Id,worker.EmploymentStart,"입사일 입력");var end=SimpleUi.Date("EmploymentEnd_"+worker.Id,worker.EmploymentEnd,"계속 근무");
-        name.Width=double.NaN;name.Margin=new(4,0,12,0);name.HorizontalAlignment=HorizontalAlignment.Stretch;name.VerticalAlignment=VerticalAlignment.Center;name.FontSize=15;
+        name.Width=double.NaN;name.Margin=new(4,0,2,0);name.HorizontalAlignment=HorizontalAlignment.Stretch;name.VerticalAlignment=VerticalAlignment.Center;name.FontSize=15;
+        var shiftBadgeSlot=new Border{HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
         foreach(var date in new[]{start,end}){date.Width=156;date.Margin=new(12,0,12,0);date.HorizontalAlignment=HorizontalAlignment.Left;date.VerticalAlignment=VerticalAlignment.Center;}
         var badges=new WrapPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new(12,0,4,0)};var view=new Grid{Focusable=true,Background=System.Windows.Media.Brushes.Transparent};
         view.RowDefinitions.Add(new(){Height=GridLength.Auto,MinHeight=66});view.RowDefinitions.Add(new(){Height=GridLength.Auto});
@@ -101,7 +105,7 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
         var daysChip=SimpleUi.Button("WorkerDays_"+worker.Id,"모든 요일",()=>{});
         daysChip.SetResourceReference(StyleProperty,"PillButton");daysChip.FontSize=12;daysChip.MinHeight=30;daysChip.Margin=new(4,0,4,0);
         daysChip.Padding=new(6,3,6,3);daysChip.VerticalAlignment=VerticalAlignment.Center;daysChip.HorizontalAlignment=HorizontalAlignment.Left;
-        var row=new Row(worker,name,start,end,badges,view,surface,dragLabel,daysChip);rows.Add(row);
+        var row=new Row(worker,name,shiftBadgeSlot,start,end,badges,view,surface,dragLabel,daysChip);rows.Add(row);
         daysChip.Click+=(_,_)=>OpenWeekdays(row);
         Grid.SetColumn(daysChip,5);view.Children.Add(daysChip);SizeRow(row);UpdateDayChip(row);
         var delete=SimpleUi.Button("DeleteWorker_"+worker.Id,"삭제",()=>{rows.Remove(row);table.Children.Remove(view);rowActions.Remove(worker.Id);revealedErrors.Remove(worker.Id);if(selectedRow==row)selectedRow=null;RefreshVisibility();if(Session.Current.Workers.Any(w=>w.Id==worker.Id))archived.Add(worker with {Archived=true});relations.RemoveAll(r=>r.Params is WorkRelationParams p&&(p.WorkerA==worker.Id||p.WorkerB==worker.Id));fixedDays.RemoveAll(r=>r.Params is FixedWeekdayParams p&&p.WorkerId==worker.Id);Dirty();RefreshBadges();});
@@ -111,6 +115,7 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
 
         var nameError=InputFeedback.Attach(name);nameError.Margin=new(4,0,0,0);Grid.SetRow(nameError,1);Grid.SetColumn(nameError,1);view.Children.Add(nameError);
         foreach(var (control,i) in new UIElement[]{name,start,end,badges}.Select((v,i)=>(v,i))){Grid.SetColumn(control,i+1);view.Children.Add(control);}
+        Grid.SetColumn(shiftBadgeSlot,1);view.Children.Add(shiftBadgeSlot);
         Grid.SetColumn(delete,6);view.Children.Add(delete);
         var grip=SimpleUi.Decorate(SimpleUi.Button("DragWorker_"+worker.Id,"순서 이동",()=>{}),"Move",true,"GhostButton");grip.Cursor=Cursors.SizeAll;grip.MinHeight=32;grip.Margin=new(0);grip.Width=24;grip.ToolTip="끌어서 순서 변경 · Alt+위/아래";
         var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new(10,0,0,0)};controls.Children.Add(grip);
@@ -333,7 +338,8 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
                 throw InputFeedback.Invalid(r.Name,$"이름은 한 줄에 {SettingsValidator.MaxWorkerNameLength}자까지 입력하세요.");
             var start=SimpleUi.ReadDate(r.Start);var end=SimpleUi.ReadDate(r.End);
             if(start>end)throw r.End.Invalid("퇴사일은 입사일과 같거나 그 이후여야 합니다.");
-            return r.Worker with {Name=name,DisplayOrder=i,EmploymentStart=start,EmploymentEnd=end,AvailableDays=DaysOf(r),BiweeklyStart=WeekOf(r)};
+            return r.Worker with {Name=name,DisplayOrder=i,EmploymentStart=start,EmploymentEnd=end,AvailableDays=DaysOf(r),
+                BiweeklyStart=WeekOf(r),AvailableShiftTypeIds=ShiftsOf(r)};
         }).Concat(archived).ToArray();
         var mapped=SimpleSettingsMapper.Workers(Session.Current,Session.Positions,workers);
         bool applied=Session.Change(mapped.Settings with {Rules=mapped.Settings.Rules.Where(r=>r.Kind is not (RuleKind.WorkRelation or RuleKind.FixedWeekday)).Concat(relations).Concat(fixedDays).ToArray()},mapped.Positions);

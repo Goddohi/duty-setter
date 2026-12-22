@@ -19,10 +19,17 @@ public sealed class StructuralChecks : IRule
             yield return Warn("MAX_SHIFTS_PER_DAY", group, $"[{group.Key.Date}] 하루 근무 상한 초과입니다.");
         var workers = ctx.Settings.Workers.ToDictionary(w => w.Id, StringComparer.Ordinal);
         foreach (var cell in roster.Shifts)
+        {
             if (cell.WorkerId is not { } id || !workers.TryGetValue(id, out var worker) || worker.Archived || !EmploymentPeriod.Contains(worker, cell.Date))
                 yield return Warn("EMPLOYMENT_PERIOD", [cell], $"[{cell.Date}] 입사·퇴사 기간 밖의 근무입니다.");
-            else if (!worker.CanWorkOn(cell.Date,ctx.Settings.WeekStart))
-                yield return Warn("UNAVAILABLE_WEEKDAY", [cell], $"[{cell.Date}] 근무할 수 없는 {(worker.CanWorkOn(cell.Date.DayOfWeek)?"주":"요일")}입니다.");
+            else
+            {
+                if (!worker.CanWorkOn(cell.Date,ctx.Settings.WeekStart))
+                    yield return Warn("UNAVAILABLE_WEEKDAY", [cell], $"[{cell.Date}] 근무할 수 없는 {(worker.CanWorkOn(cell.Date.DayOfWeek)?"주":"요일")}입니다.");
+                if (cell.ShiftTypeId is { } shift && !worker.CanWorkShift(shift))
+                    yield return Warn("UNAVAILABLE_SHIFT", [cell], $"[{cell.Date}] 이 근무자가 선택한 가능 근무에 해당 유형이 없습니다.");
+            }
+        }
         foreach (var worker in RuleHistory.Timed(roster, ctx).GroupBy(x => x.Cell.WorkerId))
         {
             var a = worker.ToArray();

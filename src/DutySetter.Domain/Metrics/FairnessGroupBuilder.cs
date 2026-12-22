@@ -16,19 +16,39 @@ public static class FairnessGroupBuilder
             var track = settings.Tracks.FirstOrDefault(t => t.Id == d.TrackId);
             IEnumerable<string> members = track is null ? settings.Workers.Where(w => !w.Archived).Select(w => w.Id)
                 : track.Form == TrackForm.Queue ? track.QueueWorkerIds : track.PatternWorkerIds;
-            foreach (var restriction in settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required).Select(r => r.Params).OfType<AllowedWorkersParams>().Where(p => p.ShiftTypeId == d.ShiftTypeId))
-                members = members.Intersect(restriction.WorkerIds, StringComparer.Ordinal);
-            var ids = members.Where(id => settings.Workers.Any(w => w.Id == id && !w.Archived)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var ids = members.Where(id => settings.Workers.Any(w => w.Id == id && !w.Archived&&ShiftEligibility.Allows(settings,w,d.ShiftTypeId)))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var key = string.Join('|', ids);
             if (!partitions.TryGetValue(key, out var group)) group = (ids, []);
             group.Demands.Add(d); partitions[key] = group;
         }
         return partitions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new FairnessGroup(StableHash.Hex(p.Key), p.Value.Members, p.Value.Demands.Distinct().ToArray())).ToArray();
     }
-    public static IReadOnlyList<string> ComparableMembers(FairnessGroup group, EvaluationContext ctx) => group.MemberWorkerIds.Where(id =>
+    public static IReadOnlyList<string> ComparableMembers(FairnessGroup group, EvaluationContext ctx)
     {
-        var worker = ctx.Settings.Workers.First(w => w.Id == id);
-        return ctx.Days.Any(day => EmploymentPeriod.Contains(worker, day.Date) && worker.CanWorkOn(day.Date,ctx.Settings.WeekStart) &&
-            day.Tracks.SelectMany(t => t.Demand).Any(d => d.Required > 0 && group.Demand.Any(x => x.TrackId == d.TrackId && x.ShiftTypeId == d.ShiftTypeId)));
-    }).ToArray();
+        var settings=ctx.Settings;
+        bool restricted=settings.Workers.Any(w=>!w.Archived&&w.AvailableShiftTypeIds is not null);
+        bool leave=restricted&&settings.Rules.Any(rule=>rule is {Enabled:true,Severity:Severity.Required,Kind:RuleKind.Unavailable});
+        bool Available(Worker worker,DateOnly date)=>!worker.Archived&&EmploymentPeriod.Contains(worker,date)&&
+            worker.CanWorkOn(date,settings.WeekStart)&&(!leave||!worker.UnavailableDates.Contains(date));
+        return group.MemberWorkerIds.Where(id=>
+        {
+            var worker=settings.Workers.First(w=>w.Id==id);
+            return ctx.Days.Any(day=>Available(worker,day.Date)&&day.Tracks.SelectMany(track=>track.Demand)
+                .Any(demand=>demand.Required>0&&group.Demand.Any(member=>member.TrackId==demand.TrackId&&member.ShiftTypeId==demand.ShiftTypeId)&&
+                    (!restricted||EligibleDemand(settings,group,worker,day.Date,demand,leave))));
+        }).ToArray();
+    }
+
+    internal static bool EligibleDemand(Settings settings,FairnessGroup group,Worker worker,DateOnly date,DayDemand demand,bool applyLeave)
+    {
+        bool Allows(Worker person)=>group.MemberWorkerIds.Contains(person.Id)&&!person.Archived&&
+            EmploymentPeriod.Contains(person,date)&&person.CanWorkOn(date,settings.WeekStart)&&
+            (!applyLeave||!person.UnavailableDates.Contains(date))&&ShiftEligibility.Allows(settings,person,demand.ShiftTypeId);
+        var track=settings.Tracks.FirstOrDefault(item=>item.Id==demand.TrackId);
+        bool IsMember(string id)=>track is null||(track.Form==TrackForm.Queue?track.QueueWorkerIds:track.PatternWorkerIds).Contains(id);
+        if(!IsMember(worker.Id)||!Allows(worker))return false;
+        var partner=SharedSeats.Partner(settings,date,worker.Id);
+        return partner is null||IsMember(partner)&&settings.Workers.Any(other=>other.Id==partner&&Allows(other));
+    }
 }

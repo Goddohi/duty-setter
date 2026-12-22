@@ -437,6 +437,31 @@
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="AvailableShiftChoice" TargetType="ToggleButton" BasedOn="{StaticResource DayChoice}">
+        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="MinWidth" Value="92"/>
+        <Setter Property="Margin" Value="0,0,8,8"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextControl}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Surface" CornerRadius="12" Padding="16,0" Background="{DynamicResource FieldSurface}"
+                    BorderBrush="{DynamicResource BorderInput}" BorderThickness="{DynamicResource ChromeBorderThickness}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <ui:UiGlyph x:Name="Selected" Glyph="{StaticResource GlyphCheck}" Fallback="✓" FontSize="14"
+                                Margin="0,0,6,0" Visibility="Collapsed"/>
+                    <ContentPresenter VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource FieldHover}"/></Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                    <Setter TargetName="Selected" Property="Visibility" Value="Visible"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="HolidaySwitch" TargetType="CheckBox">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">

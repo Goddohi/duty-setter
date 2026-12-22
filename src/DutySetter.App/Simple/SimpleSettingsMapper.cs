@@ -107,6 +107,7 @@ public static class SimpleSettingsMapper
         var types = new List<ShiftType>(); var tracks = new List<PatternTrack>(); var next = new Dictionary<string,string>();
         var usedTracks=new HashSet<string>();var demands=new List<StaffingDemand>();
         var splitTypes=new Dictionary<(string TrackId,string OldTypeId),string>();
+        var typeSources=new List<(string OldId,string NewId)>();
         var reservedIds=source.ShiftTypes.Select(t=>t.Id).Concat(source.Tracks.Select(t=>t.Id)).ToHashSet();
         string Allocate(SimpleDay day,int index)
         {
@@ -157,6 +158,8 @@ public static class SimpleSettingsMapper
                     types.Add(type);
                 }
                 else id=sameType.Id;
+                foreach(var prior in new[]{inherited?.QueueShiftTypeId,reusable?.QueueShiftTypeId,stored?.Id}.OfType<string>().Distinct())
+                    typeSources.Add((prior,id));
                 if(reusable?.QueueShiftTypeId is { } previousType&&previousType!=id)splitTypes[(trackId,previousType)]=id;
                 demands.AddRange(Classes(card).Select(c=>new StaffingDemand(c,null,id,shift.Count)));
                 if(workers.Length>0)
@@ -176,8 +179,24 @@ public static class SimpleSettingsMapper
             new("UNAVAILABLE",RuleKind.Unavailable,true,Severity.Required,new NoParams()) };
         fixedRules.AddRange(ForSimpleMode(source).Rules.Where(r=>r.Kind==RuleKind.WorkRelation));
         fixedRules.AddRange(RemapFixedWeekdays(source,tracks,types,mode!=source.ScheduleGrouping));
+        var activeTypeIds=types.Select(type=>type.Id).ToHashSet(StringComparer.Ordinal);
+        var remappedTypes=typeSources.ToLookup(pair=>pair.OldId,pair=>pair.NewId,StringComparer.Ordinal);
+        IEnumerable<string> PreserveType(string previous)=>remappedTypes[previous]
+            .Concat(activeTypeIds.Contains(previous)?[previous]:Array.Empty<string>()).Distinct(StringComparer.Ordinal);
+        foreach(var rule in source.Rules.Where(rule=>rule.Params is AllowedWorkersParams))
+        {
+            var allowed=(AllowedWorkersParams)rule.Params;
+            fixedRules.AddRange(PreserveType(allowed.ShiftTypeId).Select(id=>rule with
+            {
+                RuleId=id==allowed.ShiftTypeId?rule.RuleId:rule.RuleId+"-shift-"+id,
+                Params=allowed with {ShiftTypeId=id}
+            }));
+        }
         foreach(var shift in types.Where(t=>t.ShortLabel=="야"||t.Name.Contains("야간"))) fixedRules.Add(new("simple-rest-"+shift.Id,RuleKind.ShiftSpecific,rules.NightRest,Severity.Required,new RestAfterShiftParams(shift.Id,1)));
-        var candidate = source with { Tracks=tracks,ShiftTypes=types,Rules=fixedRules,Mode=automaticAdjustment?ScheduleMode.Fairness:ScheduleMode.Sequential,
+        var candidate = source with { Tracks=tracks,ShiftTypes=types,Rules=fixedRules,
+            Workers=source.Workers.Select(worker=>worker.Archived||worker.AvailableShiftTypeIds is null?worker:worker with
+                {AvailableShiftTypeIds=worker.AvailableShiftTypeIds.SelectMany(PreserveType).Distinct(StringComparer.Ordinal).ToArray()}).ToArray(),
+            Mode=automaticAdjustment?ScheduleMode.Fairness:ScheduleMode.Sequential,
             Carry=rules.TotalBalance||rules.HolidayBalance?CarryMode.Equalize:CarryMode.Continue,AdjustmentEnabled=automaticAdjustment,CorrectLeaveDaysNextMonth=false,
             Fairness=new(new(rules.TotalBalance,1),new(rules.HolidayBalance,1),new(automaticAdjustment,1),new(false,480)),FairnessCriteriaInitialized=true,
             Staffing=StaffingMode.Exact,

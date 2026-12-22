@@ -15,7 +15,8 @@ public static class SettingsNormalizer
     public static Settings Normalize(Settings settings) => settings with
     {
         Workers = settings.Workers.Select(w => w with { Name = Text(w.Name), UnavailableDates = w.UnavailableDates.Distinct().Order().ToArray(),
-            AvailableDays = w.AvailableDays?.Order().ToArray() }).ToArray(),
+            AvailableDays = w.AvailableDays?.Order().ToArray(),
+            AvailableShiftTypeIds = w.AvailableShiftTypeIds?.Order(StringComparer.Ordinal).ToArray() }).ToArray(),
         ShiftTypes = settings.ShiftTypes.Select(s => s with { Name = Text(s.Name), ShortLabel = Text(s.ShortLabel), Color = s.Color.ToUpperInvariant() }).ToArray(),
         Tracks = settings.Tracks.Select(t => t with { Name = Text(t.Name), DayClasses = t.DayClasses.Distinct().Order().ToArray(), PatternWorkerIds = t.PatternWorkerIds.Order(StringComparer.Ordinal).ToArray() }).ToArray(),
         Rules = settings.Rules.Select(r => r.Params switch
