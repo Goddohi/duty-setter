@@ -55,6 +55,17 @@ public partial class MainWindow : Window
         var mapped=SimpleSettingsMapper.Write(Session.Current with {AllowMultipleShiftsPerDay=false,MaxShiftsPerDay=2},Session.Positions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three),SimpleSettingsMapper.Preset(SimpleDay.Saturday,ShiftPreset.Two),SimpleSettingsMapper.Preset(SimpleDay.Holiday,ShiftPreset.Two)],new(true,true,true),true);
         Session.Change(mapped.Settings,mapped.Positions);
     }
+    internal void OpenWorkerAvailability(string id)=>LastNavigation=NavigateToWorkerAvailability(id);
+
+    private async Task NavigateToWorkerAvailability(string id)
+    {
+        await NavigateAsync("Workers");
+        await Dispatcher.InvokeAsync(()=>
+        {
+            if(PageHost.Content is SimpleWorkersPage workers)workers.OpenAvailability(id);
+        },System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     public void Navigate(string key)
     {
         if(!menu.ContainsKey(key))throw new ArgumentException("명단, 휴일 관리, 근무 설정, 근무표 중에서 선택하세요.",nameof(key));

@@ -99,7 +99,7 @@ public static class QueueStateRecovery
             }
         }
         // Notes about harmless queue edits are delivered by the generator separately from blocking issues.
-        return new(new(map,queueNext,deferred),issues,notes){QueueTurnDifferences=turnDifferences};
+        return new(QueueExpander.NormalizeOpening(new(map,queueNext,deferred),settings),issues,notes){QueueTurnDifferences=turnDifferences};
     }
 
 }

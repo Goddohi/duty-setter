@@ -4,7 +4,10 @@ namespace DutySetter.Engine.Fairness;
 
 public sealed class BacktrackingSolver : IFairnessSolver
 {
-    public SolveOutcome Solve(SolveRequest request, CancellationToken cancellationToken)
+    public SolveOutcome Solve(SolveRequest request, CancellationToken cancellationToken) =>
+        Solve(request,cancellationToken,null);
+
+    internal SolveOutcome Solve(SolveRequest request,CancellationToken cancellationToken,Action? onFirstNode)
     {
         var settings = EngineContext.ActiveSettings(request.Ctx.Settings, request.ActiveRuleIds);
         var ctx = request.Ctx with { Settings = settings }; long nodes = 0; DateOnly? stalled = null;
@@ -39,6 +42,11 @@ public sealed class BacktrackingSolver : IFairnessSolver
                 cancellationToken.ThrowIfCancellationRequested();
                 if (nodes >= request.Budget.Nodes) { exhaustedBudget = true; return false; }
                 nodes++;
+                if (nodes == 1 && onFirstNode is not null)
+                {
+                    onFirstNode();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
                 if (cells.Count > best.Count) best = cells.ToList();
                 if (i == slots.Length) return true;
                 var slot = slots[i]; stalled = stalled is null || slot.Date > stalled ? slot.Date : stalled;

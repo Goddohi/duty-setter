@@ -39,6 +39,9 @@ public static partial class SettingsValidator
             Text($"Workers[{w.Id}].Name", w.Name, 1, MaxWorkerNameLength);
             if (w.AvailableDays is { } days && !ValidWeekdays(days))
                 Error($"Workers[{w.Id}].AvailableDays", "근무 가능 요일", "중복 없는 요일 한 개 이상");
+            if (w.AvailableShiftTypeIds is { } types && (types.Any(id=>!Guid.TryParse(id,out _)) ||
+                types.Distinct(StringComparer.Ordinal).Count()!=types.Count))
+                Error($"Workers[{w.Id}].AvailableShiftTypeIds","가능 근무","중복 없는 근무 유형 ID");
             if (w.EmploymentStart > w.EmploymentEnd) issues.Add(new($"Workers[{w.Id}].EmploymentEnd", w.EmploymentEnd.ToString()!, "퇴사일은 입사일과 같거나 뒤여야 합니다."));
         }
         foreach (var t in s.ShiftTypes)
@@ -164,6 +167,14 @@ public static partial class SettingsValidator
     public static IReadOnlyList<ValidationIssue> ValidateForGeneration(Settings s, string yearMonth)
     {
         var issues = ValidateStored(s).ToList();
+        if(s.Workers.Any(w=>!w.Archived&&w.AvailableShiftTypeIds is not null))
+        {
+            var activeTypes=ShiftEligibility.ActiveTypes(s);
+            var labels=WorkerLabels.For(s.Workers);
+            foreach(var worker in s.Workers.Where(w=>!w.Archived&&w.AvailableShiftTypeIds is not null&&
+                !activeTypes.Any(type=>w.CanWorkShift(type.Id))))
+                issues.Add(new("Workers.AvailableShiftTypeIds",worker.Name,$"{labels[worker.Id]}의 가능 근무를 하나 이상 선택하세요."));
+        }
         if(SharedSeats.Enabled(s)&&s.Tracks.Any(t=>t.Form==TrackForm.Pattern))issues.Add(new("Rules.SharedSlot","Pattern","공동 자리는 명단 순환 근무 설정에서 사용해 주세요. 기존 패턴 저장본은 유지됩니다."));
         if (!DateOnly.TryParseExact(yearMonth + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var first) || first.Year is < 2000 or > 2099)
         { issues.Add(new("YearMonth", yearMonth, "[YearMonth]의 값을 사용할 수 없습니다. 2000-01–2099-12를 확인해 주세요.")); return issues; }

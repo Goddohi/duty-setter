@@ -58,6 +58,16 @@
     <SolidColorBrush x:Key="AccentHover" Color="#1D3DA3"/>
     <SolidColorBrush x:Key="AccentPressed" Color="#173183"/>
     <SolidColorBrush x:Key="SelectionBackground" Color="#DFEAFF"/>
+    <SolidColorBrush x:Key="SingleRestrictionBackground" Color="#E5EDFF"/>
+    <SolidColorBrush x:Key="SingleRestrictionText" Color="#2447AC"/>
+    <SolidColorBrush x:Key="NightRestrictionBackground" Color="#EFEAFA"/>
+    <SolidColorBrush x:Key="NightRestrictionText" Color="#654198"/>
+    <SolidColorBrush x:Key="MultiRestrictionBackground" Color="#E7EDF6"/>
+    <SolidColorBrush x:Key="MultiRestrictionText" Color="#475974"/>
+    <SolidColorBrush x:Key="ShiftCountMorning" Color="#26877D"/>
+    <SolidColorBrush x:Key="ShiftCountAfternoon" Color="#365DCC"/>
+    <SolidColorBrush x:Key="ShiftCountNight" Color="#8263BB"/>
+    <SolidColorBrush x:Key="ShiftCountOther" Color="#53627A"/>
     <SolidColorBrush x:Key="NavigationSelected" Color="#DCE8FF"/>
     <SolidColorBrush x:Key="SaturdayText" Color="#2552B4"/>
     <SolidColorBrush x:Key="SaturdaySurface" Color="#F5F8FF"/>

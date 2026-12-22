@@ -20,6 +20,7 @@ public static class Generator
             var recovery = QueueStateRecovery.Recover(input.YearMonth, settings, input.History ?? []);
             var positions = CanonicalPositions(input.Positions ?? recovery.Suggested);
             if (input.Positions is null && recovery.NeedsConfirmation) return new(GenerationStatus.CONFIG_INVALID, null, null, [], recovery, null, null);
+            if(positions.QueueDeferred.Values.Any(turns=>turns.Count>0))positions=QueueExpander.NormalizeOpening(positions,settings);
             issues = SettingsValidator.ValidatePositions(settings, positions);
             if (issues.Count > 0) return new(GenerationStatus.CONFIG_INVALID, null, null, issues, recovery, null, null);
             var groups = FairnessGroupBuilder.Build(settings, input.YearMonth);
@@ -38,7 +39,7 @@ public static class Generator
             else
             {
                 solver ??= new BacktrackingSolver();
-                var rotation = dateLocks.Count>0||settings.Workers.Any(w => w.HasAvailabilityLimit) ||
+                var rotation = dateLocks.Count>0||settings.Workers.Any(w => w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null) ||
                     settings.Rules.Any(r => r.Enabled && r.Kind == RuleKind.FixedWeekday) ||
                     positions.QueueDeferred.Values.Any(turns => turns.Count>0) ||
                     settings.Tracks.Any(track=>track.Form==TrackForm.Queue&&track.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst) &&
@@ -151,6 +152,9 @@ public static class Generator
         if(s.Workers.Any(w=>!w.Archived&&w.BiweeklyStart is not null))
             serialized+=System.Text.Json.JsonSerializer.Serialize(new {s.WeekStart,
                 Weeks=s.Workers.Where(w=>!w.Archived&&w.BiweeklyStart is not null).Select(w=>new {w.Id,w.BiweeklyStart})});
+        if(s.Workers.Any(w=>!w.Archived&&w.AvailableShiftTypeIds is not null))
+            serialized+=System.Text.Json.JsonSerializer.Serialize(s.Workers.Where(w=>!w.Archived&&w.AvailableShiftTypeIds is not null)
+                .Select(w=>new {w.Id,w.AvailableShiftTypeIds}));
         return unchecked((int)StableHash.Compute(serialized));
     }
 }

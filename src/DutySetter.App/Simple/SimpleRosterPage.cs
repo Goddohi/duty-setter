@@ -81,9 +81,10 @@ public sealed partial class SimpleRosterPage : UserControl
         if(refreshDateShade.TryGetValue(date,out var select))select();
     }
     private readonly Dictionary<(string Id,string Text,string References),Button> warningButtons=new();
-    private sealed record CountRow(Grid View,TextBlock Total,ColumnDefinition NoteColumn,Border Track,Border Fill,TextBlock Split)
+    private sealed record CountRow(Grid View,TextBlock Total,ColumnDefinition NoteColumn,Border Track,Border Fill,TextBlock Split,Grid? TypeMeter)
     {
         public int Count {get;set;}
+        public int[] TypeCounts {get;set;}=[];
     }
     private readonly Dictionary<string,CountRow> countRows=new();
     private (Worker Person,string Note)[] countPeople=[];
@@ -283,7 +284,8 @@ public sealed partial class SimpleRosterPage : UserControl
         var source=session.Current;
         var generationMonth=vm.YearMonth;
         var dateLocks=vm.Draft?.Cells.Where(c=>c.IsDateLocked).ToArray()??[];
-        bool checkWeekdays=dateLocks.Length>0||source.Workers.Any(w=>w.HasAvailabilityLimit)||source.Rules.Any(r=>r.Kind==RuleKind.FixedWeekday);
+        bool checkWeekdays=dateLocks.Length>0||source.Workers.Any(w=>w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null)||
+            source.Rules.Any(r=>r.Kind==RuleKind.FixedWeekday);
         Task<IReadOnlyList<WeekdayPreflight.Notice>> Check(StartPositions positions)=>
             Task.Run<IReadOnlyList<WeekdayPreflight.Notice>>(()=>DateLockNotices(source,dateLocks)
                 .Concat(WeekdayPreflight.Check(source,generationMonth,positions,CancellationToken.None,dateLocks)).ToArray());
@@ -307,7 +309,7 @@ public sealed partial class SimpleRosterPage : UserControl
         {
             var opening=vm.NeedsStartBasisReview?RecommendedStart():savedOpening;
             var effective=new MonthlyQueueBasis(session.Current,vm.YearMonth,dateLocks).Resolve(opening,
-                preserveLeaveTurns:session.Current.Workers.Any(w=>w.HasAvailabilityLimit));
+                preserveLeaveTurns:session.Current.Workers.Any(w=>w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null));
             var selected=vm.SelectInitialPositions is { } choose?await choose(effective):await InitialPositionsDialog.OpenAsync(
                 Window.GetWindow(this),session.Current,opening,vm.YearMonth,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null,savedOpening,dateLocks,turnDifferences);
             if(selected is null)return;
@@ -375,14 +377,21 @@ public sealed partial class SimpleRosterPage : UserControl
         {
             int index=items.Children.Count;
             var button=SimpleUi.Button("PreflightAction_"+index,notice.Action,()=>navigate?.Invoke(notice.Page));
-            items.Children.Add(NoticeCard(SimpleUi.Copy(notice.Title,14,true),FlowUi.Id(SimpleUi.Copy(notice.Detail,13),"PreflightDetail_"+index),button,true));
+            items.Children.Add(NoticeCard(FlowUi.Id(SimpleUi.Copy(notice.Title,14,true),"PreflightTitle_"+index),
+                FlowUi.Id(SimpleUi.Copy(notice.Detail,13),"PreflightDetail_"+index),button,true));
         }
         var proceed=SimpleUi.Button("ContinueAfterPreflight","확인하고 만들기",()=>
         {
             if(!working)LastOperation=Run(continueGeneration);
         },true);
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        actions.Children.Add(SimpleUi.Button("DismissPreflight","닫기",HidePreflight));actions.Children.Add(proceed);items.Children.Add(actions);
+        actions.Children.Add(SimpleUi.Button("DismissPreflight","닫기",HidePreflight));
+        if(session.Current.Workers.Any(worker=>!worker.Archived&&worker.AvailableShiftTypeIds is not null))
+            actions.Children.Add(SimpleUi.Button("RecheckAvailability","다시 점검",()=>
+            {
+                if(!working)LastOperation=Run(Generate);
+            }));
+        actions.Children.Add(proceed);items.Children.Add(actions);
         var card=SimpleUi.Card(new ScrollViewer{Content=items,MaxHeight=258,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         preflight.Children.Add(card);
     }
@@ -1100,9 +1109,12 @@ public sealed partial class SimpleRosterPage : UserControl
         var shifts=draft.Cells.Where(cell=>cell.State==CellState.Shift&&cell.WorkerId is not null&&cell.Date>=first&&cell.Date<=last)
             .ToLookup(cell=>cell.WorkerId!);
         var totals=shifts.ToDictionary(group=>group.Key,group=>group.Count());
+        var types=ShiftEligibility.ActiveTypes(draft.Snapshot.Settings);
+        bool hasShiftRestrictions=draft.Snapshot.Settings.Workers.Any(w=>w.AvailableShiftTypeIds is not null);
         bool showBreakdown=draft.Snapshot.Settings.Rules.Any(r=>r.Kind==RuleKind.FixedWeekday)||
             draft.Snapshot.Settings.Workers.Any(w=>w.HasAvailabilityLimit)||draft.Cells.Any(c=>c.CountsAsFixed);
-        countDetailsLink.Visibility=showBreakdown?Visibility.Visible:Visibility.Collapsed;
+        bool useTypeMeter=hasShiftRestrictions&&types.Count is >=1 and <=4;
+        countDetailsLink.Visibility=showBreakdown||hasShiftRestrictions?Visibility.Visible:Visibility.Collapsed;
         if(reset)countPeople=draft.Snapshot.Settings.Workers.OrderBy(person=>person.DisplayOrder).ThenBy(person=>person.Id,StringComparer.Ordinal)
             .Select(person=>(person,DisplayNames.EmploymentNote(person,first,last))).ToArray();
         var people=countPeople.Where(item=>EmploymentPeriod.ShowInSummary(item.Person,first,last,totals.ContainsKey(item.Person.Id))).ToArray();
@@ -1124,7 +1136,7 @@ public sealed partial class SimpleRosterPage : UserControl
             bool added=!countRows.TryGetValue(id,out var row);
             if(row is null)
             {
-                row=CreateCountRow(id,name(id),note,count);
+                row=CreateCountRow(id,name(id),note,count,ShiftAvailabilityUi.Badge(types,person,"CountShiftBadge_"+id),useTypeMeter);
                 countRows.Add(id,row);
                 counts.Children.Insert(index,row.View);
             }
@@ -1133,6 +1145,15 @@ public sealed partial class SimpleRosterPage : UserControl
             if(row.NoteColumn.Width!=noteWidth)row.NoteColumn.Width=noteWidth;
             row.Count=count;
             var assigned=shifts[id];
+            if(row.TypeMeter is { } meter)
+            {
+                var typeCounts=types.Select(type=>assigned.Count(cell=>cell.ShiftTypeId==type.Id)).ToArray();
+                if(scaleChanged||!typeCounts.SequenceEqual(row.TypeCounts))
+                {
+                    ShiftAvailabilityUi.DrawCounts(meter,typeCounts,maximum);
+                    row.TypeCounts=typeCounts;
+                }
+            }
             int fixedCount=assigned.Count(c=>c.CountsAsFixed);
             row.Split.Text=$"고정 {fixedCount} · 순번 {count-fixedCount}";
             row.Split.Visibility=showBreakdown?Visibility.Visible:Visibility.Collapsed;
@@ -1142,17 +1163,17 @@ public sealed partial class SimpleRosterPage : UserControl
         peopleCount.Text=people.Length+"명";
     }
 
-    private CountRow CreateCountRow(string id,string name,string note,int count)
+    private CountRow CreateCountRow(string id,string name,string note,int count,Border? availability,bool useTypeMeter)
     {
         var row=new Grid{MinHeight=36};
         var noteColumn=new ColumnDefinition();
-        row.ColumnDefinitions.Add(new(){Width=new(68)});
+        row.ColumnDefinitions.Add(new(){Width=useTypeMeter?new(1,GridUnitType.Star):availability is null?new(68):new(2,GridUnitType.Star)});
         row.ColumnDefinitions.Add(noteColumn);
-        row.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});
+        row.ColumnDefinitions.Add(new(){Width=useTypeMeter?new(0):new(1,GridUnitType.Star)});
         row.ColumnDefinitions.Add(new(){Width=new(40)});
         var label=FlowUi.Id(new TextBlock{Text=name,FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis,
             ToolTip=name,VerticalAlignment=VerticalAlignment.Center},"CountName_"+id);
-        row.Children.Add(label);
+        row.Children.Add(ShiftAvailabilityUi.WithName(label,availability));
         if(note.Length>0)
         {
             var caption=FlowUi.Id(SimpleUi.Copy(note,10),"CountEmployment_"+id);
@@ -1170,9 +1191,16 @@ public sealed partial class SimpleRosterPage : UserControl
         Grid.SetColumn(text,3);row.Children.Add(text);
         row.RowDefinitions.Add(new(){MinHeight=36,Height=GridLength.Auto});
         row.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        Grid? meter=null;
+        if(useTypeMeter)
+        {
+            meter=FlowUi.Id(new Grid{Height=5,Margin=new(0,0,0,3)},"CountTypeMeter_"+id);
+            Grid.SetRow(meter,1);Grid.SetColumnSpan(meter,4);row.Children.Add(meter);
+            row.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        }
         var split=FlowUi.Id(SimpleUi.Copy("",11),"CountSplit_"+id);split.Foreground=SimpleUi.Tone("TextSecondary");
-        split.Margin=new(0,0,0,4);Grid.SetRow(split,1);Grid.SetColumnSpan(split,4);row.Children.Add(split);
-        return new(row,text,noteColumn,track,fill,split){Count=count};
+        split.Margin=new(0,0,0,4);Grid.SetRow(split,useTypeMeter?2:1);Grid.SetColumnSpan(split,4);row.Children.Add(split);
+        return new(row,text,noteColumn,track,fill,split,meter){Count=count};
     }
 
     private void Edit(RosterCell before,Button? clicked=null,bool focusEditor=true)
@@ -1249,7 +1277,8 @@ public sealed partial class SimpleRosterPage : UserControl
             var reason=worker is null||worker.Archived?"명단에 없음":
                 worker.EmploymentEnd<cell.Date?"퇴사":worker.EmploymentStart>cell.Date?"입사 전":
                 worker.UnavailableDates.Contains(cell.Date)?"휴가·불가일":!worker.CanWorkOn(cell.Date.DayOfWeek)?"근무 불가 요일":
-                !worker.CanWorkOn(cell.Date,settings.WeekStart)?"근무 불가 주":null;
+                !worker.CanWorkOn(cell.Date,settings.WeekStart)?"근무 불가 주":
+                cell.ShiftTypeId is { } id&&!ShiftEligibility.Allows(settings,worker,id)?"가능 근무 제한":null;
             if(reason is null)continue;
             var shift=settings.ShiftTypes.FirstOrDefault(t=>t.Id==cell.ShiftTypeId);
             var name=worker is null?"이전 담당자":names[worker.Id];

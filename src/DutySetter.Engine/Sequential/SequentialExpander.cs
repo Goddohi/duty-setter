@@ -9,7 +9,7 @@ public static class SequentialExpander
         var opening = ctx.StartPositions ?? EngineContext.EmptyPositions();
         var map = opening.Map.ToDictionary(p => p.Key, p => p.Value.ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal), StringComparer.Ordinal);
         var heldCells=(dateLocks??[]).Select(cell=>cell with {FulfillsDeferredTurn=false}).ToArray();
-        var queues = new QueueExpander(opening,heldCells); var cells = new List<RosterCell>(); var blocked = new List<Violation>();
+        var queues = new QueueExpander(opening,heldCells,ctx.Settings); var cells = new List<RosterCell>(); var blocked = new List<Violation>();
         var locks=heldCells.ToLookup(cell=>cell.Date);
         var leave = ctx.Settings.Rules.FirstOrDefault(r => r.Enabled && r.Kind == RuleKind.Unavailable);
         foreach (var day in ctx.Days)
@@ -17,11 +17,9 @@ public static class SequentialExpander
             cancellationToken.ThrowIfCancellationRequested();
             var held=locks[day.Date].ToLookup(cell=>cell.TrackId);
             cells.AddRange(locks[day.Date]);
-            var fixedSeats = new Dictionary<string, FixedDay>(StringComparer.Ordinal);
-            foreach (var resolved in day.Tracks)
-                if (ctx.Settings.Tracks.FirstOrDefault(t => t.Id == resolved.TrackId && t.Form == TrackForm.Queue) is { } queue)
-                    fixedSeats[queue.Id] = FixedWeekdays.Reserve(queue,day,queue.QueueShiftTypeId!,resolved.Demand.Sum(d=>d.Required),cells,ctx,heldCells);
-            foreach (var track in ctx.Settings.Tracks)
+            var ordered=QueueExpander.InShiftOrder(ctx.Settings,ctx.Settings.Tracks,opening).ToArray();
+            var fixedSeats=FixedWeekdays.ReserveDay(day,ordered,cells,ctx,heldCells);
+            foreach (var track in ordered)
             {
                 if (track.Form == TrackForm.Queue) queues.Cleanup(track, day.Date, ctx);
                 var resolved = day.Tracks.FirstOrDefault(t => t.TrackId == track.Id);
@@ -34,7 +32,8 @@ public static class SequentialExpander
                     if (!map.TryGetValue(id, out var positions)) map[id] = positions = new(StringComparer.Ordinal);
                     var p = positions.GetValueOrDefault(track.Id, new(0, 1)); var step = track.Steps[p.StepIndex];
                     var state = step.ShiftTypeId is null ? CellState.PatternOff :
-                        !worker.CanWorkOn(day.Date,ctx.Settings.WeekStart) || leave?.Severity == Severity.Required && worker.UnavailableDates.Contains(day.Date)
+                        !worker.CanWorkOn(day.Date,ctx.Settings.WeekStart) || !worker.CanWorkShift(step.ShiftTypeId) ||
+                        leave?.Severity == Severity.Required && worker.UnavailableDates.Contains(day.Date)
                             ? CellState.LeaveBlank : CellState.Shift;
                     var c = new RosterCell(day.Date, id, step.ShiftTypeId, track.Id, state, CellOrigin.Generated);
                     if(held[track.Id].Any(cell=>cell.WorkerId==id))

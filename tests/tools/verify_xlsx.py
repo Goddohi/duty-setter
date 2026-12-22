@@ -82,6 +82,10 @@ if (root/'observations.json').exists():
  obs=json.loads((root/'observations.json').read_text(encoding='utf-8'))
  assert obs['previewLoaded'] and obs['canceled'] and obs['uiThread']==obs['returnThread']!=obs['workerThread']
  assert len(obs['intervals'])>=10 and max(obs['intervals'])<200 and obs['cancelMs']<1000
+ if 'cancelSearchNodes' in obs:
+  assert obs['cancelSearchNodes']>=1 and obs['cancelStatus']=='CANCELLED'
+  assert not obs['cancelDraftProduced'] and not obs['completedBeforeCancel']
+  assert 0<=obs['cancelRequestedAtMs']<=obs['cancelCompletedAtMs']
  for a in obs['assemblies']: assert Path(a).resolve().is_relative_to(installed),a
  assert not any('pdfpig' in p.name.lower() or 'flaui' in p.name.lower() for p in installed.rglob('*'))
  system=Path('C:/Windows').resolve()

@@ -185,8 +185,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
         var queue = tracks.Where(t => t.Form == TrackForm.Queue).ToDictionary(t => t.Id, Next);
         var debt = tracks.Where(t => t.Form == TrackForm.Queue).ToDictionary(t => t.Id, t => (IReadOnlyList<DeferredTurn>)(original.QueueDeferred.GetValueOrDefault(t.Id)?
-            .Where(d => d.WorkerId != removed && t.QueueWorkerIds.Contains(d.WorkerId) &&
-                (clearLeaveOnTracks?.Contains(t.Id)!=true || d.Reason == DeferredReason.Weekday)).ToArray() ?? []));
+            .Where(d => d.WorkerId != removed && t.QueueWorkerIds.Contains(d.WorkerId))
+            .Select(d=>clearLeaveOnTracks?.Contains(t.Id)==true?d.WithoutLeave():d).OfType<DeferredTurn>().ToArray() ?? []));
         var map = original.Map.Where(p => p.Key != removed).ToDictionary(p => p.Key, p => (IReadOnlyDictionary<string, TrackPosition>)p.Value.Where(x => tracks.Any(t => t.Id == x.Key && t.Form == TrackForm.Pattern && t.PatternWorkerIds.Contains(p.Key))).ToDictionary(x => x.Key, x => x.Value));
         return new(map, queue, debt);
     }

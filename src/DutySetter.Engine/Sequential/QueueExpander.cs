@@ -1,12 +1,57 @@
 namespace DutySetter.Engine.Sequential;
 
-internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<RosterCell> dateLocks)
+internal sealed class QueueExpander
 {
-    private readonly Dictionary<string,string> next=new(positions.QueueNext,StringComparer.Ordinal);
-    private readonly Dictionary<string,List<DeferredTurn>> deferred=positions.QueueDeferred
-        .ToDictionary(pair=>pair.Key,pair=>pair.Value.ToList(),StringComparer.Ordinal);
+    private readonly IReadOnlyList<RosterCell> dateLocks;
+    private readonly Dictionary<string,string> next;
+    private readonly Dictionary<string,List<DeferredTurn>> deferred=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,PatternTrack[]> rotations;
+    private readonly Dictionary<string,Worker> roster;
     internal List<TurnEvent> Events { get; }=[];
     internal List<Violation> Blocked { get; }=[];
+
+    internal QueueExpander(StartPositions positions,IReadOnlyList<RosterCell> dateLocks,Settings settings)
+    {
+        this.dateLocks=dateLocks;
+        next=new(positions.QueueNext,StringComparer.Ordinal);
+        roster=settings.Workers.ToDictionary(worker=>worker.Id,StringComparer.Ordinal);
+        var tracks=InShiftOrder(settings,settings.Tracks.Where(track=>track.Form==TrackForm.Queue),positions).ToArray();
+        rotations=tracks.ToDictionary(track=>track.Id,track=>tracks.Where(track.SharesRotationWith).ToArray(),StringComparer.Ordinal);
+        foreach(var track in tracks.Where(track=>positions.QueueDeferred.ContainsKey(track.Id)))deferred[track.Id]=[];
+        var opening=tracks.SelectMany(track=>(positions.QueueDeferred.GetValueOrDefault(track.Id)??[]).Select(turn=>(track,turn)))
+            .OrderBy(item=>item.turn.FirstSkippedDate);
+        foreach(var (track,turn) in opening)Remember(track,turn);
+    }
+
+    internal static StartPositions NormalizeOpening(StartPositions positions,Settings settings)=>
+        new QueueExpander(positions,[],settings).Finish(positions);
+
+    private IEnumerable<(string TrackId,DeferredTurn Turn)> RotationTurns(PatternTrack track)=>
+        rotations[track.Id].SelectMany(member=>deferred.GetValueOrDefault(member.Id,[]).Select(turn=>(member.Id,turn)));
+
+    private bool Remember(PatternTrack track,DeferredTurn turn)
+    {
+        bool canTransfer=turn.Includes(DeferredReason.Shift)||
+            roster.TryGetValue(turn.WorkerId,out var person)&&rotations[track.Id].Any(member=>
+                member.QueueShiftTypeId is { } shift&&!person.CanWorkShift(shift));
+        var existing=RotationTurns(track).FirstOrDefault(item=>item.Turn.WorkerId==turn.WorkerId&&
+            (item.TrackId==track.Id||canTransfer||item.Turn.Includes(DeferredReason.Shift)||
+             item.Turn.AdditionalTrackIds?.Contains(track.Id)==true||turn.AdditionalTrackIds?.Contains(item.TrackId)==true));
+        if(existing.Turn is not null)
+        {
+            var combined=Enum.GetValues<DeferredReason>().Where(turn.Includes).Aggregate(existing.Turn,(saved,reason)=>saved.WithReason(reason));
+            // Keep the original FIFO entry and every other track that actually skipped it.
+            var additional=(combined.AdditionalTrackIds??[]).Append(track.Id).Concat(turn.AdditionalTrackIds??[])
+                .Where(id=>id!=existing.TrackId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            combined=combined with {AdditionalTrackIds=additional.Length==0?null:additional};
+            var list=deferred[existing.TrackId];
+            list[list.IndexOf(existing.Turn)]=combined;
+            return false;
+        }
+        if(!deferred.TryGetValue(track.Id,out var keep))deferred[track.Id]=keep=[];
+        keep.Add(turn);
+        return true;
+    }
 
     internal void Cleanup(PatternTrack track,DateOnly date,EvaluationContext ctx)
     {
@@ -14,22 +59,23 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
         foreach(var turn in keep.ToArray())
         {
             var worker=ctx.Settings.Workers.FirstOrDefault(w=>w.Id==turn.WorkerId);
-            if(track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&turn.Reason==DeferredReason.Leave||
-                !track.QueueWorkerIds.Contains(turn.WorkerId)||worker is null||worker.Archived||worker.EmploymentEnd<date)
+            var retained=track.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&turn.Reason==DeferredReason.Leave?turn.WithoutLeave():turn;
+            if(retained is null||!track.QueueWorkerIds.Contains(turn.WorkerId)||worker is null||worker.Archived||worker.EmploymentEnd<date)
             {
                 keep.Remove(turn);
                 Events.Add(new(date,track.Id,turn.WorkerId,TurnEventKind.Removed,"차례 정책·명단·보관·퇴사 변경으로 보류 제거")
                     {DeferredReason=turn.Reason});
             }
+            else if(retained!=turn)keep[keep.IndexOf(turn)]=retained;
         }
         deferred[track.Id]=keep;
     }
 
-    private void Defer(List<DeferredTurn> keep,PatternTrack track,DateOnly date,string worker,int index,DeferredReason reason)
+    private void Defer(PatternTrack track,DateOnly date,string worker,int index,DeferredReason reason)
     {
-        if(keep.Any(turn=>turn.WorkerId==worker))return;
-        keep.Add(new(worker,date,index){Reason=reason});
-        Events.Add(new(date,track.Id,worker,TurnEventKind.Deferred,reason==DeferredReason.Weekday?"근무 불가 요일":"휴가·불가일")
+        if(!Remember(track,new(worker,date,index){Reason=reason}))return;
+        var description=reason switch {DeferredReason.Weekday=>"근무 불가 요일",DeferredReason.Shift=>"가능 근무 제한",_=>"휴가·불가일"};
+        Events.Add(new(date,track.Id,worker,TurnEventKind.Deferred,description)
             {DeferredReason=reason});
     }
 
@@ -61,6 +107,25 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
         int assigned=0;
         var keep=deferred.GetValueOrDefault(track.Id,[]);
         var remaining=recorded?.ToList();
+        var compatible=s.Tracks.Where(other=>other.Id!=track.Id&&track.SharesRotationWith(other)).ToArray();
+        bool CanRepay(string source,DeferredTurn turn)=>turn.WithoutLeave() is not null||leave&&
+            (source==track.Id?returnFirst:compatible.Any(other=>other.Id==source&&other.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst));
+        bool Transfers(PatternTrack source,DeferredTurn turn)
+        {
+            if(turn.AdditionalTrackIds?.Contains(track.Id)==true||turn.Includes(DeferredReason.Shift))return true;
+            var partner=SharedSeats.Partner(s,date,turn.WorkerId);
+            return source.QueueShiftTypeId is { } previous&&previous!=shift&&
+                (workers.GetValueOrDefault(turn.WorkerId)?.CanWorkShift(previous)==false||
+                 partner is not null&&workers.GetValueOrDefault(partner)?.CanWorkShift(previous)==false);
+        }
+
+        IEnumerable<(string TrackId,DeferredTurn Turn)> Pending() =>
+            keep.Select(turn=>(TrackId:track.Id,Turn:turn)).Concat(compatible.SelectMany(other=>
+                deferred.GetValueOrDefault(other.Id,[]).Where(turn=>Transfers(other,turn))
+                    .Select(turn=>(TrackId:other.Id,Turn:turn))));
+        IEnumerable<(string TrackId,DeferredTurn Turn)> Payable() => Pending().Where(item=>CanRepay(item.TrackId,item.Turn))
+            .OrderBy(item=>item.Turn.FirstSkippedDate).ThenBy(item=>item.Turn.QueueIndexAtSkip)
+            .ThenBy(item=>item.Turn.WorkerId,StringComparer.Ordinal).ThenBy(item=>item.TrackId,StringComparer.Ordinal);
 
         bool Eligible(IReadOnlyList<string> unit,bool ignoreWeekday=false)=>unit.All(id=>
             workers.TryGetValue(id,out var worker)&&EngineContext.EligibleForShift(s,worker,date,shift,ignoreWeekday:ignoreWeekday));
@@ -122,22 +187,20 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
             assigned++;
             foreach(var cell in saved)
             {
-                var debt=fulfillment?keep.FirstOrDefault(turn=>turn.WorkerId==cell.WorkerId&&
-                    (turn.Reason!=DeferredReason.Leave||returnFirst)):null;
-                if(debt is not null)
+                var debt=fulfillment?Payable().FirstOrDefault(item=>item.Turn.WorkerId==cell.WorkerId):default;
+                if(debt.Turn is not null)
                 {
-                    keep.Remove(debt);
-                    Events.Add(new(date,track.Id,debt.WorkerId,TurnEventKind.Fulfilled,null){DeferredReason=debt.Reason});
+                    deferred[debt.TrackId].Remove(debt.Turn);
+                    Events.Add(new(date,debt.TrackId,debt.Turn.WorkerId,TurnEventKind.Fulfilled,null){DeferredReason=debt.Turn.Reason});
                 }
-                cells.Add(cell with {FulfillsDeferredTurn=debt is not null});
+                cells.Add(cell with {FulfillsDeferredTurn=debt.Turn is not null});
             }
             return true;
         }
 
-        foreach(var turn in DeferredTurns.Ordered(keep))
+        foreach(var (_,turn) in Payable().ToArray())
         {
             if(assigned>=fixedDay.OpenSeats)break;
-            if(turn.Reason==DeferredReason.Leave&&!returnFirst)continue;
             var unit=units.FirstOrDefault(unit=>unit.Contains(turn.WorkerId));
             if(unit is not null&&!Reserved(unit)&&
                 (remaining?.Any(seat=>Matches(seat,unit))==true||Eligible(unit)&&!unit.Any(OnLeave)))
@@ -155,20 +218,28 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
                 if(Assign(unit,false))pointer=units[(index+1)%units.Count][0];
                 continue;
             }
-            if(!Eligible(unit,ignoreWeekday:true))continue;
             int queueIndex=order[unit[0]];
+            if(!Eligible(unit,ignoreWeekday:true))
+            {
+                var limited=unit.FirstOrDefault(id=>workers.TryGetValue(id,out var person)&&!person.CanWorkShift(shift));
+                if(limited is not null&&unit.All(id=>workers.TryGetValue(id,out var person)&&!person.Archived&&EmploymentPeriod.Contains(person,date))&&
+                    compatible.Any(other=>other.QueueShiftTypeId is { } alternative&&alternative!=shift&&
+                        unit.All(id=>ShiftEligibility.Allows(s,workers[id],alternative))))
+                    Defer(track,date,limited,queueIndex,DeferredReason.Shift);
+                continue;
+            }
             if(!Eligible(unit))
             {
-                Defer(keep,track,date,unit[0],queueIndex,DeferredReason.Weekday);
+                Defer(track,date,unit[0],queueIndex,DeferredReason.Weekday);
                 continue;
             }
             if(unit.Any(OnLeave))
             {
                 if(returnFirst)
-                    foreach(var id in unit.Where(OnLeave))Defer(keep,track,date,id,queueIndex,DeferredReason.Leave);
+                    foreach(var id in unit.Where(OnLeave))Defer(track,date,id,queueIndex,DeferredReason.Leave);
                 continue;
             }
-            if(unit.Any(id=>keep.Any(turn=>turn.WorkerId==id&&turn.Reason==DeferredReason.Weekday)))continue;
+            if(Pending().Any(item=>item.Turn.WithoutLeave() is not null&&unit.Contains(item.Turn.WorkerId)))continue;
             if(Assign(unit,false))pointer=units[(index+1)%units.Count][0];
         }
         if(recorded is null)
@@ -187,7 +258,7 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
         var opening=ctx.StartPositions??EngineContext.EmptyPositions();
         var tracks=ctx.Settings.Tracks.Where(track=>track.Form==TrackForm.Queue).ToArray();
         if(tracks.Length==0)return new(actual,ending,[]);
-        var queues=new QueueExpander(opening,actual.Where(cell=>cell.IsDateLocked).ToArray());
+        var queues=new QueueExpander(opening,actual.Where(cell=>cell.IsDateLocked).ToArray(),ctx.Settings);
         var dates=actual.GroupBy(cell=>cell.Date).ToDictionary(day=>day.Key,day=>day.ToList());
         var queueIds=tracks.Select(track=>track.Id).ToHashSet(StringComparer.Ordinal);
         var fulfillments=new HashSet<(DateOnly Date,string? Track,string? Shift,string? Worker)>();
@@ -195,7 +266,7 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cells=dates.GetValueOrDefault(day.Date,[]);
-            foreach(var track in tracks)
+            foreach(var track in InShiftOrder(ctx.Settings,tracks,opening))
             {
                 queues.Cleanup(track,day.Date,ctx);
                 var units=SharedSeats.Group(cells.Where(cell=>cell.TrackId==track.Id&&cell.ShiftTypeId==track.QueueShiftTypeId),ctx.Settings);
@@ -237,6 +308,12 @@ internal sealed class QueueExpander(StartPositions positions,IReadOnlyList<Roste
                 {FulfillsDeferredTurn=fulfillments.Contains((cell.Date,cell.TrackId,cell.ShiftTypeId,cell.WorkerId))}:cell).ToArray();
         return new(updated,queues.Finish(ending),queues.Events);
     }
+
+    internal static IEnumerable<PatternTrack> InShiftOrder(Settings settings,IEnumerable<PatternTrack> tracks,StartPositions opening) =>
+        settings.Workers.Any(worker=>!worker.Archived&&worker.AvailableShiftTypeIds is not null)||
+        opening.QueueDeferred.Values.Any(turns=>turns.Any(turn=>turn.Includes(DeferredReason.Shift)))
+            ?tracks.OrderBy(track=>settings.ShiftTypes.FirstOrDefault(type=>type.Id==track.QueueShiftTypeId)?.Start)
+            :tracks;
 
     internal StartPositions Finish(StartPositions pattern)=>pattern with
     {

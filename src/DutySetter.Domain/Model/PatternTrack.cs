@@ -8,4 +8,8 @@ public record PatternTrack(string Id, string Name, IReadOnlyList<DayClass> DayCl
                     IReadOnlyList<string> PatternWorkerIds, 
                     IReadOnlyList<string> QueueWorkerIds, 
                     string? QueueShiftTypeId, int PeoplePerDay, 
-                    LeaveTurnPolicy LeaveTurnPolicy);
+                    LeaveTurnPolicy LeaveTurnPolicy)
+{
+    public bool SharesRotationWith(PatternTrack other) => Form==TrackForm.Queue&&other.Form==TrackForm.Queue&&
+        QueueWorkerIds.SequenceEqual(other.QueueWorkerIds)&&DayClasses.Count==other.DayClasses.Count&&DayClasses.All(other.DayClasses.Contains);
+}

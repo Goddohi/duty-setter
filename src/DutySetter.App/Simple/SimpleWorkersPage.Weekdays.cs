@@ -11,6 +11,14 @@ namespace DutySetter.App.Simple;
 
 public sealed partial class SimpleWorkersPage
 {
+    internal void OpenAvailability(string id)
+    {
+        var row=rows.FirstOrDefault(item=>item.Worker.Id==id&&item.View.Visibility==Visibility.Visible);
+        if(row is null)return;
+        row.View.BringIntoView();
+        OpenWeekdays(row);
+    }
+
     private CustomPopupPlacement[] PlaceWeekdays(Size popup,Size target,Point offset)
     {
         if(weekdayPopup.PlacementTarget is not FrameworkElement anchor||!IsAncestorOf(anchor))
@@ -27,6 +35,8 @@ public sealed partial class SimpleWorkersPage
     private IReadOnlyList<DayOfWeek>? DaysOf(Row row) => dayChanges.TryGetValue(row.Worker.Id,out var edited)
         ?edited:row.Worker.AvailableDays;
     private DateOnly? WeekOf(Row row)=>weekChanges.TryGetValue(row.Worker.Id,out var start)?start:row.Worker.BiweeklyStart;
+    private IReadOnlyList<string>? ShiftsOf(Row row)=>shiftChanges.TryGetValue(row.Worker.Id,out var types)
+        ?types:row.Worker.AvailableShiftTypeIds;
     private bool OppositeWeeks(DateOnly? a,DateOnly? b)=>a is { } first&&b is { } other&&
         (Worker.WeekStartDayNumber(first,Session.Current.WeekStart)-Worker.WeekStartDayNumber(other,Session.Current.WeekStart))%14!=0;
 
@@ -43,8 +53,17 @@ public sealed partial class SimpleWorkersPage
         UiChrome.SetIcon(row.DaysChip,fixedTurn?SimpleUi.Glyph("Pin"):"");
         var tracks=Session.Current.Tracks.Where(t=>fixes.Any(p=>p.TrackId==t.Id)).Select(t=>t.Name);
         row.DaysChip.ToolTip=label+(alternating is { } week?$" · {week:M월 d일}이 있는 주부터 격주":"")+
+            " · "+ShiftAvailabilityUi.Caption(availableTypes,ShiftsOf(row))+
             (fixedTurn?" · 고정 담당 "+string.Join(" · ",tracks):"");
         AutomationProperties.SetName(row.DaysChip,$"{row.Name.Text} 가능 요일 · {row.DaysChip.ToolTip}");
+        var badge=ShiftAvailabilityUi.Badge(availableTypes,row.Worker with {AvailableShiftTypeIds=ShiftsOf(row)},"WorkerShiftBadge_"+row.Worker.Id);
+        row.ShiftBadgeSlot.Child=badge;
+        if(badge is not null)
+        {
+            badge.Margin=new(2,0,6,0);
+            badge.Measure(new(double.PositiveInfinity,double.PositiveInfinity));
+        }
+        row.Name.Margin=new(4,0,2+(badge?.DesiredSize.Width??0),0);
     }
 
     private static void DescribeOverlap(TextBlock note,string? partner,IEnumerable<DayOfWeek>? days,IEnumerable<DayOfWeek>? other,bool oppositeWeeks=false)
@@ -61,6 +80,9 @@ public sealed partial class SimpleWorkersPage
     {
         weekdayPopup.IsOpen=false;
         var chosen=(DaysOf(row)??WeekdayText.Days).ToHashSet();
+        var originalShifts=ShiftsOf(row);
+        var selectedShifts=availableTypes.Where(type=>originalShifts is null||originalShifts.Contains(type.Id))
+            .Select(type=>type.Id).ToHashSet(StringComparer.Ordinal);
         bool Own(RuleConfig rule)=>rule.Enabled&&rule.Params is FixedWeekdayParams p&&p.WorkerId==row.Worker.Id;
         var previous=fixedDays.Where(Own).ToArray();
         var fixes=previous.Select(r=>(FixedWeekdayParams)r.Params)
@@ -88,20 +110,34 @@ public sealed partial class SimpleWorkersPage
         var close=SimpleUi.Decorate(SimpleUi.Button("CloseWorkerDays","닫기",Close),"Close",true,"GhostButton");
         close.Width=32;close.MinHeight=32;close.Margin=new(8,0,0,0);DockPanel.SetDock(close,Dock.Right);
         heading.Children.Add(close);
-        var title=SimpleUi.Copy(row.Name.Text+" · 근무 요일",16,true);title.VerticalAlignment=VerticalAlignment.Center;heading.Children.Add(title);
+        var headingText=new StackPanel();
+        var title=SimpleUi.Copy(row.Name.Text+"의 근무 조건",19,true);headingText.Children.Add(title);
+        var summary=FlowUi.Id(SimpleUi.Copy("",14,true),"WorkerAvailabilitySummary");
+        summary.Foreground=SimpleUi.Tone("Accent");
+        AutomationProperties.SetLiveSetting(summary,AutomationLiveSetting.Polite);headingText.Children.Add(summary);
+        heading.Children.Add(headingText);
         Button? apply=null;
         var error=FlowUi.Id(SimpleUi.Copy("",13),"FixedWeekdayError");error.Foreground=SimpleUi.Tone("ErrorText");
         var daysHost=new ContentControl();
+        var track=FlowUi.Choice("FixedWeekdayTrack",tracks.Select(t=>(t.Id,t.Name)),tracks.FirstOrDefault()?.Id);
+        bool CanFix(string id)=>tracks.FirstOrDefault(t=>t.Id==id)?.QueueShiftTypeId is not { } type||
+            availableTypes.Count==0||selectedShifts.Contains(type);
         void ValidateDraft()
         {
+            var days=chosen.Count==7?"모든 요일":string.Concat(WeekdayText.Days.Where(chosen.Contains).Select(WeekdayText.Short));
+            summary.Text=(ReadWeek() is null?"":"격주 · ")+days+" · "+ShiftAvailabilityUi.Caption(availableTypes,selectedShifts);
+            var conflict=tracks.FirstOrDefault(t=>!CanFix(t.Id)&&fixes.GetValueOrDefault(t.Id)?.Count>0);
             string issue=chosen.Count==0?"근무할 수 있는 요일을 한 개 이상 선택하세요.":
+                availableTypes.Count>0&&selectedShifts.Count==0?"근무를 하나 이상 선택하세요.":
                 alternating.IsChecked==true&&ReadWeek() is null?"격주 근무의 시작 주에 속하는 날짜를 입력해 주세요.":
-                fixes.Values.SelectMany(days=>days).Any(day=>!chosen.Contains(day))?"고정 요일은 근무 가능한 요일에서 선택하세요.":"";
+                fixes.Values.SelectMany(value=>value).Any(day=>!chosen.Contains(day))?"고정 요일은 근무 가능한 요일에서 선택하세요.":
+                conflict is not null?$"{ShiftAvailabilityUi.Label(availableTypes,availableTypes.FirstOrDefault(t=>t.Id==conflict.QueueShiftTypeId))} 고정 담당을 확인하세요.":"";
             error.Text=issue;error.Visibility=issue.Length==0?Visibility.Collapsed:Visibility.Visible;
             if(apply is not null)apply.IsEnabled=issue.Length==0;
             if(daysHost.Content is UniformGrid fixedChoices)
                 foreach(var (choice,index) in fixedChoices.Children.OfType<ToggleButton>().Select((item,i)=>(item,i)))
-                    choice.IsEnabled=choice.IsChecked==true||chosen.Contains(WeekdayText.Days[index]);
+                    choice.IsEnabled=choice.IsChecked==true||chosen.Contains(WeekdayText.Days[index])&&
+                        FlowUi.Value(track) is { } id&&CanFix(id);
         }
         panel.Children.Add(frequency);panel.Children.Add(cycle);
         var overlap=FlowUi.Id(SimpleUi.Copy("",13,true),"WeekdayOverlap");
@@ -116,6 +152,16 @@ public sealed partial class SimpleWorkersPage
             bool opposite=mate is not null&&OppositeWeeks(ReadWeek(),WeekOf(mate));
             DescribeOverlap(overlap,mate?.Name.Text,chosen,mateDays,opposite);
             bool conflict=mate is not null&&(opposite||!chosen.Intersect(mateDays??WeekdayText.Days).Any());
+            if(!conflict&&mate is not null&&availableTypes.Count>0)
+            {
+                var teammate=mate.Worker with {AvailableShiftTypeIds=ShiftsOf(mate)};
+                if(!selectedShifts.Any(id=>ShiftEligibility.Allows(Session.Current,teammate,id)&&
+                    ShiftEligibility.Allows(Session.Current,row.Worker with {AvailableShiftTypeIds=null},id)))
+                {
+                    overlap.Text=$"{mate.Name.Text} 님과 둘 다 가능한 근무가 없습니다.";
+                    overlap.Foreground=SimpleUi.Tone("WarningText");conflict=true;
+                }
+            }
             overlapCard.Visibility=overlap.Visibility;
             overlapCard.Background=SimpleUi.Tone(conflict?"PendingBackground":"SelectionBackground");
             overlapIcon.Glyph=SimpleUi.Glyph(conflict?"Warning":"Info");
@@ -138,16 +184,49 @@ public sealed partial class SimpleWorkersPage
             b.MinHeight=28;b.Padding=new(8,0,8,0);presets.Children.Add(b);
         }
         panel.Children.Add(presets);
-        var priority=SimpleUi.Copy("차례가 불가 요일에 오면 다음 가능일에 먼저 배정합니다.",12);
+        if(availableTypes.Count>0)
+        {
+            var shiftHeader=new DockPanel{Margin=new(0,18,0,6)};
+            var choices=new WrapPanel();
+            var all=SimpleUi.Button("SelectAllWorkerShifts","모두 선택",()=>
+            {
+                foreach(var choice in choices.Children.OfType<ToggleButton>())choice.IsChecked=true;
+            });
+            all.SetResourceReference(StyleProperty,"GhostButton");all.FontSize=13;all.MinHeight=26;all.Padding=new(8,0,8,0);
+            all.Margin=new(0);DockPanel.SetDock(all,Dock.Right);
+            shiftHeader.Children.Add(all);
+            var label=SimpleUi.Copy("가능 근무",14,true);label.VerticalAlignment=VerticalAlignment.Center;shiftHeader.Children.Add(label);
+            panel.Children.Add(shiftHeader);
+            var labels=availableTypes.Select(type=>(Type:type,Name:ShiftAvailabilityUi.Label(availableTypes,type))).ToArray();
+            bool equalWidths=labels.Length==3&&labels.All(item=>item.Name.Length<=8);
+            foreach(var (type,name) in labels)
+            {
+                var caption=new TextBlock{Text=name,TextWrapping=TextWrapping.Wrap,MaxWidth=360,Margin=new(0,5,0,5)};
+                var choice=FlowUi.Id(new ToggleButton{Content=caption,IsChecked=selectedShifts.Contains(type.Id)},"AvailableShift_"+type.Id);
+                choice.SetResourceReference(StyleProperty,"AvailableShiftChoice");
+                if(equalWidths)choice.Width=130;
+                AutomationProperties.SetName(choice,name);
+                choice.Checked+=(_,_)=>{selectedShifts.Add(type.Id);RefreshOverlap();};
+                choice.Unchecked+=(_,_)=>{selectedShifts.Remove(type.Id);RefreshOverlap();};
+                choices.Children.Add(choice);
+            }
+            panel.Children.Add(choices);
+        }
+        var priority=SimpleUi.Copy("조건이 맞지 않으면 다음 가능한 자리에 먼저 배정합니다.",12);
         priority.Margin=new(0,8,0,0);panel.Children.Add(priority);
         panel.Children.Add(overlapCard);RefreshOverlap();
         weekly.Checked+=(_,_)=>{cycle.Visibility=Visibility.Collapsed;RefreshOverlap();};
         alternating.Checked+=(_,_)=>{cycle.Visibility=Visibility.Visible;RefreshOverlap();};
         start.TextChanged+=(_,_)=>RefreshOverlap();
-        var fixedPanel=new StackPanel();fixedPanel.Children.Add(SimpleUi.Copy("요일 고정 담당",14,true));
+        var fixedPanel=new StackPanel();
+        var fixedHeader=new DockPanel();fixedPanel.Children.Add(fixedHeader);
+        var reset=SimpleUi.Button("ResetFixedWeekdays","초기화",()=>{if(FlowUi.Value(track) is { } id){fixes[id].Clear();ShowFixed();}});
+        reset.SetResourceReference(StyleProperty,"GhostButton");reset.MinHeight=26;reset.Padding=new(8,0,8,0);
+        DockPanel.SetDock(reset,Dock.Right);fixedHeader.Children.Add(reset);
+        var fixedTitle=SimpleUi.Copy("요일 고정 담당",14,true);fixedTitle.VerticalAlignment=VerticalAlignment.Center;
+        fixedHeader.Children.Add(fixedTitle);
         var scope=FlowUi.Id(SimpleUi.Copy("(이 근무표 기준으로 고정합니다)",12),"FixedWeekdayScope");
         scope.Foreground=SimpleUi.Tone("TextSecondary");scope.Margin=new(0,2,0,8);fixedPanel.Children.Add(scope);
-        var track=FlowUi.Choice("FixedWeekdayTrack",tracks.Select(t=>(t.Id,t.Name)),tracks.FirstOrDefault()?.Id);
         fixedPanel.Children.Add(track);
         fixedPanel.Children.Add(daysHost);
         void ShowFixed()
@@ -157,9 +236,6 @@ public sealed partial class SimpleWorkersPage
             daysHost.Content=Choices("Fixed_"+id+"_",days,ValidateDraft);ValidateDraft();
         }
         track.SelectionChanged+=(_,_)=>ShowFixed();ShowFixed();
-        var reset=SimpleUi.Button("ResetFixedWeekdays","초기화",()=>{if(FlowUi.Value(track) is { } id){fixes[id].Clear();ShowFixed();}});
-        reset.SetResourceReference(StyleProperty,"GhostButton");reset.HorizontalAlignment=HorizontalAlignment.Right;
-        fixedPanel.Children.Add(reset);
         fixedPanel.Children.Add(SimpleUi.Copy("고정 담당이 휴가이거나 근무할 수 없으면 순번에서 대신 배정합니다.",12));
         if(tracks.Length>0)panel.Children.Add(FlowUi.Id(new Border{Child=fixedPanel,Background=SimpleUi.Tone("SummarySurface"),
             CornerRadius=new(12),Padding=new(16),Margin=new(0,18,0,0)},"FixedWeekdayCard"));
@@ -170,8 +246,8 @@ public sealed partial class SimpleWorkersPage
         actions.Children.Add(SimpleUi.Button("CancelWorkerDays","취소",Close));
         apply=SimpleUi.Button("ApplyWorkerDays","적용",()=>
         {
-            if(chosen.Count==0){error.Text="근무 가능 요일을 한 개 이상 선택해 주세요.";return;}
-            if(fixes.Values.SelectMany(days=>days).Any(day=>!chosen.Contains(day))){error.Text="고정 요일은 근무 가능 요일 안에서 지정해 주세요.";return;}
+            ValidateDraft();
+            if(error.Text.Length>0)return;
             var editedTracks=tracks.Select(t=>t.Id).ToHashSet();
             bool Edited(RuleConfig rule)=>Own(rule)&&editedTracks.Contains(((FixedWeekdayParams)rule.Params).TrackId);
             var retained=fixedDays.Where(r=>!Edited(r)).ToList();
@@ -203,6 +279,9 @@ public sealed partial class SimpleWorkersPage
             }
             dayChanges[row.Worker.Id]=chosen.Count==7?null:WeekdayText.Days.Where(chosen.Contains).ToArray();
             weekChanges[row.Worker.Id]=ReadWeek();
+            if(availableTypes.Count>0)
+                shiftChanges[row.Worker.Id]=selectedShifts.Count==availableTypes.Count?null:availableTypes.Where(type=>selectedShifts.Contains(type.Id))
+                    .Select(type=>type.Id).ToArray();
             fixedDays.Clear();fixedDays.AddRange(retained);
             UpdateDayChip(row);Dirty();Close();
         },true);
@@ -213,7 +292,7 @@ public sealed partial class SimpleWorkersPage
         structure.Children.Add(FlowUi.Id(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"WeekdayEditorScroll"));
         var card=SimpleUi.Card(structure);
         double availableHeight=Math.Max(ActualHeight,(Window.GetWindow(this)?.ActualHeight??0)-100);
-        card.Width=512;card.MaxHeight=Math.Clamp(availableHeight-16,320,680);
+        card.Width=512;card.MaxHeight=Math.Clamp(availableHeight,320,710);
         card.Padding=new(24,16,24,16);card.Margin=new(8);card.SetResourceReference(EffectProperty,"PopupShadow");
         card.SetResourceReference(Border.CornerRadiusProperty,"ModalRadius");
         KeyboardNavigation.SetTabNavigation(card,KeyboardNavigationMode.Cycle);
