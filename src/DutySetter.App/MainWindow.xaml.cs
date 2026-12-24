@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
     public MainWindow(string? dataRoot,bool loadOnShow=true)
     {
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        VersionLabel.Text = version is null ? "근무표" : $"근무표 {version}";
         TonalMotion.ObserveInput(this);
         NavigationColumn.Width=new((double)FindResource("NavigationWidth"));
         Session=new(dataRoot??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DutySetter"));
