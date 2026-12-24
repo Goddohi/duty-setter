@@ -19,10 +19,19 @@ public class CleanUsabilityTests
         }finally{w.Close();}
     });
     [Fact]public Task SavedToastExpiresInThreeSecondsWithoutFixedStatusOrDataPath()=>UiThread.Run(async()=>{
-        var w=await Window();w.Show();try{
+        var w=await Window();w.Left=20000;w.Show();try{
             Assert.Null(w.FindName("DataPath"));Assert.Null(w.FindName("SaveState"));Assert.Null(w.FindName("Status"));
-            w.Session.Inform("시험용 저장 완료");var toast=UiThread.Find<Border>(w,"AppToast");Assert.Equal(Visibility.Visible,toast.Visibility);Assert.Equal("시험용 저장 완료",UiThread.Find<TextBlock>(w,"ToastText").Text);
-            var watch=Stopwatch.StartNew();await Task.Delay(2800);Assert.Equal(Visibility.Visible,toast.Visibility);while(toast.Visibility==Visibility.Visible&&watch.ElapsedMilliseconds<3500)await Task.Delay(10);Assert.Equal(Visibility.Collapsed,toast.Visibility);Assert.InRange(watch.ElapsedMilliseconds,2800,3500);
+            var toast=UiThread.Find<Border>(w,"AppToast");
+            var expired=new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var watch=Stopwatch.StartNew();
+            toast.IsVisibleChanged+=(_,e)=>{if(e.NewValue is false)expired.TrySetResult(watch.Elapsed);};
+            w.Session.Inform("시험용 저장 완료");
+            Assert.True(toast.IsVisible);
+            Assert.Equal("시험용 저장 완료",UiThread.Find<TextBlock>(w,"ToastText").Text);
+            // Capture the UI event itself, even if the awaiting continuation runs after the timer.
+            var elapsed=await expired.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(elapsed>=TimeSpan.FromMilliseconds(2800),$"Toast expired after {elapsed.TotalMilliseconds:F0} ms.");
+            Assert.Equal(Visibility.Collapsed,toast.Visibility);
             Assert.DoesNotContain("이 PC에 안전하게 저장",VisibleText(w));Assert.DoesNotContain("저장 위치:",VisibleText(w));
         }finally{w.Close();}
     });

@@ -5,6 +5,8 @@
     <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Accent}"><ui:UiGlyph Glyph="{StaticResource GlyphCalendar}" FontSize="20" Foreground="{DynamicResource OnAccent}"/></Border>
     <TextBlock Text="근무표" FontSize="21" FontWeight="Bold" Margin="12,0,0,0" VerticalAlignment="Center"/>
    </StackPanel>
+   <TextBlock x:Name="VersionLabel" DockPanel.Dock="Bottom" AutomationProperties.AutomationId="AppVersion" Margin="28,12,16,24"
+              FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondary}"/>
    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Navigation" Margin="{DynamicResource ScrollNavigationInset}"/></ScrollViewer>
   </DockPanel></Border>
   <Grid x:Name="Workspace" Grid.Column="1" Margin="32,28,32,24"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

@@ -10,7 +10,7 @@ dotnet run --project src/DutySetter.App/DutySetter.App.csproj -c Release
 
 SDK는 global.json의 **10.0.101**, 라이브러리는 PDFsharp **6.2.4**, ClosedXML **0.105.1**, CommunityToolkit.Mvvm **8.4.0**으로 고정합니다. 현재 요청에 따라 SDK를 추가 설치하지 않았습니다. 자체 포함 설치본은 SDK 없이 실행할 수 있습니다.
 
-설정 파일은 %LOCALAPPDATA%\DutySetter\configuration.json, 월별 자료는 같은 폴더의 drafts/ 및 confirmed/에 저장합니다. 기존 Step 2 schemaVersion 1을 유지하며 직전 파일은 .bak에 남습니다. 저장 실패·취소·재계산 복구용 maintenance/ 기록은 앱이 관리하므로 임의로 지우지 마세요. 프로그램 제거는 사용자 데이터를 지우지 않습니다.
+설정 파일은 %LOCALAPPDATA%\DutySetter\configuration.json, 월별 자료는 같은 폴더의 drafts/ 및 confirmed/에 저장합니다. 기존 Step 2 schemaVersion 1을 유지하며 직전 파일은 .bak에 남습니다. 저장 실패·취소·재계산 복구용 maintenance/ 기록은 앱이 관리하므로 임의로 지우지 마세요. Inno 설치본을 제거해도 사용자 데이터는 보존됩니다. MSIX 데이터는 Windows의 패키지별 저장 동작을 따릅니다.
 
 독립 시험 폴더를 쓰려면 다음처럼 실행합니다.
 
@@ -39,6 +39,8 @@ Excel 파일에는 **달력형**과 **사람별** 시트가 함께 들어갑니�
 
 ## 빌드·시험·설치본
 
+2.1.0 출시용 Inno 설치 파일과 Microsoft Store용 MSIX 빌드·제출은 [Windows 패키징](docs/release/msix.md)을 참고하세요.
+
 ~~~powershell
 dotnet restore DutySetter.sln --locked-mode
 dotnet build DutySetter.sln -c Release
@@ -47,13 +49,9 @@ python tests/tools/verify_architecture.py
 python tests/tools/verify_banned_api.py
 python tests/tools/verify_stable_hash_processes.py
 python tests/tools/verify_engine_processes.py
-
-dotnet publish src/DutySetter.App -c Release --no-restore -o publish/win-x64
-python tests/tools/collect_notices.py
-& "$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" /Q installer/duty-setter.iss
 ~~~
 
-설치 프로그램은 installer/output/DutySetter-Setup.exe입니다. 현재 계정의 %LOCALAPPDATA%\Programs\근무표에 설치하며 관리자 권한이 필요 없습니다. Step 1 설치와 같은 AppId를 유지해 업그레이드 시 기존 경로/그룹을 재사용할 수 있습니다. 설치 폴더에는 런타임·제3자 라이선스가 포함됩니다.
+출시 절차에서 생성한 `artifacts/release-2.1.0/DutySetter-Setup.exe`는 현재 계정의 `%LOCALAPPDATA%\Programs\근무표`에 설치하며 관리자 권한이 필요 없습니다. Step 1 설치와 같은 AppId를 유지해 업그레이드 시 기존 경로/그룹을 재사용할 수 있습니다. 설치 폴더에는 런타임·제3자 라이선스가 포함됩니다.
 
 설치본 검증은 별도 개발 도구로 실행합니다. PDF 검사 도구 PdfPig와 화면 시험 도구는 설치본에 포함하지 않습니다.
 
