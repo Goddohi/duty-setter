@@ -1,0 +1,113 @@
+근무표 2.1.0 · Microsoft Store 입력 자료 · ko-KR
+2026-12-25 기준 | develop 05254e9 | market 상점 입력 기준판
+대괄호 안의 제목과 안내는 제외하고 각 칸의 본문만 복사합니다.
+
+[앱 이름 / Product name — 예약 이름과 대조]
+근무표
+
+[설명 / Description]
+팀원마다 일할 수 있는 요일과 교대 시간이 다를 때, 근무표로 한 달의 당직과 교대 일정을 짜 보세요. 명단에 각자의 근무 조건을 등록하고 평일·토요일·휴일에 필요한 인원을 정하면 월별 근무표 초안을 만듭니다.
+
+예를 들어 월·수·금 저녁에만 일할 수 있는 팀원은 해당 요일과 저녁 근무만 선택하세요. 가능 근무를 제한하면 인원이 부족하거나 한 사람만 가능한 교대를 미리 알려 줍니다.
+
+달력에서 한 달 일정을 살펴보거나 목록에서 날짜별 담당자를 비교하세요. 근무 칸을 눌러 담당자를 바꾸고, 사람별로 몇 번씩 어떤 날에 일하는지 확인한 뒤 근무표를 확정할 수 있습니다.
+
+엑셀 파일 하나에 달력형과 사람별 시트를 함께 저장합니다. 인쇄 미리보기에서 용지와 방향을 고른 뒤 인쇄하거나 PDF로 저장할 수도 있습니다.
+
+근무표는 Windows PC에서 로그인이나 인터넷 연결 없이 사용할 수 있습니다. 명단과 근무표는 이 PC에 저장됩니다.
+
+[짧은 설명 / Short description]
+사람별 가능 요일과 교대를 반영해 월별 근무표를 만들고, 근무 횟수를 비교한 뒤 엑셀이나 PDF로 저장하세요.
+
+[기능 / Product features — 최대 20개 중 15개, 한 줄씩 개별 등록]
+입사일·퇴사일과 명단 순서 관리
+사람별 가능 요일·격주·근무 유형 설정
+요일별 고정 담당 지정
+두 사람이 한 자리를 함께 맡는 공동 근무
+공휴일 확인과 날짜별 휴일·근무일 지정
+평일·토요일·휴일별 2교대·3교대·당직 설정
+교대별 시간과 필요 인원 조정
+명단 순서 엄격 적용 또는 필요할 때 자동 조정
+가능 근무 제한 시 인원이 부족하거나 한 사람만 가능한 교대 사전 안내
+월별 달력과 날짜별 목록 전환
+담당자 직접 변경과 월별 근무표 확정
+확정한 칸은 그대로 두고 나머지만 다시 만들기
+사람별·근무 유형별 횟수와 실제 근무일 확인
+달력형·사람별 시트를 한 엑셀 파일로 저장
+벽걸이형·달력형·사람별 인쇄 미리보기와 PDF 저장
+
+[검색어 / Keywords — 한 줄에 한 항목, 총 7개]
+교대근무
+당직표
+근무 일정
+교대 스케줄
+근무 배정
+근무 달력
+근무 횟수
+
+[이 버전의 새 기능 / What's new in this version — 첫 Store 제출은 공란, 2.1.0 업데이트 시에만 사용]
+사람마다 가능한 근무 유형을 선택할 수 있습니다. 예를 들어 월·수·금 저녁 근무만 맡도록 설정할 수 있습니다.
+가능 근무를 제한하면 인원이 부족하거나 한 사람만 가능한 교대를 미리 알려 줍니다.
+근무 횟수 화면에서 각자 가능한 근무 유형과 실제 배정 횟수를 함께 확인할 수 있습니다.
+
+[저작권 / Copyright and trademark info — 권리자 표기 확인 후 사용]
+© 2026 Dohi
+
+[스크린샷 / Desktop — 번호순으로 업로드하고 파일명 다음 줄만 캡션으로 입력]
+01-calendar.png
+달력에서 한 달의 교대별 담당자와 사람별 근무 횟수를 함께 확인합니다.
+
+02-availability.png
+월·수·금 저녁에만 일할 수 있는 사람의 근무 조건을 설정합니다.
+
+03-list.png
+목록에서 날짜별로 주간·저녁·야간 담당자를 나란히 봅니다.
+
+04-counts.png
+사람별 근무 횟수를 비교하고 선택한 사람의 실제 근무일을 확인합니다.
+
+05-print.png
+벽걸이형 근무표가 A4 가로 한 장에 어떻게 인쇄될지 미리 봅니다.
+
+[속성 / Properties — 기본 범주 추천]
+생산성 (Productivity)
+일정 작성·관리 앱으로 분류합니다. 하위 범주가 없으면 그대로 두고 보조 범주는 생략합니다.
+
+[개인정보 접근·수집·전송 여부 / Privacy policy]
+‘개인정보에 접근하거나 수집 또는 전송하는가’라는 질문에는 예(Yes)를 권장합니다.
+앱이 사용자가 입력한 이름·입퇴사일·근무 일정을 로컬에서 읽고 저장합니다.
+개발자에게 자동 전송한다는 의미는 아닙니다. 실제 질문의 범위와 최종 안내문을 대조합니다.
+
+[속성 / Support info — 다음 세 URL은 확정·미게시, 공개 확인 후 사용]
+개인정보처리방침 / Privacy policy URL
+https://goddohi.github.io/duty-setter/privacy/
+지원 연락처 / Support contact info
+https://goddohi.github.io/duty-setter/support/
+웹사이트 / Website
+https://goddohi.github.io/duty-setter/
+문의 이메일 / Support email
+공개 지원 페이지(https://goddohi.github.io/duty-setter/support/)의 문의 주소
+지원 연락처에 URL을 넣을 수 있으면 게시를 확인한 지원 URL을 사용합니다. 이메일을 요구하면 지원 페이지에 적힌 주소를 그대로 입력합니다.
+
+[제출 옵션 / Publishing hold options — 사용자 결정 전 제안]
+Publish your submission manually
+심사 통과 후 사용자가 게시 시점을 정하는 방식입니다. 기본 자동 게시와 구분합니다.
+
+[제출 옵션 / Notes for certification — 아래 영문 두 부분을 사용]
+[심사 메모 본문]
+Duty Setter (근무표) 2.1.0 is a Korean-language Windows desktop app for monthly shift scheduling. No account, sign-in, network connection or test credentials are required.
+
+1. In 명단 (Workers), use 사람 추가 (Add person) to enter four fictional names such as Demo A, Demo B, Demo C and Demo D. Leave the employment dates blank. Select 변경 내용 저장 (Save changes).
+2. In 근무 설정 (Shift settings), select 모두 같이 (same schedule for all day types), choose 당직 (duty), set the required headcount to 1 and save.
+3. In 근무표 (Roster), select an empty month and click 근무표 만들기 (Create roster). Review the starting turn if prompted and proceed. Switch between 달력 (Calendar) and 목록 (List). Select a shift to review or change its assignee.
+4. Select 엑셀 (Excel) to save an XLSX file, or 인쇄 (Print) to preview the schedule. Under 출력 방식 (Output), choose PDF 파일로 저장 (Save as PDF) to save without a physical printer.
+
+[제한된 기능 / Restricted capabilities → runFullTrust — 별도 입력란이 있으면 여기에 입력, 없으면 심사 메모 끝에 추가]
+Duty Setter (근무표) is a packaged x64 WPF desktop application. Its entry point is Windows.FullTrustApplication. The runFullTrust capability lets DutySetter.App.exe run as a standard desktop process under the signed-in Windows user. It reads and writes local roster settings, drafts and confirmed schedules, saves XLSX and PDF files to destinations chosen by the user, and uses Windows print dialogs and printing services. The app does not request administrator privileges.
+
+[제품 식별 정보 — 복사 전 Product identity와 대조, 고객용 설명에는 넣지 않음]
+Store ID = 9P7GSZW5NV80
+Package/Identity/Name = Dohi.DutySetterDohi
+Package/Identity/Publisher = CN=E48A1617-7247-4DD8-BB45-93E40961D6D4
+Package/Properties/PublisherDisplayName = Dohi
+앱 2.1.0 · 패키지 2.1.0.0 · x64 · Windows.Desktop · ko-KR
