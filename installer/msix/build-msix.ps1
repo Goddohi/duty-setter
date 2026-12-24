@@ -4,11 +4,11 @@ param(
     [string]$PublishDirectory,
     [string]$OutputDirectory,
     [ValidatePattern('^[A-Za-z0-9.-]{3,50}$')]
-    [string]$IdentityName = 'PLACEHOLDER.DutySetter',
+    [string]$IdentityName = 'Dohi.DutySetterDohi',
     [ValidateNotNullOrEmpty()]
-    [string]$Publisher = 'CN=PLACEHOLDER',
+    [string]$Publisher = 'CN=E48A1617-7247-4DD8-BB45-93E40961D6D4',
     [ValidateNotNullOrEmpty()]
-    [string]$PublisherDisplayName = 'PLACEHOLDER',
+    [string]$PublisherDisplayName = 'Dohi',
     [string]$SdkBin,
     [switch]$ForStore,
     [switch]$SignForLocalTest
@@ -22,12 +22,21 @@ $props.Load((Join-Path $repo 'Directory.Build.props'))
 $releaseVersion = $props.SelectSingleNode('/Project/PropertyGroup/DutySetterVersion').InnerText
 $msixVersion = "$releaseVersion.0"
 
-$hasPlaceholder = @($IdentityName, $Publisher, $PublisherDisplayName) -match 'PLACEHOLDER'
-if ($ForStore -and $hasPlaceholder) {
-    throw 'Supply the three Partner Center product identity values before building for the Store.'
+$manifest = New-Object System.Xml.XmlDocument
+$manifest.Load((Join-Path $PSScriptRoot 'AppxManifest.xml'))
+if ($ForStore -and ($IdentityName -cne $manifest.Package.Identity.Name -or
+        $Publisher -cne $manifest.Package.Identity.Publisher -or
+        $PublisherDisplayName -cne $manifest.Package.Properties.PublisherDisplayName)) {
+    throw 'The Store identity must match the Partner Center values in AppxManifest.xml.'
 }
-if ($SignForLocalTest -and ($ForStore -or $Publisher -ne 'CN=PLACEHOLDER')) {
-    throw 'Use the placeholder publisher and omit -ForStore when signing a local test copy.'
+if ($SignForLocalTest) {
+    if ($ForStore -or $PSBoundParameters.ContainsKey('IdentityName') -or
+            $PSBoundParameters.ContainsKey('Publisher') -or $PSBoundParameters.ContainsKey('PublisherDisplayName')) {
+        throw 'Local signing uses a separate test identity. Omit -ForStore and identity overrides.'
+    }
+    $IdentityName = 'DutySetter.LocalTest'
+    $Publisher = 'CN=DutySetter.LocalTest'
+    $PublisherDisplayName = 'DutySetter Local Test'
 }
 # Validate the publisher as a certificate subject before passing it to MakeAppx.
 $publisherSubject = [System.Security.Cryptography.X509Certificates.X500DistinguishedName]::new($Publisher)
@@ -83,8 +92,6 @@ $logos = Join-Path $resourceRoot 'Assets'
 [IO.Directory]::CreateDirectory($logos) | Out-Null
 [IO.Directory]::CreateDirectory($output) | Out-Null
 
-$manifest = New-Object System.Xml.XmlDocument
-$manifest.Load((Join-Path $PSScriptRoot 'AppxManifest.xml'))
 $manifest.Package.Identity.SetAttribute('Name', $IdentityName)
 $manifest.Package.Identity.SetAttribute('Publisher', $Publisher)
 $manifest.Package.Identity.SetAttribute('Version', $msixVersion)
@@ -171,8 +178,11 @@ $entries += Get-ChildItem -LiteralPath $publish -Recurse -File | Where-Object Ex
     '"{0}" "{1}"' -f $_.FullName, $_.FullName.Substring($publish.Length + 1)
 }
 [IO.File]::WriteAllLines($mapping, [string[]]$entries, [Text.Encoding]::Unicode)
-$suffix = if ($hasPlaceholder) { '-placeholder' } else { '' }
-$msix = Join-Path $output "DutySetter-$releaseVersion-x64$suffix.msix"
+if ($SignForLocalTest) {
+    $msix = Join-Path $work 'local-test-unsigned.msix'
+} else {
+    $msix = Join-Path $output "DutySetter-$releaseVersion-x64.msix"
+}
 & $makeAppx pack /f $mapping /p $msix /o
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx exited with code $LASTEXITCODE." }
 Write-Host "MSIX: $msix"
