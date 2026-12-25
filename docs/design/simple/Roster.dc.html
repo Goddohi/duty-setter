@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>일자별 근무표</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:inherit;text-decoration:none}
+input,select,button{font:inherit}
+.nav a:hover{background:#E8ECF6}
+.cell:hover{background:#E8ECF6}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1B1F27; min-height: 820px; display: flex; flex-wrap: wrap; background: #F4F5F7">
+  <nav class="nav" aria-label="메뉴" style="flex: 1 1 220px; max-width: 240px; background: #FFFFFF; border-right: 1px solid #E3E6EB; padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-size: 20px; font-weight: 700; padding: 0 12px 24px">근무표</div>
+    <a href="Main.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">1. 명단</a>
+    <a href="Holidays.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">2. 휴일 관리</a>
+    <a href="Shifts.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">3. 근무 설정</a>
+    <a href="Roster.dc.html" style="padding: 12px; border-radius: 8px; background: #E8ECF6; color: #2447B8; font-weight: 700">4. 근무표</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <button type="button" aria-label="이전 달" style="width: 44px; height: 44px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF">‹</button>
+        <h1 style="margin: 0 8px; font-size: 26px">2026년 12월</h1>
+        <button type="button" aria-label="다음 달" style="width: 44px; height: 44px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF">›</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <div aria-label="보기 방식" style="display: flex; border: 1px solid #D5D9E0; border-radius: 8px; overflow: hidden">
+          <button type="button" aria-pressed="{{ listPressed }}" onClick="{{ showList }}" style="height: 42px; padding: 0 16px; border: 0; background: {{ listBg }}; color: {{ listFg }}; font-weight: 700; cursor: pointer">목록</button>
+          <button type="button" aria-pressed="{{ calPressed }}" onClick="{{ showCal }}" style="height: 42px; padding: 0 16px; border: 0; border-left: 1px solid #D5D9E0; background: {{ calBg }}; color: {{ calFg }}; font-weight: 700; cursor: pointer">달력</button>
+        </div>
+        <button type="button" style="height: 44px; padding: 0 16px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF; color: #1B1F27">다시 만들기</button>
+        <button type="button" style="height: 44px; padding: 0 16px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF; color: #1B1F27">엑셀</button>
+        <button type="button" style="height: 44px; padding: 0 16px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF; color: #1B1F27">인쇄</button>
+        <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #2447B8; color: #FFFFFF; font-weight: 700">확정</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <sc-if value="{{ isCal }}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; overflow-x: auto">
+        <div style="min-width: 640px">
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: #F8F9FB; color: #5B6270; font-size: 14px; text-align: center">
+            <div style="padding: 10px 0; color: #B42318">일</div><div style="padding: 10px 0">월</div><div style="padding: 10px 0">화</div><div style="padding: 10px 0">수</div><div style="padding: 10px 0">목</div><div style="padding: 10px 0">금</div><div style="padding: 10px 0; color: #1F4AA8">토</div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr))">
+            <sc-for list="{{ cal }}" as="c" hint-placeholder-count="35">
+              <div style="min-height: 112px; border-top: 1px solid #EEF0F3; border-left: 1px solid #EEF0F3; padding: 8px; box-sizing: border-box; background: {{ c.bg }}; display: flex; flex-direction: column; gap: 4px">
+                <div style="font-size: 14px; font-weight: 700; color: {{ c.dateFg }}">{{ c.label }}</div>
+                <sc-for list="{{ c.lines }}" as="l" hint-placeholder-count="3">
+                  <button type="button" class="cell" style="display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; font-size: 13px; color: #1B1F27; text-align: left; cursor: pointer">
+                    <span style="flex: none; width: 20px; height: 20px; border-radius: 4px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; background: {{ l.bg }}; color: {{ l.fg }}">{{ l.tag }}</span>{{ l.name }}
+                  </button>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+      <div style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 15px; min-width: 600px">
+          <thead>
+            <tr style="background: #F8F9FB; color: #5B6270; text-align: left">
+              <th style="padding: 12px 16px; font-weight: 500; width: 110px">날짜</th>
+              <th style="padding: 12px 8px; font-weight: 500; width: 70px">구분</th>
+              <th style="padding: 12px 8px; font-weight: 500">주간</th>
+              <th style="padding: 12px 8px; font-weight: 500">저녁</th>
+              <th style="padding: 12px 8px; font-weight: 500">야간</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="31">
+              <tr style="border-top: 1px solid #EEF0F3; background: {{ r.rowBg }}">
+                <td style="padding: 8px 16px; font-weight: 500; color: {{ r.dateFg }}; font-variant-numeric: tabular-nums">{{ r.date }}</td>
+                <td style="padding: 8px 8px"><span style="padding: 3px 8px; border-radius: 999px; font-size: 13px; background: {{ r.tagBg }}; color: {{ r.tagFg }}">{{ r.kind }}</span></td>
+                <td style="padding: 4px 8px"><button type="button" class="cell" style="width: 100%; min-height: 38px; text-align: left; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #1B1F27">{{ r.d }}</button></td>
+                <td style="padding: 4px 8px"><button type="button" class="cell" style="width: 100%; min-height: 38px; text-align: left; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: {{ r.eFg }}">{{ r.e }}</button></td>
+                <td style="padding: 4px 8px"><button type="button" class="cell" style="width: 100%; min-height: 38px; text-align: left; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #1B1F27">{{ r.n }}</button></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      </sc-if>
+
+      <aside style="flex: 1 1 240px; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+        <h2 style="margin: 0; font-size: 16px">이번 달 근무 횟수</h2>
+        <sc-for list="{{ counts }}" as="c" hint-placeholder-count="6">
+          <div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 28px; gap: 8px; align-items: center">
+            <span>{{ c.name }}</span>
+            <span style="height: 8px; border-radius: 4px; background: #EEF0F3; display: block"><span style="display: block; height: 8px; border-radius: 4px; background: #2447B8; width: {{ c.pct }}"></span></span>
+            <span style="text-align: right; font-variant-numeric: tabular-nums">{{ c.n }}</span>
+          </div>
+        </sc-for>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; color: #4A5160; font-size: 13px"><span><span style="padding: 1px 5px; border-radius: 4px; background: #FFF1D6; color: #7A4B00; font-weight: 700">주</span> 주간</span><span><span style="padding: 1px 5px; border-radius: 4px; background: #E9E3FB; color: #4B2FA0; font-weight: 700">저</span> 저녁</span><span><span style="padding: 1px 5px; border-radius: 4px; background: #DDE6F5; color: #1F3A6B; font-weight: 700">야</span> 야간</span></div>
+          <p style="margin: 8px 0 0; color: #5B6270; line-height: 1.6">칸을 누르면 다른 사람으로 바꿀 수 있습니다. 다시 만들기는 확인 후 수동 수정까지 전체 교체합니다.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'calendar' }; }
+  renderVals() {
+    const cal = this.state.view === 'calendar';
+    const pool = ['김하늘', '이도윤', '박서준', '정민재', '한지우'];
+    const wk = ['일', '월', '화', '수', '목', '금', '토'];
+    let k = 0; const tally = {};
+    const take = () => { const p = pool[k % pool.length]; k++; tally[p] = (tally[p] || 0) + 1; return p; };
+    const rows = [];
+    for (let day = 1; day <= 31; day++) {
+      const w = (day + 1) % 7;
+      const isSun = w === 0, isSat = w === 6;
+      const kind = isSun ? '휴일' : isSat ? '토요일' : '평일';
+      const d = take();
+      const e = isSun || isSat ? '—' : take();
+      const n = take();
+      rows.push({
+        date: '12.' + String(day).padStart(2, '0') + ' (' + wk[w] + ')', kind, d, e, n,
+        eFg: e === '—' ? '#A0A6B1' : '#1B1F27',
+        rowBg: isSun ? '#FFF7F7' : isSat ? '#F6F9FF' : '#FFFFFF',
+        dateFg: isSun ? '#B42318' : isSat ? '#1F4AA8' : '#1B1F27',
+        tagBg: isSun ? '#FDE7E7' : isSat ? '#E3EEFF' : '#EEF0F3',
+        tagFg: isSun ? '#9A1C14' : isSat ? '#1F4AA8' : '#3A414D'
+      });
+    }
+    const tagStyle = { 주: ['#FFF1D6', '#7A4B00'], 저: ['#E9E3FB', '#4B2FA0'], 야: ['#DDE6F5', '#1F3A6B'] };
+    const line = (tag, name) => ({ tag, name, bg: tagStyle[tag][0], fg: tagStyle[tag][1] });
+    const calCells = [{ label: '', lines: [], bg: '#FAFAFB', dateFg: '#1B1F27' }, { label: '', lines: [], bg: '#FAFAFB', dateFg: '#1B1F27' }];
+    rows.forEach((r, i) => {
+      const lines = [line('주', r.d)];
+      if (r.e !== '—') lines.push(line('저', r.e));
+      lines.push(line('야', r.n));
+      calCells.push({ label: String(i + 1), lines, bg: r.rowBg, dateFg: r.dateFg });
+    });
+    while (calCells.length % 7) calCells.push({ label: '', lines: [], bg: '#FAFAFB', dateFg: '#1B1F27' });
+    const max = Math.max(...pool.map((p) => tally[p] || 0));
+    return {
+      rows, cal: calCells, isCal: cal, isList: !cal,
+      showList: () => this.setState({ view: 'list' }), showCal: () => this.setState({ view: 'calendar' }),
+      listPressed: cal ? 'false' : 'true', calPressed: cal ? 'true' : 'false',
+      listBg: cal ? '#FFFFFF' : '#2447B8', listFg: cal ? '#4A5160' : '#FFFFFF',
+      calBg: cal ? '#2447B8' : '#FFFFFF', calFg: cal ? '#FFFFFF' : '#4A5160',
+      counts: pool.map((p) => ({ name: p, n: tally[p] || 0, pct: Math.round(((tally[p] || 0) / max) * 100) + '%' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

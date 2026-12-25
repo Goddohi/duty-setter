@@ -1,0 +1,171 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- Approved UI v2.1 tokens, in client-area DIPs. -->
+    <FontFamily x:Key="AppFont">Malgun Gothic, Segoe UI</FontFamily>
+    <sys:Double x:Key="TitleSize">26</sys:Double>
+    <sys:Double x:Key="DialogTitleSize">20</sys:Double>
+    <sys:Double x:Key="MonthSize">19</sys:Double>
+    <sys:Double x:Key="SectionSize">18</sys:Double>
+    <sys:Double x:Key="PanelSize">16</sys:Double>
+    <sys:Double x:Key="ValueSize">15</sys:Double>
+    <sys:Double x:Key="BodySize">14</sys:Double>
+    <sys:Double x:Key="SecondarySize">13</sys:Double>
+    <sys:Double x:Key="CaptionSize">12</sys:Double>
+    <sys:Double x:Key="TitleLine">36</sys:Double>
+    <sys:Double x:Key="BodyLine">22</sys:Double>
+    <sys:Double x:Key="SecondaryLine">20</sys:Double>
+    <sys:Double x:Key="CaptionLine">16</sys:Double>
+    <sys:Double x:Key="Space4">4</sys:Double>
+    <sys:Double x:Key="Space8">8</sys:Double>
+    <sys:Double x:Key="Space12">12</sys:Double>
+    <sys:Double x:Key="Space16">16</sys:Double>
+    <sys:Double x:Key="Space20">20</sys:Double>
+    <sys:Double x:Key="Space24">24</sys:Double>
+    <sys:Double x:Key="Space32">32</sys:Double>
+    <sys:Double x:Key="ActionHeight">36</sys:Double>
+    <sys:Double x:Key="NavigationWidth">196</sys:Double>
+    <sys:Double x:Key="StatisticsWidth">240</sys:Double>
+    <CornerRadius x:Key="FieldRadius">10</CornerRadius>
+    <CornerRadius x:Key="IndicatorRadius">7</CornerRadius>
+    <CornerRadius x:Key="NoticeRadius">12</CornerRadius>
+    <CornerRadius x:Key="CardRadius">16</CornerRadius>
+    <CornerRadius x:Key="ModalRadius">20</CornerRadius>
+    <SolidColorBrush x:Key="AppBackground" Color="#EBEFF6"/>
+    <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="NavigationBackground" Color="#F7FAFF"/>
+    <SolidColorBrush x:Key="TableHeader" Color="#E1E8F2"/>
+    <SolidColorBrush x:Key="Track" Color="#EDF1F7"/>
+    <SolidColorBrush x:Key="Bar" Color="#4567CB"/>
+    <SolidColorBrush x:Key="SegmentBackground" Color="#DBE3EF"/>
+    <SolidColorBrush x:Key="BorderDefault" Color="#DFE5EF"/>
+    <SolidColorBrush x:Key="BorderInput" Color="#C6CFDD"/>
+    <SolidColorBrush x:Key="ControlHover" Color="#CCD9EC"/>
+    <SolidColorBrush x:Key="ControlHoverBorder" Color="#8C9BB2"/>
+    <SolidColorBrush x:Key="ControlPressed" Color="#BACDE7"/>
+    <SolidColorBrush x:Key="GhostHover" Color="#F0F4FB"/>
+    <SolidColorBrush x:Key="DisabledText" Color="#8D99AB"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#182235"/>
+    <SolidColorBrush x:Key="TextControl" Color="#344259"/>
+    <SolidColorBrush x:Key="MutedText" Color="#8A919E"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#53627A"/>
+    <SolidColorBrush x:Key="Placeholder" Color="#6C7B91"/>
+    <SolidColorBrush x:Key="Accent" Color="#2447B8"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="NavigationSelectedText" Color="#2447B8"/>
+    <SolidColorBrush x:Key="ScrollThumb" Color="#C9D3E2"/>
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#8C9BB2"/>
+    <SolidColorBrush x:Key="AccentHover" Color="#1D3DA3"/>
+    <SolidColorBrush x:Key="AccentPressed" Color="#173183"/>
+    <SolidColorBrush x:Key="SelectionBackground" Color="#DFEAFF"/>
+    <SolidColorBrush x:Key="SingleRestrictionBackground" Color="#E5EDFF"/>
+    <SolidColorBrush x:Key="SingleRestrictionText" Color="#2447AC"/>
+    <SolidColorBrush x:Key="NightRestrictionBackground" Color="#EFEAFA"/>
+    <SolidColorBrush x:Key="NightRestrictionText" Color="#654198"/>
+    <SolidColorBrush x:Key="MultiRestrictionBackground" Color="#E7EDF6"/>
+    <SolidColorBrush x:Key="MultiRestrictionText" Color="#475974"/>
+    <SolidColorBrush x:Key="ShiftCountMorning" Color="#26877D"/>
+    <SolidColorBrush x:Key="ShiftCountAfternoon" Color="#365DCC"/>
+    <SolidColorBrush x:Key="ShiftCountNight" Color="#8263BB"/>
+    <SolidColorBrush x:Key="ShiftCountOther" Color="#53627A"/>
+    <SolidColorBrush x:Key="NavigationSelected" Color="#DCE8FF"/>
+    <SolidColorBrush x:Key="SaturdayText" Color="#2552B4"/>
+    <SolidColorBrush x:Key="SaturdaySurface" Color="#F5F8FF"/>
+    <SolidColorBrush x:Key="SundayText" Color="#BA3945"/>
+    <SolidColorBrush x:Key="DatePopupHover" Color="#F0F1F3"/>
+    <SolidColorBrush x:Key="DatePopupSundayHeading" Color="#AF6269"/>
+    <SolidColorBrush x:Key="DatePopupSaturdayHeading" Color="#5A77A9"/>
+    <SolidColorBrush x:Key="SundaySurface" Color="#FFF7F7"/>
+    <SolidColorBrush x:Key="InfoBackground" Color="#EDF4FF"/>
+    <SolidColorBrush x:Key="InfoBorder" Color="#CBDCF9"/>
+    <SolidColorBrush x:Key="InfoText" Color="#1C458F"/>
+    <SolidColorBrush x:Key="InfoDetail" Color="#405779"/>
+    <SolidColorBrush x:Key="WarningBackground" Color="#FFF7E6"/>
+    <SolidColorBrush x:Key="WarningBorder" Color="#F3D69C"/>
+    <SolidColorBrush x:Key="WarningText" Color="#844700"/>
+    <SolidColorBrush x:Key="WarningDetail" Color="#76532A"/>
+    <SolidColorBrush x:Key="SuccessBackground" Color="#DEF6E9"/>
+    <SolidColorBrush x:Key="SuccessBorder" Color="#BFDFD1"/>
+    <SolidColorBrush x:Key="SuccessText" Color="#106642"/>
+    <SolidColorBrush x:Key="ErrorBackground" Color="#FFF0F1"/>
+    <SolidColorBrush x:Key="ErrorBorder" Color="#E5A3AB"/>
+    <SolidColorBrush x:Key="ErrorText" Color="#B42330"/>
+    <SolidColorBrush x:Key="DraftBackground" Color="#E8EDF4"/>
+    <SolidColorBrush x:Key="DraftText" Color="#46566D"/>
+    <SolidColorBrush x:Key="PendingBackground" Color="#FFEFCC"/>
+    <SolidColorBrush x:Key="PendingText" Color="#895100"/>
+    <SolidColorBrush x:Key="UnfilledBackground" Color="#FFF0D7"/>
+    <SolidColorBrush x:Key="UnfilledText" Color="#904F00"/>
+    <SolidColorBrush x:Key="DayShiftBackground" Color="#FFF0CE"/>
+    <SolidColorBrush x:Key="DayShiftText" Color="#804900"/>
+    <SolidColorBrush x:Key="DayShiftLine" Color="#DFA22F"/>
+    <SolidColorBrush x:Key="EveningShiftBackground" Color="#EEE7FF"/>
+    <SolidColorBrush x:Key="EveningShiftText" Color="#6241A5"/>
+    <SolidColorBrush x:Key="EveningShiftLine" Color="#9470D9"/>
+    <SolidColorBrush x:Key="NightShiftBackground" Color="#DEE9FB"/>
+    <SolidColorBrush x:Key="NightShiftText" Color="#244986"/>
+    <SolidColorBrush x:Key="NightShiftLine" Color="#547CBE"/>
+    <SolidColorBrush x:Key="DutyShiftBackground" Color="#DBF3EF"/>
+    <SolidColorBrush x:Key="DutyShiftText" Color="#15635A"/>
+    <SolidColorBrush x:Key="DutyShiftLine" Color="#348675"/>
+    <SolidColorBrush x:Key="Overlay" Color="#80132136"/>
+    <SolidColorBrush x:Key="PaperWell" Color="#E5EAF2"/>
+    <sys:String x:Key="GlyphChevronLeft">&#xE76B;</sys:String>
+    <sys:String x:Key="GlyphChevronRight">&#xE76C;</sys:String>
+    <sys:String x:Key="GlyphChevronDown">&#xE70D;</sys:String>
+    <sys:String x:Key="GlyphChevronUp">&#xE70E;</sys:String>
+    <sys:String x:Key="GlyphCalendar">&#xE787;</sys:String>
+    <sys:String x:Key="GlyphList">&#xE8FD;</sys:String>
+    <sys:String x:Key="GlyphRefresh">&#xE72C;</sys:String>
+    <sys:String x:Key="GlyphDownload">&#xE896;</sys:String>
+    <sys:String x:Key="GlyphPrint">&#xE749;</sys:String>
+    <sys:String x:Key="GlyphCheck">&#xE73E;</sys:String>
+    <sys:String x:Key="GlyphWarning">&#xE7BA;</sys:String>
+    <sys:String x:Key="GlyphInfo">&#xE946;</sys:String>
+    <sys:String x:Key="GlyphDelete">&#xE74D;</sys:String>
+    <sys:String x:Key="GlyphMove">&#xE7C2;</sys:String>
+    <sys:String x:Key="GlyphAdd">&#xE710;</sys:String>
+    <sys:String x:Key="GlyphSave">&#xE74E;</sys:String>
+    <sys:String x:Key="GlyphClose">&#xE711;</sys:String>
+    <sys:String x:Key="GlyphEdit">&#xE70F;</sys:String>
+    <sys:String x:Key="GlyphClock">&#xE917;</sys:String>
+    <sys:String x:Key="GlyphCompleted">&#xE930;</sys:String>
+    <sys:String x:Key="GlyphSync">&#xE895;</sys:String>
+    <sys:String x:Key="GlyphHelp">&#xE897;</sys:String>
+    <sys:String x:Key="GlyphPeople">&#xE716;</sys:String>
+    <sys:String x:Key="GlyphCalendarDay">&#xE8BF;</sys:String>
+    <sys:String x:Key="GlyphSettings">&#xE713;</sys:String>
+    <DropShadowEffect x:Key="ToastShadow" Color="#0F1E38" Direction="270" ShadowDepth="4" BlurRadius="14" Opacity=".07"/>
+    <DropShadowEffect x:Key="ModalShadow" Color="#0F1E38" Direction="270" ShadowDepth="12" BlurRadius="36" Opacity=".16"/>
+    <DropShadowEffect x:Key="PaperShadow" Color="#0F1E38" Direction="270" ShadowDepth="2" BlurRadius="10" Opacity=".14"/>
+    <SolidColorBrush x:Key="SelectionText" Color="#1B1F27"/>
+    <SolidColorBrush x:Key="FocusBorder" Color="#2447B8"/>
+    <SolidColorBrush x:Key="CalendarHeader" Color="#F8F9FC"/>
+    <SolidColorBrush x:Key="CalendarHover" Color="#EFF4FC"/>
+    <SolidColorBrush x:Key="CalendarSelected" Color="#DCE8FF"/>
+    <SolidColorBrush x:Key="CalendarSelectedText" Color="#203A70"/>
+    <SolidColorBrush x:Key="CalendarHoverText" Color="#182235"/>
+    <SolidColorBrush x:Key="CalendarSaturdayHoverText" Color="#2552B4"/>
+    <SolidColorBrush x:Key="CalendarSundayHoverText" Color="#BA3945"/>
+    <SolidColorBrush x:Key="SummarySurface" Color="#F0F4F9"/>
+    <SolidColorBrush x:Key="TableFooter" Color="#F4F7FB"/>
+    <SolidColorBrush x:Key="FieldSurface" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="FieldHover" Color="#DFE7F2"/>
+    <SolidColorBrush x:Key="FieldFocused" Color="#F4F7FF"/>
+    <SolidColorBrush x:Key="SecondarySurface" Color="#DBE4F2"/>
+    <SolidColorBrush x:Key="RowHover" Color="#F0F4FB"/>
+    <SolidColorBrush x:Key="RowSelected" Color="#D2E2FF"/>
+    <SolidColorBrush x:Key="RowDragging" Color="#B9D1FF"/>
+    <SolidColorBrush x:Key="CheckOff" Color="#CAD5E6"/>
+    <SolidColorBrush x:Key="EmptyDateText" Color="#606E81"/>
+    <SolidColorBrush x:Key="HelpBackground" Color="#182235"/>
+    <SolidColorBrush x:Key="HelpText" Color="#FFFFFF"/>
+    <Thickness x:Key="ChromeBorderThickness">0</Thickness>
+    <CornerRadius x:Key="ActionRadius">18</CornerRadius>
+    <CornerRadius x:Key="NavigationRadius">12</CornerRadius>
+    <sys:Boolean x:Key="UiHighContrast">False</sys:Boolean>
+    <DropShadowEffect x:Key="CardShadow" Color="#172C4B" Direction="270" ShadowDepth="3" BlurRadius="12" Opacity=".06"/>
+    <DropShadowEffect x:Key="PopupShadow" Color="#192946" Direction="270" ShadowDepth="6" BlurRadius="24" Opacity=".15"/>
+    <sys:String x:Key="GlyphPin">&#xE718;</sys:String>
+    <sys:String x:Key="GlyphLock">&#xE72E;</sys:String>
+</ResourceDictionary>

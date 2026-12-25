@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>명단</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:inherit;text-decoration:none}
+input,select,button{font:inherit}
+.nav a:hover{background:#E8ECF6}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1B1F27; min-height: 820px; display: flex; flex-wrap: wrap; background: #F4F5F7">
+  <nav class="nav" aria-label="메뉴" style="flex: 1 1 220px; max-width: 240px; background: #FFFFFF; border-right: 1px solid #E3E6EB; padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-size: 20px; font-weight: 700; padding: 0 12px 24px">근무표</div>
+    <a href="Main.dc.html" style="padding: 12px; border-radius: 8px; background: #E8ECF6; color: #2447B8; font-weight: 700">1. 명단</a>
+    <a href="Holidays.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">2. 휴일 관리</a>
+    <a href="Shifts.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">3. 근무 설정</a>
+    <a href="Roster.dc.html" style="padding: 12px; border-radius: 8px; color: #4A5160">4. 근무표</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 36px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 28px">명단</h1>
+        <p style="margin: 6px 0 0; color: #5B6270; font-size: 15px">근무할 사람과 근무 기간, 같이·따로 근무할 사람을 한 줄에서 정합니다.</p>
+      </div>
+      <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #2447B8; color: #FFFFFF; font-weight: 700">+ 사람 추가</button>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 15px; min-width: 760px">
+        <thead>
+          <tr style="background: #F8F9FB; color: #5B6270; text-align: left">
+            <th style="padding: 14px 20px; font-weight: 500; width: 140px">이름</th>
+            <th style="padding: 14px 12px; font-weight: 500; width: 150px">입사일</th>
+            <th style="padding: 14px 12px; font-weight: 500; width: 150px">퇴사일</th>
+            <th style="padding: 14px 12px; font-weight: 500">같이 / 따로 근무</th>
+            <th style="padding: 14px 20px; font-weight: 500; width: 60px"><span style="position: absolute; left: -9999px">삭제</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{ people }}" as="p" hint-placeholder-count="6">
+            <tr style="border-top: 1px solid #EEF0F3">
+              <td style="padding: 14px 20px; font-weight: 700">{{ p.name }}</td>
+              <td style="padding: 10px 12px"><input type="date" aria-label="입사일" value="{{ p.start }}" style="height: 40px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px; width: 140px; box-sizing: border-box"></td>
+              <td style="padding: 10px 12px"><input type="date" aria-label="퇴사일" value="{{ p.end }}" placeholder="계속 근무" style="height: 40px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px; width: 140px; box-sizing: border-box; color: #5B6270"></td>
+              <td style="padding: 10px 12px">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+                  <sc-if value="{{ p.hasPair }}" hint-placeholder-val="{{ false }}">
+                    <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: {{ p.pairBg }}; color: {{ p.pairFg }}; font-size: 14px; font-weight: 500">{{ p.pairText }}</span>
+                  </sc-if>
+                  <button type="button" style="height: 34px; padding: 0 12px; border: 1px dashed #B7BECA; border-radius: 999px; background: #FFFFFF; color: #4A5160; font-size: 14px">+ 같이·따로</button>
+                </div>
+              </td>
+              <td style="padding: 10px 20px"><button type="button" aria-label="삭제" style="width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: #8A919E"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px">
+      <section style="flex: 1 1 380px; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px 24px">
+        <h2 style="margin: 0 0 14px; font-size: 17px">같이·따로 근무 추가 (예: 김하늘)</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 15px">
+          <select aria-label="종류" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px"><option>같이 근무</option><option>따로 근무</option></select>
+          <select aria-label="상대" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px"><option>이도윤</option></select>
+          <input type="date" aria-label="시작" value="2026-12-01" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px">
+          <span style="color: #5B6270">~</span>
+          <input type="date" aria-label="끝" value="2027-02-28" style="height: 42px; border: 1px solid #D5D9E0; border-radius: 6px; padding: 0 10px">
+          <button type="button" style="height: 42px; padding: 0 16px; border: 0; border-radius: 6px; background: #1B1F27; color: #FFFFFF; font-weight: 700">저장</button>
+        </div>
+        <p style="margin: 12px 0 0; color: #5B6270; font-size: 14px">기간을 비워 두면 계속 적용됩니다.</p>
+      </section>
+      <section style="flex: 1 1 280px; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px 24px; font-size: 14px; color: #4A5160; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 17px; color: #1B1F27">표시 방법</h2>
+        <div><span style="padding: 4px 10px; border-radius: 999px; background: #E3EEFF; color: #1F4AA8; font-weight: 500">같이 · 이도윤</span>  같은 날 함께 근무</div>
+        <div><span style="padding: 4px 10px; border-radius: 999px; background: #FFF0E0; color: #8A4A00; font-weight: 500">따로 · 박서준</span>  같은 날 근무하지 않음</div>
+        <div>퇴사일 당일까지 근무할 수 있고, 다음 날부터 근무표에서 빠집니다.</div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const together = { pairBg: '#E3EEFF', pairFg: '#1F4AA8' };
+    const apart = { pairBg: '#FFF0E0', pairFg: '#8A4A00' };
+    const none = { hasPair: false, pairText: '', pairBg: '', pairFg: '' };
+    return {
+      people: [
+        { name: '김하늘', start: '2024-03-02', end: '', hasPair: true, pairText: '같이 · 이도윤 (12.1 ~ 2.28)', ...together },
+        { name: '이도윤', start: '2025-01-06', end: '', hasPair: true, pairText: '같이 · 김하늘 (12.1 ~ 2.28)', ...together },
+        { name: '박서준', start: '2023-07-01', end: '', hasPair: true, pairText: '따로 · 최유나', ...apart },
+        { name: '최유나', start: '2026-12-14', end: '', hasPair: true, pairText: '따로 · 박서준', ...apart },
+        { name: '정민재', start: '2022-05-09', end: '2026-12-31', ...none },
+        { name: '한지우', start: '2025-09-01', end: '', ...none }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
