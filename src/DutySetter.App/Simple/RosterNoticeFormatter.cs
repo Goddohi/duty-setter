@@ -25,7 +25,7 @@ public static class RosterNoticeFormatter
         RuleKind.PatternOrder or RuleKind.PatternRunLength=>"이어갈 차례",_=>"근무 조건"};
     public static string Message(DraftRoster draft,Violation violation)
     {
-        if(violation.Kind==RuleKind.Fairness&&Fairness(draft,violation) is { } fairness)return fairness;
+        if(violation.Kind is RuleKind.Fairness or RuleKind.DayBalance && Fairness(draft,violation) is { } fairness)return fairness;
         var message=Clean(violation.MessageKo,draft.Snapshot.Settings);
         if(violation.RuleId=="TIME_OVERLAP"&&violation.Dates.Count>1)
             message=string.Join(" · ",violation.Dates.Select(DisplayNames.Date))+" 근무가 이어집니다. "+message;
@@ -38,21 +38,34 @@ public static class RosterNoticeFormatter
         var s=draft.Snapshot.Settings;var groups=FairnessGroupBuilder.Build(s,draft.YearMonth);
         var raw=violation.MessageKo;int end=raw.IndexOf(']');var groupId=raw.StartsWith('[')&&end>0?raw[1..end]:null;
         var group=groups.FirstOrDefault(g=>g.GroupId==groupId)??groups.FirstOrDefault(g=>violation.WorkerIds.All(g.MemberWorkerIds.Contains));if(group is null)return null;
+        string? type=s.ShiftTypes.FirstOrDefault(t=>raw.Contains("유형별:"+t.Id,StringComparison.Ordinal))?.Id;
+        var trackNames=group.Demand.Where(d=>type is null||d.ShiftTypeId==type)
+            .Select(d=>s.Tracks.FirstOrDefault(t=>t.Id==d.TrackId)?.Name).OfType<string>().Distinct().ToArray();
+        string scope=string.Join(" · ",trackNames);
+        if(violation.Kind==RuleKind.DayBalance)
+            return (scope.Length>0?scope+" · ":"")+Clean(raw,s);
         var ctx=new EvaluationContext(draft.YearMonth,s,DayResolver.HolidayDates(s),DayResolver.ResolveMonth(draft.YearMonth,s),draft.Snapshot.OpeningPositions,[],draft.Snapshot.OpeningBaselines,groups);
         var metrics=FairnessMetrics.Calculate(new RosterView(draft.Cells),ctx,group,s.Carry==CarryMode.Equalize);if(metrics.Count<2)return null;
-        string? type=s.ShiftTypes.FirstOrDefault(t=>raw.Contains("유형별:"+t.Id,StringComparison.Ordinal))?.Id;
         bool hours=raw.Contains("근무 시간",StringComparison.Ordinal),weekend=raw.Contains("주말·공휴일",StringComparison.Ordinal);
         decimal Value(WorkerMetrics m)=>type is not null?m.PerShift.GetValueOrDefault(type):hours?m.Hours:weekend?m.WeekendHoliday:m.TotalShifts;
         var ordered=metrics.OrderByDescending(Value).ThenBy(m=>s.Workers.First(w=>w.Id==m.WorkerId).DisplayOrder).ToArray();var high=ordered[0];var low=ordered[^1];
         string Number(decimal n)=>n.ToString("0.##",CultureInfo.GetCultureInfo("ko-KR"));string Name(string id)=>s.Workers.First(w=>w.Id==id).Name;
         var caption=type is not null?DisplayNames.Shift(s.ShiftTypes.First(t=>t.Id==type))+" 근무 횟수":hours?"근무 시간":weekend?"휴일 근무 횟수":"근무 횟수";
-        if(s.Carry==CarryMode.Equalize&&ctx.Ledger.Any(l=>l.GroupId==group.GroupId&&l.Baselines.Any(b=>b.TotalShifts!=0)))caption="누적 "+caption;
+        if(scope.Length>0)
+        {
+            if(type is not null && trackNames.All(n=>n.EndsWith(DisplayNames.Shift(s.ShiftTypes.First(t=>t.Id==type)),StringComparison.Ordinal)))
+                caption="근무 횟수";
+            caption=scope+" "+caption;
+        }
+        bool cumulative=s.Carry==CarryMode.Equalize&&ctx.Ledger.Any(l=>l.GroupId==group.GroupId&&l.Baselines.Count>0);
+        caption=(cumulative?"누적 · ":"이번 달 · ")+caption;
         string unit=hours?"시간":"회";
         return $"{caption} 차이 {Number(Value(high)-Value(low))}{unit}: {Name(high.WorkerId)} {Number(Value(high))}{unit} · {Name(low.WorkerId)} {Number(Value(low))}{unit}";
     }
-    public static string Confirmation(DraftRoster draft,IReadOnlyList<Violation> violations)
+    public static string Confirmation(DraftRoster draft,IReadOnlyList<Violation> violations, IReadOnlyList<string>? impact = null)
     {
         var shortages=RosterGuidance.Missing(draft);var messages=shortages.Select(s=>s.Message).Concat(violations.Where(v=>!(shortages.Count>0&&v.Kind==RuleKind.DailyStaffing&&v.Cells.Any(c=>c.WorkerId is null))).Select(v=>Message(draft,v))).Distinct(StringComparer.Ordinal).ToArray();
-        return $"확정 전 확인할 항목 {messages.Length}개입니다.\n"+string.Join("\n",messages.Take(10))+(messages.Length>10?"\n나머지 항목은 확인할 목록에서 볼 수 있습니다.":"")+"\n이 내용으로 확정할까요?";
+        var following = impact is { Count: > 0 } ? string.Join("\n\n",impact) + "\n\n" : "";
+        return following+$"확정 전 확인할 항목 {messages.Length}개입니다.\n"+string.Join("\n",messages.Take(10))+(messages.Length>10?"\n나머지 항목은 확인할 목록에서 볼 수 있습니다.":"")+"\n이 내용으로 확정할까요?";
     }
 }

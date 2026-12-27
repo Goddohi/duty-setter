@@ -22,7 +22,7 @@ public static class InitialPositionsDialog
         IReadOnlySet<string>? changed,StartPositions? savedOpening,bool continuation,IReadOnlyList<RosterCell>? dateLocks,
         IReadOnlyDictionary<string,QueueTurnDifference>? turnDifferences)
     {
-        var basis=new MonthlyQueueBasis(settings,month,dateLocks);
+        var basis=new MonthlyQueueBasis(settings,month,dateLocks,(owner as MainWindow)?.Roster.Recovery?.SkippedQueueWorkers);
         var body=new StackPanel();
         var description=FlowUi.Id(SimpleUi.Copy(continuation
             ?"이 달에 이어갈 차례를 확인하세요. 변경한 차례는 이번 만들기에만 적용됩니다."

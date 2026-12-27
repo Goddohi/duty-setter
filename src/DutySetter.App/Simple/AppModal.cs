@@ -33,13 +33,13 @@ public static class AppModal
         host.Children.Add(overlay);TonalMotion.ShowModal(overlay);cancel.Focus();return done.Task;
     }
     private static T FlowUiId<T>(T value,string id) where T:DependencyObject {AutomationProperties.SetAutomationId(value,id);return value;}
-    public static Task<ModalChoice> OpenAsync(Window owner,string title,string message,bool unsaved=false,string confirmText="확인",string? confirmIcon=null)
+    public static Task<ModalChoice> OpenAsync(Window owner,string title,string message,bool unsaved=false,string confirmText="확인",string? confirmIcon=null,bool destructive=false)
     {
         if(owner.Content is not Grid host)throw new InvalidOperationException("앱의 모달 영역을 찾을 수 없습니다.");
         var done=new TaskCompletionSource<ModalChoice>();var prior=Keyboard.FocusedElement;
         var overlay=CreateOverlay();
         var body=new StackPanel();body.Children.Add(Heading(title));
-        var text=SimpleUi.Copy(message);text.Foreground=SimpleUi.Tone("TextSecondary");text.Margin=new(0,8,0,0);
+        var text=FlowUiId(SimpleUi.Copy(message),"ModalMessage");text.Foreground=SimpleUi.Tone("TextSecondary");text.Margin=new(0,8,0,0);
         body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=360});
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         void Finish(ModalChoice choice)=>TonalMotion.CloseModal(overlay,()=>{host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(choice);});
@@ -50,6 +50,7 @@ public static class AppModal
         {
             var primary=ActionButton("ModalConfirm",confirmText,()=>Finish(ModalChoice.Confirm),true);
             if(confirmIcon is not null)SimpleUi.Decorate(primary,confirmIcon);
+            if(destructive)primary.SetResourceReference(FrameworkElement.StyleProperty,"DestructiveButton");
             actions.Children.Add(primary);
         }
         body.Children.Add(Footer(actions));overlay.Children.Add(Card(body,owner,anchored:false));
@@ -121,7 +122,7 @@ public static class AppModal
     }
     public static bool Confirm(Window owner,string message)
     {
-        bool regenerating=message.StartsWith("기존 초안의 수동 수정",StringComparison.Ordinal)||message.StartsWith("확정본을 해제하고 수동 수정",StringComparison.Ordinal);
+        bool regenerating=message.StartsWith("기존 초안의 ",StringComparison.Ordinal)||message.StartsWith("월 전체 확정본을 해제",StringComparison.Ordinal);
         string title=regenerating&&owner is MainWindow window?$"{DayResolver.MonthStart(window.Roster.YearMonth).Month}월 근무표를 다시 만들까요?":"계속 진행할까요?";
         var task=OpenAsync(owner,title,message,confirmText:regenerating?"다시 만들기":"확인",confirmIcon:regenerating?"Refresh":null);
         var frame=new DispatcherFrame();_ = task.ContinueWith(_=>owner.Dispatcher.BeginInvoke(()=>frame.Continue=false),TaskScheduler.Default);Dispatcher.PushFrame(frame);return task.Result==ModalChoice.Confirm;
