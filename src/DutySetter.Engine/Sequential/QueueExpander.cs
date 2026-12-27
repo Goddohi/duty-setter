@@ -253,7 +253,7 @@ internal sealed class QueueExpander
     // Use actual assignments as the source of carry. During automatic generation
     // a newly payable turn can claim a regular seat when the full roster allows it.
     internal static Expansion Recalculate(IReadOnlyList<RosterCell> actual,EvaluationContext ctx,StartPositions ending,
-        CancellationToken cancellationToken=default,bool prioritize=false)
+        CancellationToken cancellationToken=default,bool prioritize=false,bool projectCarry=true)
     {
         var opening=ctx.StartPositions??EngineContext.EmptyPositions();
         var tracks=ctx.Settings.Tracks.Where(track=>track.Form==TrackForm.Queue).ToArray();
@@ -306,7 +306,7 @@ internal sealed class QueueExpander
         var updated=(prioritize?dates.OrderBy(day=>day.Key).SelectMany(day=>day.Value):actual)
             .Select(cell=>cell.TrackId is { } id&&queueIds.Contains(id)?cell with
                 {FulfillsDeferredTurn=fulfillments.Contains((cell.Date,cell.TrackId,cell.ShiftTypeId,cell.WorkerId))}:cell).ToArray();
-        return new(updated,queues.Finish(ending),queues.Events);
+        return new(updated,queues.Finish(ending,projectCarry ? ctx : null),queues.Events);
     }
 
     internal static IEnumerable<PatternTrack> InShiftOrder(Settings settings,IEnumerable<PatternTrack> tracks,StartPositions opening) =>
@@ -315,10 +315,27 @@ internal sealed class QueueExpander
             ?tracks.OrderBy(track=>settings.ShiftTypes.FirstOrDefault(type=>type.Id==track.QueueShiftTypeId)?.Start)
             :tracks;
 
-    internal StartPositions Finish(StartPositions pattern)=>pattern with
+    internal StartPositions Finish(StartPositions pattern, EvaluationContext? completed = null)
     {
-        QueueNext=new SortedDictionary<string,string>(next,StringComparer.Ordinal),
-        QueueDeferred=new SortedDictionary<string,IReadOnlyList<DeferredTurn>>(deferred
-            .ToDictionary(pair=>pair.Key,pair=>(IReadOnlyList<DeferredTurn>)DeferredTurns.Ordered(pair.Value)),StringComparer.Ordinal)
-    };
+        var pointers = new SortedDictionary<string,string>(next, StringComparer.Ordinal);
+        var pending = new SortedDictionary<string,IReadOnlyList<DeferredTurn>>(StringComparer.Ordinal);
+        if (completed is not null)
+        {
+            var first = DayResolver.MonthStart(completed.YearMonth).AddMonths(1);
+            foreach (var (id, turns) in deferred)
+                pending[id] = DeferredTurns.ForMonth(turns, completed.Settings, first);
+            foreach (var track in completed.Settings.Tracks.Where(t => t.Form == TrackForm.Queue))
+            {
+                if (!pointers.TryGetValue(track.Id, out var cursor)) continue;
+                var eligible = EmploymentPeriod.QueueStart(completed.Settings, track, first, cursor);
+                if (eligible is null) pointers.Remove(track.Id);
+                else pointers[track.Id] = eligible;
+            }
+        }
+        else
+        {
+            foreach (var (id, turns) in deferred) pending[id] = DeferredTurns.Ordered(turns);
+        }
+        return pattern with { QueueNext=pointers, QueueDeferred=pending };
+    }
 }

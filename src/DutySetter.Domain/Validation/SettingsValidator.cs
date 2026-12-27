@@ -197,12 +197,19 @@ public static partial class SettingsValidator
         return issues;
     }
 
-    public static IReadOnlyList<ValidationIssue> ValidatePositions(Settings s, StartPositions positions)
+    public static IReadOnlyList<ValidationIssue> ValidatePositions(Settings s, StartPositions positions, string? yearMonth = null)
     {
         var result = new List<ValidationIssue>();
         foreach (var t in s.Tracks)
         {
-            if (s.Mode == ScheduleMode.Sequential && t.Form == TrackForm.Queue && (!positions.QueueNext.TryGetValue(t.Id, out var id) || !t.QueueWorkerIds.Contains(id))) result.Add(new($"StartPositions.QueueNext[{t.Id}]", "", "목록 안의 다음 차례를 골라 주세요."));
+            if (s.Mode == ScheduleMode.Sequential && t.Form == TrackForm.Queue)
+            {
+                var id = positions.QueueNext.GetValueOrDefault(t.Id);
+                bool vacant = id is null && yearMonth is not null &&
+                    EmploymentPeriod.QueueStart(s, t, DayResolver.MonthStart(yearMonth), null) is null;
+                if (!vacant && (id is null || !t.QueueWorkerIds.Contains(id)))
+                    result.Add(new($"StartPositions.QueueNext[{t.Id}]", "", "목록 안의 다음 차례를 골라 주세요."));
+            }
             if (t.Form == TrackForm.Pattern && (s.Mode == ScheduleMode.Sequential || s.Rules.Any(r => r.Enabled && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength))) foreach (var worker in t.PatternWorkerIds)
                 if (!positions.Map.TryGetValue(worker, out var map) || !map.TryGetValue(t.Id, out var p) || p.StepIndex < 0 || p.StepIndex >= t.Steps.Count || p.DayInStep < 1 || p.DayInStep > t.Steps[p.StepIndex].Days) result.Add(new($"StartPositions.Map[{worker}][{t.Id}]", "", "유효한 단계와 일차를 골라 주세요."));
         }

@@ -49,6 +49,6 @@ public static class SequentialExpander
             }
         }
         var end = opening with { Map = new SortedDictionary<string, IReadOnlyDictionary<string, TrackPosition>>(map.ToDictionary(p => p.Key, p => (IReadOnlyDictionary<string, TrackPosition>)new SortedDictionary<string, TrackPosition>(p.Value, StringComparer.Ordinal)), StringComparer.Ordinal) };
-        return new(cells, queues.Finish(end), queues.Events, blocked.Concat(queues.Blocked).ToArray());
+        return new(cells, queues.Finish(end, ctx), queues.Events, blocked.Concat(queues.Blocked).ToArray());
     }
 }

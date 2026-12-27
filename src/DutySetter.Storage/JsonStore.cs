@@ -1,9 +1,12 @@
 using System.Text.Json;
-using DutySetter.Storage.Migrations;
 
 namespace DutySetter.Storage;
 
-public sealed record StoreRead<T>(T? Value, bool ReadOnly, string Message, bool BackupAvailable = false);
+public sealed record StoreRead<T>(T? Value, bool ReadOnly, string Message, bool BackupAvailable = false)
+{
+    public bool InvalidDocument { get; init; }
+    public bool SharingViolation { get; init; }
+}
 
 public sealed partial class JsonStore
 {
@@ -35,19 +38,30 @@ public sealed partial class JsonStore
                     if (!File.Exists(path)) { readOnly.Remove(path); return new(default, false, "처음 사용합니다."); }
                     using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
                     using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-                    if (SchemaMigrator.Version(document.RootElement) > SchemaMigrator.CurrentVersion)
-                    {
-                        readOnly.Add(path);
-                        return new(default, true, "더 높은 버전에서 저장한 파일입니다. 읽기 전용으로 열었습니다. 최신 앱에서 확인해 주세요.");
-                    }
-                    var migrated = SchemaMigrator.Migrate(document.RootElement);
-                    var value = migrated.Deserialize<T>(Options) ?? throw new JsonException("빈 저장 데이터입니다.");
+                    if (Decode(name, document.RootElement, typeof(T)) is not T value) throw new JsonException();
                     readOnly.Remove(path);
                     return new(value, false, "저장본을 불러왔습니다.");
                 }
-                catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && LastReadRetryCount < 5)
-                { LastReadRetryCount++; await Task.Delay(100, ct); }
-                catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+                catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+                {
+                    if (LastReadRetryCount < 5)
+                    {
+                        LastReadRetryCount++;
+                        await Task.Delay(100, ct);
+                        continue;
+                    }
+                    // A sharing violation invalidates this read only. Do not mark the
+                    // path read-only or clear protection from a prior validation failure.
+                    return new(default, true, "파일이 잠겨 있습니다. 잠금이 풀린 뒤 다시 시도해 주세요.", File.Exists(path + ".bak"))
+                    { SharingViolation = true };
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+                {
+                    readOnly.Add(path);
+                    string message = ex is InvalidOperationException ? ex.Message : InvalidFile;
+                    return new(default, true, message, File.Exists(path + ".bak")) { InvalidDocument = true };
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     readOnly.Add(path);
                     return new(default, true, $"저장본을 읽지 못했습니다. 파일은 그대로 보존합니다. 다시 불러올 수 있습니다. {ex.Message}", File.Exists(path + ".bak"));
@@ -83,9 +97,8 @@ public sealed partial class JsonStore
                     using var transactionLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                     if (File.Exists(path))
                     {
-                        using var doc = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
-                        if (SchemaMigrator.Version(doc.RootElement) > SchemaMigrator.CurrentVersion) throw new InvalidOperationException("더 높은 버전의 파일은 덮어쓸 수 없습니다.");
-                        SchemaMigrator.Migrate(doc.RootElement);
+                        var existing = Decode(name, await File.ReadAllBytesAsync(path, ct), typeof(T));
+                        if (existing is UiPreferences preferences && preferences.Equals(value)) return;
                         if (AfterVersionReadAsync is { } observed) await observed();
                         File.Replace(temporary!, path, path + ".bak");
                     }
@@ -118,9 +131,7 @@ public sealed partial class JsonStore
                 try
                 {
                     using var transactionLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
-                    if (SchemaMigrator.Version(document.RootElement) > SchemaMigrator.CurrentVersion)
-                        throw new InvalidOperationException("더 높은 버전의 파일은 삭제할 수 없습니다.");
+                    Decode(name, await File.ReadAllBytesAsync(path, ct));
                     File.Copy(path, path + ".bak", true);
                     File.Delete(path);
                     return;

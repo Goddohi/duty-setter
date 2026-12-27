@@ -50,7 +50,7 @@ public partial class MainWindow : Window
         Closed+=(_,_)=>toastTimer.Stop();
         Session.Changed+=UpdateStatus; Roster.Changed+=UpdateStatus;
         if(loadOnShow) Loaded+=async(_,_)=>{await Session.LoadAsync();PrepareDefaults();Navigate("Workers");};
-        if(!loadOnShow)PrepareDefaults();Navigate("Workers");
+        else { PrepareDefaults(); Navigate("Workers"); }
     }
     private void PrepareDefaults()
     {
@@ -150,12 +150,14 @@ public partial class MainWindow : Window
     {
         var flow=currentPage=="Roster";
         UpdateWorkspace();
-        SaveButton.Visibility=flow?Visibility.Collapsed:Visibility.Visible;
-        SaveButton.Content=Session.HasPendingInputs||Session.Dirty?"변경 내용 저장 · 수정 중":"변경 내용 저장";
+        SaveButton.Visibility=flow&&!Session.CanRetryLoad?Visibility.Collapsed:Visibility.Visible;
+        SaveButton.Content=Session.CanRetryLoad?"설정 다시 불러오기":
+            Session.HasPendingInputs||Session.Dirty?"변경 내용 저장 · 수정 중":"변경 내용 저장";
         Title=Session.ReadOnly||Roster.ReadOnly?"근무표 · 읽기 전용":"근무표";
         if(lastSessionMessage!=Session.Message){lastSessionMessage=Session.Message;if(!flow)ShowToast(Session.Message);}
         if(lastRosterMessage!=Roster.Message){lastRosterMessage=Roster.Message;if(flow)ShowToast(Roster.Message);}
-        SaveButton.IsEnabled=!Session.ReadOnly&&!Session.Busy&&!Roster.Busy; PageHost.IsEnabled=!Session.ReadOnly&&!Session.Busy;
+        SaveButton.IsEnabled=(!Session.ReadOnly||Session.CanRetryLoad)&&!Session.Busy&&!Roster.Busy;
+        PageHost.IsEnabled=!Session.ReadOnly&&!Session.Busy;
     }
     public void ShowToast(string message,string? file=null)
     {
@@ -172,7 +174,15 @@ public partial class MainWindow : Window
     private void HideToast(){toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;toastFile=null;}
     private void CloseToast_Click(object sender,RoutedEventArgs e)=>HideToast();
     private void OpenToastFile_Click(object sender,RoutedEventArgs e){if(toastFile is { } file)OpenExport(file);}
-    private async void Save_Click(object sender,RoutedEventArgs e)=>await Session.SaveAsync();
+    private async void Save_Click(object sender,RoutedEventArgs e)
+    {
+        if(!Session.CanRetryLoad){await Session.SaveAsync();return;}
+        // Never write the empty startup view over settings we could not read.
+        await Session.LoadAsync();
+        if(Session.ReadOnly){ShowToast(Session.Message);return;}
+        PrepareDefaults();
+        Navigate(currentPage);
+    }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         if(AppModal.IsOpen(this)){e.Cancel=true;return;}

@@ -202,6 +202,12 @@
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource AccentPressed}"/>
             </MultiTrigger>
             <MultiTrigger>
+                <MultiTrigger.Conditions><Condition Property="ui:UiChrome.Kind" Value="Destructive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ErrorText}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ErrorText}"/>
+                <Setter TargetName="Frame" Property="Opacity" Value="0.9"/>
+            </MultiTrigger>
+            <MultiTrigger>
                 <MultiTrigger.Conditions><Condition Property="ui:UiChrome.Kind" Value="Delete"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ErrorBackground}"/>
                 <Setter Property="Foreground" Value="{DynamicResource ErrorText}"/>
@@ -248,6 +254,11 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
         <Setter Property="MinWidth" Value="72"/>
+    </Style>
+    <Style x:Key="DestructiveButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="ui:UiChrome.Kind" Value="Destructive"/>
+        <Setter Property="Background" Value="{DynamicResource ErrorText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}"/>
     </Style>
     <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent"/>
