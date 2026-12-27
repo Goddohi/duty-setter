@@ -42,7 +42,7 @@ public class CleanUsabilityTests
             await new JsonStore(w.Session.Root).SaveAsync("drafts/2026-12.json",new DraftRoster("2026-12",cells,new(s,EmptyPositions,[],42,new([],[])),EmptyPositions,[],[],new(OutputLayout.Calendar,PaperKind.A4,PageOrientation.Landscape,null,new Dictionary<string,string>())));
             await w.Roster.OpenMonthAsync("2026-12");w.Navigate("Roster");await ((SimpleRosterPage)((ContentControl)w.FindName("PageHost")).Content).Ready;
             var rows=Logical(w).OfType<Button>().Where(b=>AutomationProperties.GetAutomationId(b).StartsWith("Violation_FAIRNESS_",StringComparison.Ordinal)).ToArray();Assert.Equal(2,rows.Length);
-            Assert.Contains(rows,b=>Equals(b.Content,"근무 횟수 차이 3회: 가상A 33회 · 가상B 30회"));Assert.Contains(rows,b=>Equals(b.Content,"야간 근무 횟수 차이 2회: 가상A 2회 · 가상B 0회"));Assert.All(rows,b=>Assert.Equal(HorizontalAlignment.Left,b.HorizontalContentAlignment));
+            Assert.Contains(rows,b=>Equals(b.Content,"이번 달 · 근무 횟수 차이 3회: 가상A 33회 · 가상B 30회"));Assert.Contains(rows,b=>Equals(b.Content,"이번 달 · 야간 근무 횟수 차이 2회: 가상A 2회 · 가상B 0회"));Assert.All(rows,b=>Assert.Equal(HorizontalAlignment.Left,b.HorizontalContentAlignment));
             Assert.DoesNotMatch(@"[0-9a-f]{8}-[0-9a-f-]{27,}|\[[0-9a-f]{16}\]|[<>]",string.Join(" ",rows.Select(b=>b.Content)));
             Assert.Equal("근무 횟수",UiThread.Find<TextBlock>(w,"NoticeGroup_Fairness").Text);
             string? confirmation=null;w.Roster.Confirm=message=>{confirmation=message;return false;};await w.Roster.ConfirmAsync();Assert.NotNull(confirmation);Assert.DoesNotMatch(@"[0-9a-f]{8}-[0-9a-f-]{27,}|\[[0-9a-f]{16}\]|[<>]",confirmation);

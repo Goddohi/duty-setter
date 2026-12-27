@@ -22,16 +22,19 @@ public class December20QaTests
         var session = await Session(Own() with { Carry = CarryMode.Equalize });
         var vm = new RosterViewModel(session) { Confirm = _ => true };
         if (regenerate) await Create(vm, OwnPositions, "2026-11");
-        // Leave January with its original opening ledger even after December is confirmed.
+        // A current confirmation now rebases January. Seed the legacy snapshot explicitly
+        // so this test still detects any attempt to repair it while saving November.
         await Create(vm, OwnPositions, "2027-01");
+        var january = vm.Draft!;
         await Create(vm, OwnPositions, "2026-12");
         Assert.True(await vm.ConfirmAsync());
         var december = vm.Confirmed!;
+        var store = new JsonStore(session.Root);
+        await store.SaveAsync("confirmed/2027-01.json", new ConfirmedRoster(january.YearMonth, january.Cells,
+            january.Snapshot, january.EndPositions, january.Baselines, january.TurnEvents, [], january.Output));
         Assert.True(await vm.OpenMonthAsync("2027-01"));
-        Assert.True(await vm.ConfirmAsync());
         Assert.Empty(vm.Confirmed!.Snapshot.OpeningBaselines);
 
-        var store = new JsonStore(session.Root);
         await store.SaveAsync("confirmed/2026-12.json", december with { Snapshot = december.Snapshot with { Seed = 42 } });
         Assert.True(await vm.OpenMonthAsync("2026-11"));
         if (!vm.PositionsConfirmed) Assert.True(vm.AcceptPositions(OwnPositions));
@@ -110,6 +113,9 @@ public class December20QaTests
                 UiThread.Click(w, "GenerateRoster");
                 await page.LastOperation;
                 Assert.NotNull(w.Roster.Draft);
+                Assert.Contains("다음 달 확정본이 잠겨", w.Roster.Message);
+                Assert.False(await w.Roster.ConfirmAsync());
+                Assert.False(File.Exists(Path.Combine(w.Session.Root, "confirmed/2026-11.json")));
                 Assert.Equal(I("A"), Assert.Single(w.Roster.Draft.Cells, c => c.Date == new DateOnly(2026, 11, 2)).WorkerId);
             }
             Assert.Equal(before, await File.ReadAllBytesAsync(later));
@@ -132,7 +138,8 @@ public class December20QaTests
 
         Assert.True(await vm.OpenMonthAsync("2026-12"));
         Assert.True(vm.AcceptPositions(OwnPositions));
-        Assert.True(await vm.GenerateAsync(true), vm.Message);
+        var changed = OwnPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("B"), [I("sat")] = I("D") } };
+        Assert.True(await vm.GenerateAsync(true, changed), vm.Message);
         Assert.False(File.Exists(Path.Combine(session.Root, "confirmed/2026-12.json")));
         Assert.True(File.Exists(Path.Combine(session.Root, "drafts/2026-12.json")));
         var later = (await new JsonStore(session.Root).LoadAsync<ConfirmedRoster>("confirmed/2027-01.json")).Value!;

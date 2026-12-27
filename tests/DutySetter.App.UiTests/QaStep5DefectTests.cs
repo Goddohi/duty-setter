@@ -34,7 +34,11 @@ public class QaStep5DefectTests
         string[] names = ["drafts/2026-12.json", "confirmed/2026-12.json", "confirmed/2027-01.json"];
         var bytes = new Dictionary<string, byte[]>(); foreach (var name in names) bytes[name] = await File.ReadAllBytesAsync(Path.Combine(session.Root, name));
         using (var locked = new FileStream(Path.Combine(session.Root, "confirmed/2027-01.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        { var work = vm.GenerateAsync(true); await Task.Delay(120); vm.Cancel(); Assert.False(await work); }
+        {
+            var changed = OwnPositions with { QueueNext = new Dictionary<string, string> { [I("week")] = I("B"), [I("sat")] = I("D") } };
+            var work = vm.GenerateAsync(true, changed);
+            await Task.Delay(120); vm.Cancel(); Assert.False(await work);
+        }
         Assert.Equal(GenerationStatus.CANCELLED, vm.Status);
         foreach (var name in names) Assert.Equal(bytes[name], await File.ReadAllBytesAsync(Path.Combine(session.Root, name)));
     });
