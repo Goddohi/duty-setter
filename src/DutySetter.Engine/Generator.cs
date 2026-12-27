@@ -21,7 +21,7 @@ public static class Generator
             var positions = CanonicalPositions(input.Positions ?? recovery.Suggested);
             if (input.Positions is null && recovery.NeedsConfirmation) return new(GenerationStatus.CONFIG_INVALID, null, null, [], recovery, null, null);
             if(positions.QueueDeferred.Values.Any(turns=>turns.Count>0))positions=QueueExpander.NormalizeOpening(positions,settings);
-            issues = SettingsValidator.ValidatePositions(settings, positions);
+            issues = SettingsValidator.ValidatePositions(settings, positions, input.YearMonth);
             if (issues.Count > 0) return new(GenerationStatus.CONFIG_INVALID, null, null, issues, recovery, null, null);
             var groups = FairnessGroupBuilder.Build(settings, input.YearMonth);
             var openingLedger = BalanceLedger.Opening(input, groups);

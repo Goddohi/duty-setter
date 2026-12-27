@@ -26,6 +26,8 @@ public sealed record QueueTurnDifference(string SavedWorkerId,string Recalculate
 public sealed record RecoveryResult(StartPositions Suggested, IReadOnlyList<RecoveryIssue> Issues, IReadOnlyList<RecoveryIssue>? Notes = null)
 {
     public bool NeedsConfirmation => Issues.Count > 0;
+    public IReadOnlyDictionary<string,string> SkippedQueueWorkers { get; init; } =
+        new Dictionary<string,string>(StringComparer.Ordinal);
     public IReadOnlyDictionary<string,QueueTurnDifference> QueueTurnDifferences { get; init; } =
         new Dictionary<string,QueueTurnDifference>(StringComparer.Ordinal);
 }

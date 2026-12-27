@@ -6,7 +6,9 @@ public static class QueueStateRecovery
 {
     public static RecoveryResult Recover(string yearMonth, Settings settings, IReadOnlyList<ConfirmedRoster> history)
     {
-        var previousMonth = EngineContext.Month(DayResolver.MonthStart(yearMonth).AddMonths(-1));
+        var firstDay = DayResolver.MonthStart(yearMonth);
+        var previousMonth = EngineContext.Month(firstDay.AddMonths(-1));
+        var skipped = new Dictionary<string,string>(StringComparer.Ordinal);
         var previous = history.SingleOrDefault(h => h.YearMonth == previousMonth);
         var issues = new List<RecoveryIssue>(); var notes = new List<RecoveryIssue>();
         var source = previous;
@@ -29,7 +31,8 @@ public static class QueueStateRecovery
             {
                 var req = new GenerateInput(source.YearMonth, old, source.Snapshot.OpeningPositions, history.Where(h => string.CompareOrdinal(h.YearMonth, source.YearMonth) < 0).ToArray());
                 var ctx = EngineContext.Create(req, old, source.Snapshot.OpeningPositions, source.Snapshot.OpeningBaselines);
-                actualState=QueueExpander.Recalculate(source.Cells,ctx,source.EndPositions);
+                // Replay the original order, then check employment against the target month's current roster.
+                actualState=QueueExpander.Recalculate(source.Cells,ctx,source.EndPositions,projectCarry:false);
                 // Comparing against a generated roster can reveal an edit. Only the
                 // actual cells can say whether a particular turn was paid.
                 if(settings.Mode==ScheduleMode.Sequential)
@@ -43,7 +46,7 @@ public static class QueueStateRecovery
             {
                 if (oldTrack is not null && (oldTrack.Form != TrackForm.Queue || oldTrack.QueueWorkerIds.Count == 0))
                 {
-                    if (track.QueueWorkerIds.FirstOrDefault() is { } first) queueNext[track.Id] = first;
+                    if (EmploymentPeriod.QueueStart(settings, track, firstDay, null) is { } first) queueNext[track.Id] = first;
                     deferred[track.Id] = [];
                     if (settings.Mode == ScheduleMode.Sequential)
                         issues.Add(new($"StartPositions.QueueNext[{track.Id}]", $"[{track.Name}]의 형식이 변경되어 다음 차례와 보류 목록을 새로 확인해 주세요."));
@@ -60,6 +63,14 @@ public static class QueueStateRecovery
                     !(source?.Cells.Any(x => x.Origin == CellOrigin.Adjusted && x.Date == c.Date && x.TrackId == c.TrackId && x.ShiftTypeId == c.ShiftTypeId) ?? false));
                 bool manualMismatch = expected is not null && (deleted || actual.Any(c => c.Origin == CellOrigin.Manual && !generated.Any(x => SameAssignment(c, x))));
                 var savedNext=source?.EndPositions.QueueNext.GetValueOrDefault(track.Id);
+                string? Eligible(string? cursor) => cursor is null ? null :
+                    EmploymentPeriod.QueueStart(settings, track, firstDay, cursor, oldTrack?.QueueWorkerIds);
+                if (next is not null && !track.QueueWorkerIds.Contains(next))
+                    notes.Add(new($"StartPositions.QueueNext[{track.Id}]", "다음 차례가 명단에서 제거되어 다음 구성원으로 이동했습니다."));
+                var raw = next;
+                next = Eligible(next);
+                savedNext = savedNext == raw ? next : Eligible(savedNext);
+                if (raw is not null && raw != next && track.QueueWorkerIds.Contains(raw)) skipped[track.Id] = raw;
                 bool savedMismatch=savedNext is not null&&savedNext!=next;
                 if (settings.Mode == ScheduleMode.Sequential && source is not null && oldTrack?.Form == TrackForm.Queue && !source.EndPositions.QueueDeferred.ContainsKey(track.Id))
                     issues.Add(new($"StartPositions.QueueDeferred[{track.Id}]", $"[{track.Name}]의 저장 보류 목록이 없어 당시 입력으로 재생했습니다. 다음 차례와 보류 목록을 확인해 주세요."));
@@ -71,20 +82,14 @@ public static class QueueStateRecovery
                 }
                 else if (settings.Mode == ScheduleMode.Sequential && (manualMismatch || savedMismatch) && oldTrack is not null)
                     issues.Add(new($"StartPositions.QueueNext[{track.Id}]", $"[{track.Name}]의 수정 내역과 저장 순번이 다릅니다. 다음 차례와 보류 목록을 확인해 주세요."));
-                if (next is null)
+                if (raw is null)
                 {
-                    next = track.QueueWorkerIds.FirstOrDefault();
-                    if (settings.Mode == ScheduleMode.Sequential) issues.Add(new($"StartPositions.QueueNext[{track.Id}]", "다음 차례 한 명을 확인해 주세요."));
-                }
-                if (next is not null && !track.QueueWorkerIds.Contains(next))
-                {
-                    var oldIds = oldTrack?.QueueWorkerIds ?? [];
-                    var index = oldIds.ToList().IndexOf(next);
-                    next = Enumerable.Range(1, oldIds.Count).Select(i => oldIds[(Math.Max(0, index) + i) % oldIds.Count]).FirstOrDefault(track.QueueWorkerIds.Contains) ?? track.QueueWorkerIds.FirstOrDefault();
-                    notes.Add(new($"StartPositions.QueueNext[{track.Id}]", "다음 차례가 명단에서 제거되어 다음 구성원으로 이동했습니다."));
+                    next = EmploymentPeriod.QueueStart(settings, track, firstDay, null);
+                    if (settings.Mode == ScheduleMode.Sequential && (source is null || next is not null))
+                        issues.Add(new($"StartPositions.QueueNext[{track.Id}]", "다음 차례 한 명을 확인해 주세요."));
                 }
                 if (next is not null) queueNext[track.Id] = next;
-                deferred[track.Id] = DeferredTurns.Ordered(state);
+                deferred[track.Id] = DeferredTurns.ForMonth(state, settings, firstDay);
             }
             else if (settings.Mode == ScheduleMode.Sequential || settings.Rules.Any(r => r.Enabled && r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength))
             {
@@ -99,7 +104,7 @@ public static class QueueStateRecovery
             }
         }
         // Notes about harmless queue edits are delivered by the generator separately from blocking issues.
-        return new(QueueExpander.NormalizeOpening(new(map,queueNext,deferred),settings),issues,notes){QueueTurnDifferences=turnDifferences};
+        return new(QueueExpander.NormalizeOpening(new(map,queueNext,deferred),settings),issues,notes){QueueTurnDifferences=turnDifferences,SkippedQueueWorkers=skipped};
     }
 
 }
