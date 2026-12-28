@@ -4,6 +4,8 @@ using DutySetter.App.Simple;
 namespace DutySetter.App;
 public partial class App : Application
 {
+    public bool CreateStartupWindow { get; init; } = true;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -15,6 +17,7 @@ public partial class App : Application
         ApplyHighContrast(SystemParameters.HighContrast);
         SystemParameters.StaticPropertyChanged+=OnSystemParametersChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged+=OnUserPreferenceChanged;
+        if (!CreateStartupWindow) return;
         var window = new MainWindow(root, !e.Args.Contains("--self-test")); MainWindow = window; window.Show();
         if (e.Args.Contains("--self-test"))
         {

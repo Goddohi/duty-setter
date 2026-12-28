@@ -80,7 +80,9 @@ public static class InitialPositionsDialog
             else if(savedOpening is not null)
             {
                 var savedTurn=savedOpening.QueueNext.GetValueOrDefault(track.Id);
-                var detail=FlowUi.Id(SimpleUi.Copy($"저장한 차례 {(savedTurn is null?"미정":basis.Label(savedTurn))} · 이번 권장 시작 {(queue.Next is { } recommended?basis.Label(recommended):"없음")}",12),
+                var source=(owner as MainWindow)?.Roster is { Draft: null, History.Count: 0, NeedsStartBasisReview: false }
+                    ? "기본 차례" : "저장한 차례";
+                var detail=FlowUi.Id(SimpleUi.Copy($"{source} {(savedTurn is null?"미정":basis.Label(savedTurn))} · 이번 권장 시작 {(queue.Next is { } recommended?basis.Label(recommended):"없음")}",12),
                     prefix+"BasisDetail_"+track.Id);
                 detail.Foreground=SimpleUi.Tone("TextSecondary");detail.Margin=new(0,4,0,0);group.Children.Add(detail);
             }

@@ -18,7 +18,7 @@ internal sealed class WorkerDropBehavior
     public WorkerDropBehavior(ScrollViewer viewport,Func<IReadOnlyList<(string Id,FrameworkElement View)>> rows,Func<string,string,bool,bool> canMove,Action<string?,bool> preview,Action<string,string,bool> move)
     {
         this.viewport=viewport;this.rows=rows;this.canMove=canMove;this.preview=preview;this.move=move;
-        timer=new DispatcherTimer(DispatcherPriority.Input,viewport.Dispatcher){Interval=TimeSpan.FromMilliseconds(60)};timer.Tick+=(_,_)=>viewport.ScrollToVerticalOffset(viewport.VerticalOffset+direction*18);
+        timer=new DispatcherTimer(DispatcherPriority.Input,viewport.Dispatcher){Interval=TimeSpan.FromMilliseconds(60)};timer.Tick+=(_,_)=>ScrollStep();
         viewport.AllowDrop=true;viewport.Loaded+=(_,_)=>EnableTargets(viewport);viewport.Unloaded+=(_,_)=>Stop();
         // Input controls have class handlers. Accept in preview, then restore the move
         // effect in bubbling even when a TextBox marked the event handled.
@@ -54,8 +54,17 @@ internal sealed class WorkerDropBehavior
         bool allowed=target is { } destination&&canMove(id,destination.Id,destination.After);
         e.Effects=allowed?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;
         preview(allowed?target!.Value.Id:null,allowed&&target!.Value.After);
-        double y=e.GetPosition(viewport).Y;direction=y<28?-1:y>viewport.ActualHeight-28?1:0;if(direction==0)timer.Stop();else timer.Start();
+        double y=e.GetPosition(viewport).Y;
+        int next=y<28?-1:y>viewport.ActualHeight-28?1:0;
+        if(next==direction)return;
+        direction=next;
+        if(direction==0){timer.Stop();return;}
+        // Start scrolling on edge entry even while WPF is laying out the rows.
+        // Repeated DragOver events must not increase the repeat rate.
+        ScrollStep();
+        timer.Start();
     }
+    private void ScrollStep()=>viewport.ScrollToVerticalOffset(viewport.VerticalOffset+direction*18);
     private void Drop(object sender,DragEventArgs e)
     {
         if(!Own(e,out var id))return;
