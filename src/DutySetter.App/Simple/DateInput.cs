@@ -49,11 +49,20 @@ public sealed class DateInput : UserControl
         if(field.Children.Count==1)field.Children.Add(InputFeedback.Attach(this,input));
     }
 
+    private readonly Button button;
+    internal void Describe(string name)
+    {
+        AutomationProperties.SetName(this,name);
+        AutomationProperties.SetName(input,name+" 직접 입력");
+        AutomationProperties.SetHelpText(input,"예: 2026-12-01 또는 20261201");
+        AutomationProperties.SetName(button,name+" 선택");
+    }
+
     public DateInput()
     {
         AutomationProperties.SetAutomationId(input,"DateText");AutomationProperties.SetName(input,"날짜 직접 입력, 예: 2026-12-01 또는 20261201");
         var grid=new Grid();grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=new(30)});grid.Children.Add(input);grid.Children.Add(placeholder);
-        var button=SimpleUi.Decorate(SimpleUi.Button("DateOpen","날짜 선택",()=>IsCalendarOpen=!IsCalendarOpen),"Calendar",true,"GhostButton");button.Margin=new(0);button.MinHeight=0;Grid.SetColumn(button,1);grid.Children.Add(button);
+        button=SimpleUi.Decorate(SimpleUi.Button("DateOpen","날짜 선택",()=>IsCalendarOpen=!IsCalendarOpen),"Calendar",true,"GhostButton");button.Margin=new(0);button.MinHeight=0;Grid.SetColumn(button,1);grid.Children.Add(button);
         TonalMotion.SetEmbeddedField(input,true);
         var underline=new Border{Height=2,CornerRadius=new(1),Margin=new(4,0,4,0),VerticalAlignment=VerticalAlignment.Bottom,Visibility=Visibility.Collapsed,IsHitTestVisible=false};
         underline.SetResourceReference(Border.BackgroundProperty,"FocusBorder");

@@ -7,7 +7,8 @@ using DutySetter.Engine.Sequential;
 
 namespace DutySetter.App.Simple;
 
-internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IReadOnlyList<RosterCell>? held=null)
+internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IReadOnlyList<RosterCell>? held=null,
+    IReadOnlyDictionary<string,string>? skippedWorkers=null)
 {
     internal sealed record Queue(PatternTrack Track,IReadOnlyList<Worker> Candidates,string? Next,Worker? Skipped,
         DateOnly? FirstAssignment,IReadOnlyDictionary<string,DateOnly> FirstEligible,bool FixedOnly);
@@ -22,14 +23,18 @@ internal sealed class MonthlyQueueBasis(Settings settings,string yearMonth,IRead
     private IReadOnlyList<ResolvedDay>? days;
     private DateOnly Last=>first.AddMonths(1).AddDays(-1);
 
-    public Queue Resolve(PatternTrack track,StartPositions opening)
+    public Queue Resolve(PatternTrack track,StartPositions opening) =>
+        ResolveCursor(track, opening.QueueNext.GetValueOrDefault(track.Id));
+
+    internal Queue ResolveCursor(PatternTrack track, string? cursor)
     {
         var people=track.QueueWorkerIds.Where(workers.ContainsKey).Select(id=>workers[id]).ToArray();
         var available=Available(track);
         var candidates=people.Where(person=>available.FirstEligible.ContainsKey(person.Id)).ToArray();
-        var current=opening.QueueNext.GetValueOrDefault(track.Id)??people.FirstOrDefault()?.Id;
+        var current=cursor??people.FirstOrDefault()?.Id;
         if(current is not null&&available.FirstEligible.TryGetValue(current,out var eligibleOn)&&eligibleOn==available.FirstAssignment)
-            return new(track,candidates,current,null,available.FirstAssignment,available.FirstEligible,available.FixedOnly);
+            return new(track,candidates,current,skippedWorkers?.GetValueOrDefault(track.Id) is { } id ?
+                workers.GetValueOrDefault(id) : null,available.FirstAssignment,available.FirstEligible,available.FixedOnly);
         var skipped=current is null?null:workers.GetValueOrDefault(current);
         int at=Array.FindIndex(people,person=>person.Id==current);
         var next=people.Skip(at+1).Concat(people.Take(at+1)).FirstOrDefault(person=>

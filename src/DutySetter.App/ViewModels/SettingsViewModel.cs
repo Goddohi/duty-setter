@@ -12,14 +12,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? Changed;
     private readonly JsonStore store;
+    // Keep the persisted value before holiday merging and any editor transformations.
+    internal RosterSnapshot? StoredSnapshot { get; private set; }
     private const string UiPreferencesFile = "ui-preferences.json";
-    private sealed record UiPreferences(int SchemaVersion, bool HideRetiredWorkers);
     public bool HideRetiredWorkers { get; private set; }
     public Settings Current { get; private set; } = DefaultSettings.Create();
     private IReadOnlyList<PatternTrack> savedTracks=[];
     public StartPositions Positions { get; private set; } = new(new Dictionary<string, IReadOnlyDictionary<string, TrackPosition>>(), new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<DeferredTurn>>());
     public bool IsFirstRun { get; private set; } = true;
     public bool ReadOnly { get; private set; }
+    public bool CanRetryLoad { get; private set; }
     public bool Busy { get; private set; }
     private bool changed;
     private ISettingsEditor? editor;
@@ -50,18 +52,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public void Inform(string message) { Message = message; Notify(); }
     public async Task LoadAsync()
     {
+        if (Busy) return;
+        Busy = true;
+        Notify();
+        try
+        {
+            await LoadSettingsAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or ArgumentException)
+        {
+            ReadOnly = true;
+            CanRetryLoad = true;
+            Message = "저장 복구에 실패해 원본과 복구 기록을 보존하고 읽기 전용으로 열었습니다. 파일을 확인한 뒤 ‘설정 다시 불러오기’를 눌러 주세요. " + ex.Message;
+        }
+        finally { Busy = false; Notify(); }
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        var read = await store.LoadAfterRecoveryAsync<RosterSnapshot>("configuration.json");
         var preferences = await store.LoadAsync<UiPreferences>(UiPreferencesFile);
         HideRetiredWorkers = preferences.Value?.HideRetiredWorkers ?? false;
-        var read = await store.LoadAsync<RosterSnapshot>("configuration.json");
-        ReadOnly = read.ReadOnly; Message = read.Message;
+        ReadOnly = read.ReadOnly;
+        CanRetryLoad = read.SharingViolation;
+        Message = CanRetryLoad ? "설정 파일이 잠겨 있습니다. 잠금이 풀린 뒤 ‘설정 다시 불러오기’를 눌러 주세요." : read.Message;
+        StoredSnapshot = read.Value;
         if (read.Value is { } snapshot)
         {
             try
             {
-                if (snapshot.Settings is null || snapshot.OpeningPositions?.Map is null || snapshot.OpeningPositions.QueueNext is null || snapshot.OpeningPositions.QueueDeferred is null)
-                    throw new InvalidDataException("설정 또는 시작 위치가 빠져 있습니다.");
-                var errors = SettingsValidator.ValidateStored(snapshot.Settings);
-                if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors.Select(i => i.MessageKo)));
                 Current = snapshot.Settings with { Holidays = HolidayCatalog.Merge(HolidayCatalog.BuiltIn(), snapshot.Settings.Holidays) };
                 savedTracks=Current.Tracks;
                 Positions = snapshot.OpeningPositions; IsFirstRun = false;changed=false;
@@ -69,11 +88,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             catch (Exception ex) when (ex is InvalidDataException or NullReferenceException or ArgumentException)
             { ReadOnly = true; Message = "저장본의 설정이 불완전합니다. 읽기 전용으로 원본을 보존합니다. " + ex.Message; }
         }
-        Notify();
     }
 
     public async Task<bool> SaveHideRetiredWorkersAsync(bool hide)
     {
+        if (ReadOnly || Busy) return false;
         try
         {
             await store.SaveAsync(UiPreferencesFile, new UiPreferences(1, hide));
@@ -86,7 +105,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             return false;
         }
     }
-    public bool Change(Settings candidate, StartPositions? positions = null)
+    public bool Change(Settings candidate, StartPositions? positions = null) => ApplySettings(candidate, positions, true);
+
+    internal void InitializeDefaults(Settings settings, StartPositions positions)
+    {
+        if (IsFirstRun && !Dirty) ApplySettings(settings, positions, false);
+    }
+
+    private bool ApplySettings(Settings candidate, StartPositions? positions, bool edited)
     {
         if (ReadOnly || Busy) { Inform("읽기 전용 또는 저장 중에는 변경할 수 없습니다."); return false; }
         var normalized = SettingsNormalizer.Normalize(candidate);
@@ -94,7 +120,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         { Inform("같은 유형별 규칙이 이미 있습니다. 기존 항목을 선택해 수정하세요."); return false; }
         var issues = SettingsValidator.ValidateStored(normalized);
         if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
-        Current = normalized; Positions = positions ?? Positions; changed = true; Message = "변경 내용을 저장해 주세요."; Notify(); return true;
+        Current = normalized; Positions = positions ?? Positions; changed = edited;
+        if (edited) Message = "변경 내용을 저장해 주세요.";
+        Notify(); return true;
     }
     public async Task<bool> SaveAsync(CancellationToken ct = default)
     {
@@ -106,27 +134,45 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         Busy = true; Notify();
         try
         {
-            // Existing Step 2 snapshot is the atomic unit: settings and starting state cannot tear.
-            var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
-            var changedToLose=next.Tracks.Where(t=>t.LeaveTurnPolicy==LeaveTurnPolicy.LoseTurn&&
-                savedTracks.Any(old=>old.Id==t.Id&&old.LeaveTurnPolicy==LeaveTurnPolicy.ReturnFirst)).Select(t=>t.Id).ToHashSet();
-            var committedPositions = CleanPositions(next.Tracks, Positions, previousTracks: Current.Tracks, clearLeaveOnTracks: changedToLose);
-            await store.SaveAsync("configuration.json", new RosterSnapshot(next, committedPositions, [], 0, new([], [])), ct);
-            savedTracks=next.Tracks;
-            Current = next; Positions = committedPositions; changed = false; IsFirstRun = false; Message = "저장했습니다. 다시 실행해도 이 설정이 유지됩니다."; return true;
+            var snapshot = PrepareSnapshot(saving, Positions);
+            await store.SaveReviewedBatchAsync(new Dictionary<string, object?> { ["configuration.json"] = snapshot },
+                new Dictionary<string, object?> { ["configuration.json"] = StoredSnapshot }, ct);
+            ApplySnapshot(snapshot);
+            return true;
         }
+        catch (StoreConflictException ex) { Message = ex.Message; return false; }
         catch (OperationCanceledException) { Message = "저장을 취소했습니다. 직전 저장본은 유지됩니다."; return false; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
         { Message = $"변경 내용을 저장하지 못했어요. 다른 프로그램에서 파일을 사용 중인지 확인해 주세요. 직전 저장본은 유지됩니다. 다시 저장할 수 있습니다.\n{ex.Message}"; return false; }
         finally { Busy = false; Notify(); }
     }
+    internal RosterSnapshot PrepareSnapshot(Settings saving, StartPositions positions)
+    {
+        var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
+        var changedToLose = next.Tracks.Where(t => t.LeaveTurnPolicy == LeaveTurnPolicy.LoseTurn &&
+            savedTracks.Any(old => old.Id == t.Id && old.LeaveTurnPolicy == LeaveTurnPolicy.ReturnFirst)).Select(t => t.Id).ToHashSet();
+        var committed = CleanPositions(next.Tracks, positions, previousTracks: Current.Tracks, clearLeaveOnTracks: changedToLose);
+        return new RosterSnapshot(next, committed, [], 0, new([], []));
+    }
+
+    internal void ApplySnapshot(RosterSnapshot snapshot)
+    {
+        StoredSnapshot = snapshot;
+        Current = snapshot.Settings;
+        savedTracks = Current.Tracks;
+        Positions = snapshot.OpeningPositions;
+        changed = false;
+        IsFirstRun = false;
+        Message = "저장했습니다. 다시 실행해도 이 설정이 유지됩니다.";
+    }
+
     public bool SetMode(ScheduleMode mode) => Change(DefaultSettings.SelectMode(Current, mode));
     public async Task<bool> RevertAsync()
     {
         if(ReadOnly||Busy)return false;
         var saved=new SettingsViewModel(Root);await saved.LoadAsync();
         if(saved.ReadOnly){Inform(saved.Message);return false;}
-        editor?.DiscardInputs();Current=saved.Current;savedTracks=saved.savedTracks;Positions=saved.Positions;IsFirstRun=saved.IsFirstRun;changed=false;Message="저장하지 않은 입력을 버렸습니다.";Notify();return true;
+        editor?.DiscardInputs();Current=saved.Current;StoredSnapshot=saved.StoredSnapshot;savedTracks=saved.savedTracks;Positions=saved.Positions;IsFirstRun=saved.IsFirstRun;changed=false;Message="저장하지 않은 입력을 버렸습니다.";Notify();return true;
     }
     private static Settings WithPatternDefaults(Settings settings)
     {

@@ -18,7 +18,9 @@ public sealed class BacktrackingSolver : IFairnessSolver
             cancellationToken.ThrowIfCancellationRequested();
             var slots = request.Demand.Slots.OrderBy(s => s.Date).ThenByDescending(request.PinnedAssignments.ContainsKey)
                 .ThenBy(s => EngineContext.Members(settings, s).Count(w => EngineContext.Available(settings, w, s))).ThenBy(s => Array.FindIndex(settings.ShiftTypes.ToArray(), t => t.Id == s.ShiftTypeId)).ThenBy(s => s.TrackId, StringComparer.Ordinal).ThenBy(s => s.Index).ToArray();
-            var hardRules = settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required && r.Kind is not (RuleKind.Fairness or RuleKind.DayBalance or RuleKind.DailyStaffing)).Select(RosterEvaluator.CreateRule).ToArray();
+            var required = settings.Rules.Where(r => r.Enabled && r.Severity == Severity.Required &&
+                r.Kind is not (RuleKind.Fairness or RuleKind.DayBalance or RuleKind.DailyStaffing)).ToArray();
+            var hardRules = required.Select(RosterEvaluator.CreateRule).ToArray();
             var random = new Prng(request.Seed); var cells = new List<RosterCell>(); bool exhaustedBudget = false;
             var available = slots.Select(slot => EngineContext.Members(settings, slot).Where(w => EngineContext.Available(settings, w, slot, request.ActiveRuleIds)).ToArray()).ToArray();
             var totals = new Dictionary<(string Group, string Worker), int>();
@@ -36,6 +38,68 @@ public sealed class BacktrackingSolver : IFairnessSolver
                 bool demandMatch = slots.GroupBy(s => (s.Date, s.TrackId, s.ShiftTypeId)).All(g => initial.Cells.Count(c => c.State == CellState.Shift && c.Date == g.Key.Date && c.TrackId == g.Key.TrackId && c.ShiftTypeId == g.Key.ShiftTypeId) == g.Count());
                 if (demandMatch && !evaluated.Violations.Any(v => v.Severity == Severity.Required || v.Kind == RuleKind.Structural))
                 { var improved = LocalSearch.Improve(initial.Cells, request, cancellationToken); return Result(SolveKind.Found, improved.Cells, improved.Moves); }
+            }
+            var rules = hardRules.Prepend(new StructuralChecks()).ToArray();
+            // With one assignment per day, overlap and a one-day rest depend only on
+            // this worker's shifts today and yesterday. The slot fixes the date and
+            // shift. History and settings are constant for this search. Keep the
+            // original rule checks on misses and preserve candidate/PRNG order.
+            bool local = !settings.AllowMultipleShiftsPerDay && request.PinnedAssignments.Count == 0 &&
+                settings.Tracks.All(t => t.Form == TrackForm.Queue) &&
+                required.All(r => r.Kind == RuleKind.Unavailable ||
+                        r.Kind == RuleKind.ShiftSpecific && r.Params is RestAfterShiftParams { RestDays: 1 });
+            if (local && !request.AllowQueueStartChanges && starts.Count > 0)
+            {
+                // These first assignments are compulsory in the strict pass. No
+                // other seat can repair a duplicate day or a next-day rest conflict
+                // when the worker already has one shift on that day. Generator can
+                // go directly to its usual retry with flexible starts.
+                var forced = new RosterView(firstOpen.Values
+                    .Where(slot => slot.TrackId is not null && starts.ContainsKey((slot.Date, slot.TrackId)))
+                    .Select(slot => EngineContext.Cell(slot, starts[(slot.Date, slot.TrackId!)])));
+                var conflict = rules.SelectMany(rule => rule.Evaluate(forced, ctx)).FirstOrDefault();
+                if (conflict is not null)
+                {
+                    rejections[conflict.RuleId] = 1;
+                    stalled = conflict.Dates.LastOrDefault();
+                    return Result(SolveKind.ProvenInfeasible, []);
+                }
+            }
+            var decisions = new Dictionary<(int, string, string?, string?), string?>();
+            string? CheckCandidate(int i, string workerId, RosterCell c, bool dateLocked)
+            {
+                var slot = slots[i];
+                string? yesterday = null, today = null;
+                if (local)
+                {
+                    for (int j = cells.Count - 1; j >= 0; j--)
+                    {
+                        var prior = cells[j];
+                        if (slot.Date.DayNumber - prior.Date.DayNumber > 1) break;
+                        if (prior.WorkerId != workerId) continue;
+                        if (prior.Date == slot.Date) today = prior.ShiftTypeId;
+                        else yesterday = prior.ShiftTypeId;
+                    }
+                    if (decisions.TryGetValue((i, workerId, yesterday, today), out var decision)) return decision;
+                }
+                var result = EvaluateCandidate();
+                if (local) decisions[(i, workerId, yesterday, today)] = result;
+                return result;
+
+                string? EvaluateCandidate()
+                {
+                    var prefix = new PartialRoster(PatternCompletion.Through(cells, ctx, slot.Date.AddDays(-1)));
+                    var fixedPrefix=dateLocked?
+                        new PartialRoster(prefix.Cells.Where(cell=>cell.CountsAsFixed||cell.FulfillsDeferredTurn)):null;
+                    foreach(var rule in rules)
+                    {
+                        var evaluated=rule.CanAssign(prefix,new(c.Date,workerId,c.ShiftTypeId!,c.TrackId),ctx);
+                        if(evaluated.Allowed)continue;
+                        if(fixedPrefix is not null&&!DateLockedSeats.IntroducesConflict(rule,c,fixedPrefix,prefix,ctx))continue;
+                        return evaluated.RuleId;
+                    }
+                    return null;
+                }
             }
             bool Fill(int i)
             {
@@ -76,29 +140,16 @@ public sealed class BacktrackingSolver : IFairnessSolver
                              .ThenBy(Cost).ThenBy(w => tie[w.Id]).ThenBy(w => w.DisplayOrder))
                 {
                     var c = pin ?? EngineContext.Cell(slot, worker.Id);
-                    var prefix = new PartialRoster(PatternCompletion.Through(cells, ctx, slot.Date.AddDays(-1)));
-                    var structure=new StructuralChecks();
-                    var rules=hardRules.Prepend(structure);
-                    var fixedPrefix=pin?.IsDateLocked==true?
-                        new PartialRoster(prefix.Cells.Where(cell=>cell.CountsAsFixed||cell.FulfillsDeferredTurn)):null;
-                    string? rejection=null;
-                    foreach(var rule in rules)
-                    {
-                        var evaluated=rule.CanAssign(prefix,new(c.Date,worker.Id,c.ShiftTypeId!,c.TrackId),ctx);
-                        if(evaluated.Allowed)continue;
-                        if(fixedPrefix is not null&&!DateLockedSeats.IntroducesConflict(rule,c,fixedPrefix,prefix,ctx))continue;
-                        rejection=evaluated.RuleId;
-                        break;
-                    }
+                    var rejection=CheckCandidate(i,worker.Id,c,pin?.IsDateLocked==true);
                     if(rejection is not null){rejections[rejection]=rejections.GetValueOrDefault(rejection)+1;continue;}
                     var metricKey = (groupId, worker.Id); var typeKey = (groupId, worker.Id, slot.ShiftTypeId);
                     cells.Add(c); totals[metricKey] = totals.GetValueOrDefault(metricKey) + 1; types[typeKey] = types.GetValueOrDefault(typeKey) + 1;
                     if (isWeekend) weekend[metricKey] = weekend.GetValueOrDefault(metricKey) + 1;
                     var h = settings.ShiftTypes.First(t => t.Id == slot.ShiftTypeId).Hours; hours[metricKey] = hours.GetValueOrDefault(metricKey) + h;
                     bool dayEnd = i + 1 == slots.Length || slots[i + 1].Date != slot.Date;
-                    var completed = dayEnd ? new PartialRoster(PatternCompletion.Through(cells, ctx, slot.Date)) : null;
-                    var incomplete = dayEnd ? hardRules.Select(r => r.CheckDayComplete(completed!, slot.Date, ctx)).FirstOrDefault(d => !d.Allowed) : null;
-                    if (dayEnd && incomplete is null)
+                    var completed = dayEnd && !local ? new PartialRoster(PatternCompletion.Through(cells, ctx, slot.Date)) : null;
+                    var incomplete = dayEnd && !local ? hardRules.Select(r => r.CheckDayComplete(completed!, slot.Date, ctx)).FirstOrDefault(d => !d.Allowed) : null;
+                    if (dayEnd && !local && incomplete is null)
                     {
                         var violation = hardRules.Where(r => r.Kind is RuleKind.PatternOrder or RuleKind.PatternRunLength).SelectMany(r => r.Evaluate(completed!, ctx)).FirstOrDefault();
                         if (violation is not null) incomplete = new(false, violation.RuleId, violation.MessageKo);

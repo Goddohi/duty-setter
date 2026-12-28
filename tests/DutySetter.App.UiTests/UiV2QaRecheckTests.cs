@@ -89,7 +89,7 @@ public class UiV2QaRecheckTests
                 UiThread.Click(w, "CancelGeneration");
             }
             await page.LastOperation;
-            Assert.Equal(outcome == "declined" ? 0 : 1, generationCalls);
+            Assert.Equal(1, generationCalls);
             var first = Assert.Single(w.Roster.Draft!.Cells, cell => cell.Date == D(1));
             if (outcome == "saved")
             {

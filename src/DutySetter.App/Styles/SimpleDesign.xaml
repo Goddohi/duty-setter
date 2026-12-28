@@ -66,8 +66,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
                     <StackPanel>
-                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                      AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent">
+                        <ToggleButton x:Name="PART_HeaderSite" ToolTip="{TemplateBinding Tag}" Focusable="True" IsTabStop="True" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                      AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Frame" Background="{TemplateBinding Background}" Padding="0,3" BorderThickness="1" BorderBrush="Transparent" CornerRadius="5">
@@ -79,12 +79,19 @@
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ToggleButton.Template>
-                            <StackPanel Orientation="Horizontal">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                </Grid.ColumnDefinitions>
                                 <ui:UiGlyph Glyph="{StaticResource GlyphWarning}" Foreground="{DynamicResource WarningText}" FontSize="14" Margin="0,0,8,0"/>
-                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" TextElement.FontSize="13" TextElement.FontWeight="Bold"/>
-                                <TextBlock Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextSecondary}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                                <ui:UiGlyph x:Name="Arrow" Glyph="{StaticResource GlyphChevronDown}" FontSize="10" Margin="8,0,0,0"/>
-                            </StackPanel>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" TextElement.FontSize="13" TextElement.FontWeight="Bold"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding Tag}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                           Foreground="{DynamicResource TextSecondary}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                <ui:UiGlyph Grid.Column="3" x:Name="Arrow" Glyph="{StaticResource GlyphChevronDown}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
                         </ToggleButton>
                         <ContentPresenter x:Name="Details" Visibility="Collapsed"/>
                     </StackPanel>
@@ -202,6 +209,12 @@
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource AccentPressed}"/>
             </MultiTrigger>
             <MultiTrigger>
+                <MultiTrigger.Conditions><Condition Property="ui:UiChrome.Kind" Value="Destructive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ErrorText}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ErrorText}"/>
+                <Setter TargetName="Frame" Property="Opacity" Value="0.9"/>
+            </MultiTrigger>
+            <MultiTrigger>
                 <MultiTrigger.Conditions><Condition Property="ui:UiChrome.Kind" Value="Delete"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ErrorBackground}"/>
                 <Setter Property="Foreground" Value="{DynamicResource ErrorText}"/>
@@ -248,6 +261,11 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
         <Setter Property="MinWidth" Value="72"/>
+    </Style>
+    <Style x:Key="DestructiveButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="ui:UiChrome.Kind" Value="Destructive"/>
+        <Setter Property="Background" Value="{DynamicResource ErrorText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}"/>
     </Style>
     <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent"/>

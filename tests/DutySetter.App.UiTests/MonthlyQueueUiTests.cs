@@ -85,7 +85,7 @@ public class MonthlyQueueUiTests
             Assert.True(await w.Roster.ConfirmAsync(),w.Roster.Message);
             var january=w.Roster.Confirmed!;
             Assert.Equal(I("B"),Assert.Single(january.Cells,cell=>cell.Date==new DateOnly(2027,1,29)).WorkerId);
-            Assert.Equal(I("C"),january.EndPositions.QueueNext[I("week")]);
+            Assert.Equal(I("D"),january.EndPositions.QueueNext[I("week")]);
             // Missing debt requires a review; a complete record can use the card without a forced review.
             var store=new JsonStore(w.Session.Root);
             if(!openFromCard)await store.SaveAsync("confirmed/2027-01.json",january with
@@ -138,7 +138,7 @@ public class MonthlyQueueUiTests
             Assert.Equal(savedConfiguration,await File.ReadAllBytesAsync(configuration));
 
             Assert.True(await w.Roster.OpenMonthAsync("2027-03"),w.Roster.Message);
-            Assert.Equal(openFromCard?I("B"):I("F"),w.Roster.Positions!.QueueNext[I("week")]);
+            Assert.Equal(openFromCard?I("D"):I("F"),w.Roster.Positions!.QueueNext[I("week")]);
             Assert.True(await w.Roster.GenerateAsync(),w.Roster.Message);
             Assert.Equal(openFromCard?I("D"):I("F"),Assert.Single(w.Roster.Draft!.Cells,
                 cell=>cell.Date==new DateOnly(2027,3,2)).WorkerId);
