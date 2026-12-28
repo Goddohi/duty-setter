@@ -22,4 +22,8 @@ public record Settings(
     public ScheduleGrouping ScheduleGrouping {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool IgnoreStatutoryHolidays { get; init; }
+
+    // Absent on older snapshots. Deleting a row differs from unchecking its workday toggle.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DateOnly>? RemovedHolidayDates { get; init; }
 }

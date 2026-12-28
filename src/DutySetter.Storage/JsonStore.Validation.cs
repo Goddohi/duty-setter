@@ -80,7 +80,9 @@ public sealed partial class JsonStore
                 CheckRoster(name, confirmed.YearMonth, confirmed.Cells, confirmed.Snapshot, confirmed.EndPositions, confirmed.Output);
                 break;
             case RosterSnapshot snapshot:
-                CheckSnapshot(snapshot);
+                // The settings editor merges same-day entries with the built-in catalog on load.
+                // Keep the raw snapshot for concurrency checks. Roster snapshots still require unique dates.
+                CheckSnapshot(snapshot, mergeHolidays: name is "configuration.json" or "configuration.json.bak");
                 if (SettingsValidator.ValidateStored(snapshot.Settings).Count != 0)
                     throw new JsonException("설정 항목이 올바르지 않습니다.");
                 break;
@@ -120,7 +122,7 @@ public sealed partial class JsonStore
             throw new JsonException();
     }
 
-    private static void CheckSnapshot(RosterSnapshot snapshot)
+    private static void CheckSnapshot(RosterSnapshot snapshot, bool mergeHolidays = false)
     {
         CheckPositions(snapshot.OpeningPositions);
         var settings = snapshot.Settings;
@@ -132,7 +134,7 @@ public sealed partial class JsonStore
         if (InvalidIds(settings.Workers.Select(w => w.Id)) || InvalidIds(settings.ShiftTypes.Select(s => s.Id)) ||
             InvalidIds(settings.Tracks.Select(t => t.Id)) || InvalidIds(settings.Rules.Select(r => r.RuleId)) ||
             settings.DateExceptions.DistinctBy(e => e.Date).Count() != settings.DateExceptions.Count ||
-            settings.Holidays.DistinctBy(h => h.Date).Count() != settings.Holidays.Count)
+            (!mergeHolidays && settings.Holidays.DistinctBy(h => h.Date).Count() != settings.Holidays.Count))
             throw new JsonException();
     }
 
