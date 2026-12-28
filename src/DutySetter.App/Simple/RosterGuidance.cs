@@ -13,6 +13,7 @@ public static class RosterGuidance
     public static string? Hint(DraftRoster draft,IReadOnlyList<Shortage> missing)=>For(draft).Hint;
     public sealed record Shortage(string Shift,DateOnly Date,string? TrackId,string ShiftId,int Seats,int Days)
     {
+        internal IReadOnlyList<(DateOnly Date,string Track,string Shift)> Locations { get; init; } = [];
         public string Message=>$"{Shift} {Seats}자리를 채우지 못했습니다({Days}일)";
     }
     private static IReadOnlyList<Shortage> CalculateMissing(DraftRoster draft)
@@ -24,15 +25,18 @@ public static class RosterGuidance
         var expected=new Dictionary<(DateOnly Date,string Track,string Shift),int>();
         foreach(var day in DayResolver.ResolveMonth(draft.YearMonth,s))foreach(var track in day.Tracks)foreach(var demand in track.Demand)
         {var key=(day.Date,demand.TrackId??track.TrackId,demand.ShiftTypeId);expected[key]=expected.GetValueOrDefault(key)+demand.Required;}
-        var groups=new Dictionary<string,(Shortage First,HashSet<DateOnly> Dates)>();
+        var groups=new Dictionary<string,(Shortage First,List<(DateOnly Date,string Track,string Shift)> Locations)>();
         foreach(var pair in expected)
         {
             int missing=pair.Value-assigned.GetValueOrDefault(pair.Key);if(missing<=0)continue;
             var name=DisplayNames.Shift(s.ShiftTypes.FirstOrDefault(t=>t.Id==pair.Key.Shift));
             if(!groups.TryGetValue(name,out var group))group=(new(name,pair.Key.Date,pair.Key.Track,pair.Key.Shift,0,0),[]);
-            group.Dates.Add(pair.Key.Date);group.First=group.First with {Seats=group.First.Seats+missing};groups[name]=group;
+            group.Locations.Add(pair.Key);group.First=group.First with {Seats=group.First.Seats+missing};groups[name]=group;
         }
-        var result=new List<Shortage>();foreach(var group in groups.Values)result.Add(group.First with {Days=group.Dates.Count});return result;
+        return groups.Values.Select(group=>group.First with
+        {
+            Days=group.Locations.Select(l=>l.Date).Distinct().Count(),Locations=group.Locations
+        }).ToArray();
     }
     private static string? CalculateHint(DraftRoster draft,IReadOnlyList<Shortage> missing)
     {
@@ -103,7 +107,13 @@ public static class RosterGuidance
     }
     public static string Summary(DraftRoster draft,IReadOnlyList<Violation> violations)
     {
-        var missing=Missing(draft);if(missing.Count>0)return string.Join(" · ",missing.Select(v=>v.Message));
-        int count=violations.Count(v=>v.Severity==Severity.Required);return count>0?$"확인할 근무 조건이 {count}건 있습니다. 아래 목록에서 날짜와 담당자를 확인해 주세요.":"근무표를 만들고 초안을 저장했습니다.";
+        var missing=Missing(draft);
+        int required=violations.Count(v=>v.Severity==Severity.Required);
+        if(missing.Count>0)
+        {
+            var seats=string.Join(" · ",missing.Select(v=>v.Message));
+            return required>0?$"필수 위반 {required}건 · {seats}":seats;
+        }
+        return required>0?$"필수 위반 {required}건이 있습니다. 아래 목록에서 날짜와 담당자를 확인해 주세요.":"근무표를 만들고 초안을 저장했습니다.";
     }
 }

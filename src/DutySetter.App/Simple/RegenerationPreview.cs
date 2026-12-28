@@ -8,6 +8,9 @@ namespace DutySetter.App.Simple;
 
 internal static class RegenerationPreview
 {
+    internal const string Unchanged = " (변경 없음)";
+    internal const string TurnHeading = "다음 달 정규 순번 · 현재 → 다시 만든 뒤";
+
     // A pair occupies one seat. Match unchanged seats before counting replacements,
     // so a different ordering of the same people never appears as a change.
     private static ILookup<(DateOnly, string?, string?), string> Seats(DraftRoster draft) =>
@@ -28,7 +31,8 @@ internal static class RegenerationPreview
         });
 
         // A manually edited draft has not yet run the turn replay used on confirmation.
-        var current = !confirmed && before.Cells.Any(c => c.Origin == CellOrigin.Manual)
+        bool hasManual = before.Cells.Any(c => c.Origin == CellOrigin.Manual);
+        var current = !confirmed && hasManual
             ? RosterReview.RecalculateTurns(before, prior, ct).EndPositions : before.EndPositions;
         var oldTurns = current.QueueNext;
         var newTurns = after.EndPositions.QueueNext;
@@ -70,27 +74,29 @@ internal static class RegenerationPreview
         var lines = new List<string>
         {
             confirmed ? "월 전체 확정본을 해제하고 초안으로 다시 만듭니다. 후속 확정본의 기준도 다시 계산됩니다." :
-                lockedSeats == 0 ? "기존 초안의 수동 수정 칸을 포함한 모든 칸을 다시 배정합니다." :
+                lockedSeats == 0 ? (hasManual ? "기존 초안의 수동 수정 칸을 포함한 모든 칸을 다시 배정합니다." :
+                    "기존 초안의 모든 칸을 다시 배정합니다.") :
                 "기존 초안의 확정하지 않은 칸을 다시 배정합니다.",
             $"배정이 바뀌는 칸은 {changes}칸입니다."
         };
         if (lockedSeats > 0) lines.Add($"확정한 칸은 유지합니다. 총 {lockedSeats}칸입니다.");
-        if (ids.Length > 0) lines.Add("\n다음 달 정규 순번 · 현재 → 다시 만든 뒤");
-        foreach (var id in ids)
+        if (ids.Length > 0) lines.Add("\n" + TurnHeading);
+        foreach (var id in ids.OrderBy(id => regular[id].Before == regular[id].After && SameDeferred(id)))
         {
             var settings = newTurns.ContainsKey(id) || newDeferred.ContainsKey(id) ? newSettings : oldSettings;
             var track = settings.Tracks.FirstOrDefault(t => t.Id == id);
             var type = settings.ShiftTypes.FirstOrDefault(t => t.Id == track?.QueueShiftTypeId);
             var caption = settings.ScheduleGrouping == ScheduleGrouping.AllTogether
                 ? DisplayNames.Shift(type) : type?.Name ?? track?.Name ?? "근무";
-            lines.Add($"{caption} · {Name(oldNames, regular[id].Before)} → {Name(newNames, regular[id].After)}");
+            var status = regular[id].Before == regular[id].After ? Unchanged : "";
+            lines.Add($"{caption} · {Name(oldNames, regular[id].Before)} → {Name(newNames, regular[id].After)}{status}");
             var previousTurns = oldDeferred.GetValueOrDefault(id);
             var upcomingTurns = newDeferred.GetValueOrDefault(id);
             if (previousTurns is { Count: > 0 } || upcomingTurns is { Count: > 0 })
             {
                 var previous = Priority(oldNames, previousTurns);
                 var upcoming = Priority(newNames, upcomingTurns);
-                var detail = previous == upcoming && !SameDeferred(id) ? " (보류 기록 변경)" : "";
+                var detail = SameDeferred(id) ? Unchanged : previous == upcoming ? " (보류 기록 변경)" : "";
                 lines.Add($"  우선 배정 · {previous} → {upcoming}{detail}");
             }
         }
