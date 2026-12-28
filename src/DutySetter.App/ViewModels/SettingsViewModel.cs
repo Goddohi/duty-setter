@@ -105,7 +105,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             return false;
         }
     }
-    public bool Change(Settings candidate, StartPositions? positions = null)
+    public bool Change(Settings candidate, StartPositions? positions = null) => ApplySettings(candidate, positions, true);
+
+    internal void InitializeDefaults(Settings settings, StartPositions positions)
+    {
+        if (IsFirstRun && !Dirty) ApplySettings(settings, positions, false);
+    }
+
+    private bool ApplySettings(Settings candidate, StartPositions? positions, bool edited)
     {
         if (ReadOnly || Busy) { Inform("읽기 전용 또는 저장 중에는 변경할 수 없습니다."); return false; }
         var normalized = SettingsNormalizer.Normalize(candidate);
@@ -113,7 +120,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         { Inform("같은 유형별 규칙이 이미 있습니다. 기존 항목을 선택해 수정하세요."); return false; }
         var issues = SettingsValidator.ValidateStored(normalized);
         if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
-        Current = normalized; Positions = positions ?? Positions; changed = true; Message = "변경 내용을 저장해 주세요."; Notify(); return true;
+        Current = normalized; Positions = positions ?? Positions; changed = edited;
+        if (edited) Message = "변경 내용을 저장해 주세요.";
+        Notify(); return true;
     }
     public async Task<bool> SaveAsync(CancellationToken ct = default)
     {

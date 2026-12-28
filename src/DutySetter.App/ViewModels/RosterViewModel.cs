@@ -31,7 +31,8 @@ public sealed class RosterViewModel
     public event Action? Changed;
     public string YearMonth { get; private set; } = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     public DraftRoster? Draft { get; private set; }
-    public RosterCell? LastEditedCell { get; private set; }
+    internal Simple.RosterNoticeFormatter.Edit? LastEdit { get; private set; }
+    public RosterCell? LastEditedCell => LastEdit?.Cell;
     public ConfirmedRoster? Confirmed { get; private set; }
     public EvaluationResult? Evaluation { get; private set; }
     public Func<StartPositions,Task<StartPositions?>>? SelectInitialPositions {get;set;}
@@ -132,7 +133,7 @@ public sealed class RosterViewModel
                 YearMonth = month;
                 ReadOnly = true;
                 Confirmed = null; Draft = storedDraft = null; Evaluation = null; Recovery = null;
-                Report = null; Status = null; LastEditedCell = null;
+                Report = null; Status = null; LastEdit = null;
                 recoverySettings = null; Positions = null; PositionsConfirmed = false; TurnSourceMonth = null;
                 Inform($"{month} 근무표의 연월, 버전 또는 필수 항목이 올바르지 않습니다. 원본을 보존합니다.");
                 return false;
@@ -152,7 +153,8 @@ public sealed class RosterViewModel
                 return (Draft:opened, Evaluation:result);
             });
             if (lastDeletion?.Month != month || opened is not null) lastDeletion = null;
-            YearMonth = month; Confirmed = confirmed; LastEditedCell = null;
+            YearMonth = month; Confirmed = confirmed;
+            if (previousDraft is null || !ReferenceEquals(previousDraft, evaluated?.Draft)) LastEdit = null;
             storedDraft = read.Value;
             Draft = evaluated?.Draft;
             Evaluation = evaluated?.Evaluation;
@@ -320,7 +322,7 @@ public sealed class RosterViewModel
             await store.SaveReviewedBatchAsync(changes, expected, ct, reviewedHistory);
             Status = result.Status; Report = result.Report;
             lastDeletion = null;
-            Confirmed = null; storedDraft = Draft = result.Draft; Evaluation = result.Evaluation;
+            LastEdit = null; Confirmed = null; storedDraft = Draft = result.Draft; Evaluation = result.Evaluation;
             if (pending is not null)
             {
                 settings.ApplySnapshot(pending);
@@ -389,9 +391,8 @@ public sealed class RosterViewModel
             if(cells.Any(c=>c.Date==edited.Date&&c.WorkerId==partner&&c.ShiftTypeId==edited.ShiftTypeId)){Inform("함께 근무할 상대가 이미 같은 근무에 배정되어 있습니다.");return false;}
             cells.Add(Edited(edited,partner));
         }
-        LastEditedCell=editedCell;
         if(editedCell is not null)cells.Add(editedCell);
-        return await SaveEditedAsync(Draft with { Cells = cells.OrderBy(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ThenBy(c => c.ShiftTypeId, StringComparer.Ordinal).ToArray() });
+        return await SaveEditedAsync(Draft with { Cells = cells.OrderBy(c => c.Date).ThenBy(c => c.WorkerId, StringComparer.Ordinal).ThenBy(c => c.ShiftTypeId, StringComparer.Ordinal).ToArray() }, edited: editedCell ?? before);
     }
 
     public Task<bool> SetDateLockAsync(RosterCell selected,bool locked)
@@ -402,9 +403,9 @@ public sealed class RosterViewModel
             .FirstOrDefault(cells=>cells.Contains(selected));
         if(unit is null)return Task.FromResult(false);
         var updated=RosterReview.ChangeDateLock(draft,unit,locked,Prior());
-        LastEditedCell=updated.Cells.First(cell=>cell.Date==selected.Date&&cell.TrackId==selected.TrackId&&
+        var edited=updated.Cells.First(cell=>cell.Date==selected.Date&&cell.TrackId==selected.TrackId&&
             cell.ShiftTypeId==selected.ShiftTypeId&&cell.WorkerId==selected.WorkerId);
-        return SaveEditedAsync(updated);
+        return SaveEditedAsync(updated, edited: edited);
     }
     public async Task<bool> ApplyCurrentSettingsAsync()
     {
@@ -413,10 +414,10 @@ public sealed class RosterViewModel
         if (!Confirm("칸은 유지하고 현재 설정을 적용해 다시 평가할까요?")) return false;
         return await SaveEditedAsync(Draft, settings.Current, true);
     }
-    private async Task<bool> SaveEditedAsync(DraftRoster candidate, Settings? current = null, bool rebase = false)
+    private async Task<bool> SaveEditedAsync(DraftRoster candidate, Settings? current = null, bool rebase = false, RosterCell? edited = null)
     {
         Busy = true; Changed?.Invoke();
-        var previousDraft = Draft; var previousEvaluation = Evaluation;
+        var previousDraft = Draft; var previousEvaluation = Evaluation; var previousEdit = LastEdit;
         try
         {
             var dispatcher=System.Windows.Threading.Dispatcher.CurrentDispatcher;
@@ -425,10 +426,12 @@ public sealed class RosterViewModel
             var path=DraftPath(YearMonth);
             var reviewed = await Task.Run(async () => {
                 var result=RosterReview.Evaluate(candidate,prior,current,rebase);Simple.RosterGuidance.Prepare(result.Draft);
+                var edit = edited is null ? null : new Simple.RosterNoticeFormatter.Edit(edited,
+                    previousEvaluation?.Violations ?? [], result.Evaluation.Violations);
                 // Publish the changed cells and warnings before queued layout work. Durable saving
                 // still follows below and a storage failure restores the previous draft.
                 await dispatcher.InvokeAsync(()=>{
-                    Draft=result.Draft;Evaluation=result.Evaluation;Report=null;
+                    Draft=result.Draft;Evaluation=result.Evaluation;LastEdit=edit;Report=null;
                     // Announce the save outcome once, keeping the live region free for the edit.
                     Changed?.Invoke();
                 },System.Windows.Threading.DispatcherPriority.Send);
@@ -442,7 +445,7 @@ public sealed class RosterViewModel
             storedDraft = reviewed.Draft;
             Inform("수정한 초안을 저장했습니다. 위반이 있어도 확인 후 확정할 수 있습니다."); return true;
         }
-        catch (Exception ex) when (StorageError(ex)) { Draft = previousDraft; Evaluation = previousEvaluation; RecalculationRequired |= store.HasPendingBatch; Inform("수정을 저장하지 못했습니다. " + (store.HasPendingBatch ? "저장 복구 재시도가 필요합니다. " : "직전 저장본으로 돌아갔습니다. ") + ex.Message); return false; }
+        catch (Exception ex) when (StorageError(ex)) { Draft = previousDraft; Evaluation = previousEvaluation; LastEdit = previousEdit; RecalculationRequired |= store.HasPendingBatch; Inform("수정을 저장하지 못했습니다. " + (store.HasPendingBatch ? "저장 복구 재시도가 필요합니다. " : "직전 저장본으로 돌아갔습니다. ") + ex.Message); return false; }
         finally { Busy = false; Changed?.Invoke(); }
     }
     public async Task<bool> ConfirmAsync(CancellationToken ct = default)
@@ -464,9 +467,9 @@ public sealed class RosterViewModel
             var impact = new List<string>();
             await ComputeFollowingAsync([..history, value], YearMonth, ct, impact);
             ct.ThrowIfCancellationRequested();
-            if (!Confirm(Simple.RosterNoticeFormatter.Confirmation(d, violations, impact))) return false;
+            if (!Confirm(Simple.RosterNoticeFormatter.Confirmation(d, violations, impact, LastEdit))) return false;
             var request = await SaveConfirmationChangeAsync(new() { [ConfirmedPath(YearMonth)] = value }, ct);
-            recalculationFrom = request.FromMonth; RecalculationRequired = true; Draft=d; Confirmed = value; Evaluation = reviewed.Evaluation;
+            recalculationFrom = request.FromMonth; RecalculationRequired = true; Draft=d; Confirmed = value; Evaluation = reviewed.Evaluation; LastEdit = null;
             history.RemoveAll(h => h.YearMonth == YearMonth); history.Add(value);
             await RecalculateFollowingAsync(ct); Inform("확정했습니다." + FollowingMessage()); return true;
         }
@@ -499,7 +502,7 @@ public sealed class RosterViewModel
             Confirmed = null;
             Draft = null;
             Evaluation = null;
-            LastEditedCell = null;
+            LastEdit = null;
             Report = null;
             Status = null;
             Recovery = null;
@@ -543,7 +546,7 @@ public sealed class RosterViewModel
     public async Task<bool> UnconfirmAsync(CancellationToken ct = default)
     {
         if (Busy || ReadOnly || RecalculationRequired || Confirmed is null || Draft is null) return false;
-        if (!Confirm("확정을 해제하고 초안으로 바꿀까요?" + FollowingMessage() + " 후속 확정본이 있으면 경계·장부 기준과 현재 경고가 바뀔 수 있습니다.")) return false;
+        if (!Confirm("확정을 해제하고 초안으로 바꿀까요?" + FollowingMessage())) return false;
         Busy = true; Changed?.Invoke();
         try
         {
@@ -558,8 +561,15 @@ public sealed class RosterViewModel
         catch (Exception ex) when (StorageError(ex) || ex is OperationCanceledException) { RecalculationRequired |= store.HasPendingBatch; Inform((RecalculationRequired ? "재계산 필요 · 저장된 상태의 복구 재시도를 눌러 주세요. " : "확정 해제를 저장하지 못했습니다. ") + ex.Message); return false; }
         finally { Busy = false; Changed?.Invoke(); }
     }
-    private string FollowingMessage() => " 영향 달: " + (history.Any(h => string.CompareOrdinal(h.YearMonth, YearMonth) > 0)
-        ? string.Join(", ", history.Where(h => string.CompareOrdinal(h.YearMonth, YearMonth) > 0).Select(h => h.YearMonth).Order(StringComparer.Ordinal)) : "없음");
+    private string FollowingMessage()
+    {
+        var later = history.Where(h => string.CompareOrdinal(h.YearMonth, YearMonth) > 0)
+            .OrderBy(h => h.YearMonth, StringComparer.Ordinal)
+            .Select(h => DayResolver.MonthStart(h.YearMonth).ToString("yyyy년 M월")).ToArray();
+        return later.Length == 0 ? "\n이후에 확정한 근무표가 없습니다." :
+            $"\n{string.Join(", ", later)}의 확정된 배정은 그대로 유지됩니다." +
+            "\n휴무일과 누적 근무 횟수를 다시 계산하면 경고가 달라질 수 있습니다.";
+    }
     public Task<bool> RetryRecalculationAsync() => OpenMonthAsync(requestedMonth ?? YearMonth);
     private async Task<RecalculationRequest> SaveConfirmationChangeAsync(Dictionary<string,object?> changes, CancellationToken ct)
     {

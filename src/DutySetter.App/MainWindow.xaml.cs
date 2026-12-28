@@ -56,7 +56,7 @@ public partial class MainWindow : Window
     {
         if(!Session.IsFirstRun||Session.ReadOnly||Session.Current.ShiftTypes.Count>0)return;
         var mapped=SimpleSettingsMapper.Write(Session.Current with {AllowMultipleShiftsPerDay=false,MaxShiftsPerDay=2},Session.Positions,[SimpleSettingsMapper.Preset(SimpleDay.Weekday,ShiftPreset.Three),SimpleSettingsMapper.Preset(SimpleDay.Saturday,ShiftPreset.Two),SimpleSettingsMapper.Preset(SimpleDay.Holiday,ShiftPreset.Two)],new(true,true,true),true);
-        Session.Change(mapped.Settings,mapped.Positions);
+        Session.InitializeDefaults(mapped.Settings,mapped.Positions);
     }
     internal void OpenWorkerAvailability(string id)=>LastNavigation=NavigateToWorkerAvailability(id);
 

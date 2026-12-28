@@ -163,6 +163,7 @@ public sealed partial class SimpleRosterPage : UserControl
         split.RowDefinitions.Add(new(){Height=new(1,GridUnitType.Star)});
         split.RowDefinitions.Add(new(){Height=GridLength.Auto});
         warningSection.Content=new ScrollViewer{Content=warnings,MaxHeight=92,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        AutomationProperties.SetAutomationId(warningSection,"RosterWarnings");
         warningSection.SetResourceReference(StyleProperty,"WarningExpander");
         DockPanel.SetDock(warningSection,Dock.Bottom);root.Children.Add(warningSection);
 
@@ -610,9 +611,18 @@ public sealed partial class SimpleRosterPage : UserControl
             name.VerticalAlignment=VerticalAlignment.Center;name.ToolTip=name.Text;
             if(current is not null)
             {
-                name.MaxWidth=105;name.Margin=new(0,0,8,0);
+                name.Margin=new(0,0,8,0);
                 var actual=FlowUi.Id(Line($"이번 초안은 {basis.Label(current)}부터",13,true),"DraftNextTurn_"+track.Id);
                 actual.VerticalAlignment=VerticalAlignment.Center;actual.ToolTip=actual.Text;
+                // Reserve the actual assignee's measured width before trimming the title.
+                actual.Measure(new Size(double.PositiveInfinity,22));
+                double needed=actual.DesiredSize.Width+8;
+                var badge=row.Children.OfType<FrameworkElement>().FirstOrDefault();
+                row.SizeChanged+=(_,e)=>
+                {
+                    double room=e.NewSize.Width-(badge?.DesiredSize.Width??0);
+                    name.MaxWidth=Math.Max(48,Math.Max(room*.4,room-needed));
+                };
                 row.Children.Add(name);row.Children.Add(actual);
             }
             else row.Children.Add(name);
@@ -735,8 +745,8 @@ public sealed partial class SimpleRosterPage : UserControl
         undoDelete.Visibility=vm.CanUndoDeletion?Visibility.Visible:Visibility.Collapsed;
         needsWorkers.Visibility=setupNeeded&&missingWorkers?Visibility.Visible:Visibility.Collapsed;
         needsShifts.Visibility=setupNeeded&&!missingWorkers?Visibility.Visible:Visibility.Collapsed;
-        emptyHint.Text=!setupNeeded?"저장한 명단과 근무 설정으로 첫 배정을 시작하세요."
-            :missingWorkers?"근무표를 만들 사람을 명단에 추가해 주세요.":"이 달에 적용할 교대와 필요한 인원을 근무 설정에서 정해 주세요.";
+        emptyHint.Text=!setupNeeded?"‘근무표 만들기’를 누르면 배정 결과를 달력과 목록으로 볼 수 있습니다."
+            :missingWorkers?"아직 근무표 목록이 비어 있습니다. 명단에 근무할 사람을 추가해 주세요.":"이 달에 적용할 교대와 필요한 인원을 근무 설정에서 정해 주세요.";
         firstRosterNotice.Visibility=!setupNeeded&&!vm.History.Any()?Visibility.Visible:Visibility.Collapsed;
         emptyTitle.Text=$"{DayResolver.MonthStart(vm.YearMonth).Month}월 근무표가 아직 없습니다";
         Panel destination=hasDraft?toolbarActions:emptyContent;
@@ -862,7 +872,7 @@ public sealed partial class SimpleRosterPage : UserControl
             var names=unit.Select(member=>Name(member.WorkerId)).ToArray();var combined=string.Join("·",names);
             var shift=s.ShiftTypes.FirstOrDefault(t=>t.Id==c.ShiftTypeId);var b=SimpleUi.Button($"{c.Date:yyyy-MM-dd}_{c.WorkerId??"미배정"}_{c.ShiftTypeId}",calendar?$"{shift?.ShortLabel} {names[0]}":names[0],()=>{});
             if(calendar)b.SetResourceReference(StyleProperty,"CalendarCell");
-            b.Click+=(_,_)=>Edit(c,b);
+            b.Click+=(_,_)=>Edit((RosterCell)b.Tag,b);
             AutomationProperties.SetName(b,CellName(c,names));b.Tag=c;b.MinHeight=19;b.Padding=new(2,0,2,0);b.Margin=new(0);b.BorderThickness=new(0);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             bool missing=c.State==CellState.Unfilled;
             if(missing)b.SetResourceReference(BackgroundProperty,"UnfilledBackground");
@@ -975,6 +985,22 @@ public sealed partial class SimpleRosterPage : UserControl
         {
             var available=host.Children.OfType<Button>().GroupBy(b=>(RosterCell)b.Tag).ToDictionary(g=>g.Key,g=>new Queue<Button>(g));
             var desired=SharedSeats.Group(cells.OrderBy(c=>s.ShiftTypes.Select((t,i)=>(t.Id,i)).FirstOrDefault(t=>t.Id==c.ShiftTypeId).i),s).Select(unit=>{var c=unit[0];var name=CellName(c,unit.Select(member=>Name(member.WorkerId)));if(available.TryGetValue(c,out var queue)&&queue.Count>0){var old=queue.Dequeue();var previous=System.Windows.Automation.AutomationProperties.GetName(old);if(previous==name||previous.StartsWith(name+" · ",StringComparison.Ordinal))return old;}return Cell(c,unit);}).ToArray();
+            // Rebind a single plain seat in place. A different worker ID can
+            // reorder the persisted array, but need not move any sibling buttons.
+            if(calendar && host.Children.Count==desired.Length && activeEdit?.Seat is { } seat &&
+                host.Children.Contains(seat) && !desired.Contains(seat) &&
+                desired.Where(b=>!host.Children.Contains(b)).ToArray() is [var replacement] &&
+                seat.Tag is RosterCell previous && replacement.Tag is RosterCell next &&
+                previous.Date==next.Date && previous.TrackId==next.TrackId && previous.ShiftTypeId==next.ShiftTypeId &&
+                previous.State==CellState.Shift && next.State==CellState.Shift &&
+                seat.Content is DockPanel { Children: [Border, TextBlock label] } &&
+                replacement.Content is DockPanel { Children: [Border, TextBlock updated] })
+            {
+                seat.Tag=next;seat.ToolTip=replacement.ToolTip;label.Text=updated.Text;
+                AutomationProperties.SetAutomationId(seat,AutomationProperties.GetAutomationId(replacement));
+                AutomationProperties.SetName(seat,AutomationProperties.GetName(replacement));
+                return host.Children.OfType<Button>().Sum(button=>button.MinHeight);
+            }
             for(int i=host.Children.Count-1;i>=0;i--)if(!desired.Contains(host.Children[i]))host.Children.RemoveAt(i);
             for(int i=0;i<desired.Length;i++){if(i<host.Children.Count&&ReferenceEquals(host.Children[i],desired[i]))continue;if(host.Children.Contains(desired[i]))host.Children.Remove(desired[i]);host.Children.Insert(i,desired[i]);}
             return desired.Sum(button=>button.MinHeight);
@@ -1124,23 +1150,25 @@ public sealed partial class SimpleRosterPage : UserControl
             if(cell is not null)Edit(cell,focusEditor:false);
             else SelectCalendarDate(date);
         }
-        foreach(var shortage in shortages)
+        var violations=vm.Evaluation?.Violations??[];
+        var ordered=RosterNoticeFormatter.Notices(draft,violations,vm.LastEdit);
+        foreach(var item in ordered)
         {
-            var target=shortage;var id="Violation_DAILY_STAFFING_"+target.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-            if(!noticeIds.Add(id)){id+="_"+target.ShiftId;noticeIds.Add(id);}
-            notices.Add((RuleKind.DailyStaffing,()=>Notice(id,target.Message,
-                ()=>Jump(target.Date,vm.Draft?.Cells.FirstOrDefault(c=>c.Date==target.Date&&c.ShiftTypeId==target.ShiftId&&c.State==CellState.Unfilled)))));
-        }
-        var violations=(vm.Evaluation?.Violations??[]).Where(v=>!(shortages.Count>0&&v.Kind==RuleKind.DailyStaffing&&v.Cells.Any(c=>c.WorkerId is null))).ToArray();
-        var focused=vm.LastEditedCell;
-        var ordered=violations.OrderByDescending(v=>focused is not null&&v.Dates.Contains(focused.Date)&&(focused.WorkerId is null||v.WorkerIds.Contains(focused.WorkerId))).ThenByDescending(v=>v.Severity==Severity.Required).ThenBy(v=>v.RuleId,StringComparer.Ordinal).ToArray();
-        foreach(var v in ordered)
-        {
+            if(item.Gap is { } target)
+            {
+                var gapId="Violation_DAILY_STAFFING_"+target.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+                if(!noticeIds.Add(gapId)){gapId+="_"+target.ShiftId;noticeIds.Add(gapId);}
+                notices.Add((RuleKind.DailyStaffing,()=>Notice(gapId,item.Text(draft),
+                    ()=>Jump(target.Date,vm.Draft?.Cells.FirstOrDefault(c=>c.Date==target.Date&&c.ShiftTypeId==target.ShiftId&&
+                        c.TrackId==target.TrackId&&c.State==CellState.Unfilled)))));
+                continue;
+            }
+            var v=item.Issue!;
             var reference=v.Cells.FirstOrDefault(c=>dateElements.ContainsKey(c.Date));
             var date=v.Kind==RuleKind.Fairness?null:reference?.Date??v.Dates.Where(dateElements.ContainsKey).Select(d=>(DateOnly?)d).FirstOrDefault();
             var id="Violation_"+v.RuleId+"_"+(date??v.Dates.FirstOrDefault()).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
             if(!noticeIds.Add(id)){id+="_"+notices.Count;noticeIds.Add(id);}
-            notices.Add((v.Kind,()=>Notice(id,RosterNoticeFormatter.Message(draft,v),
+            notices.Add((v.Kind,()=>Notice(id,item.Text(draft),
                 date is null?null:()=>Jump(date.Value,reference is null?null:vm.Draft?.Cells.FirstOrDefault(c=>c.Date==reference.Date&&c.WorkerId==reference.WorkerId&&c.ShiftTypeId==reference.ShiftTypeId)))));
         }
         void AddGroups(IEnumerable<(RuleKind Kind,Func<Button> Create)> rows,Action<UIElement> add)
@@ -1181,8 +1209,17 @@ public sealed partial class SimpleRosterPage : UserControl
         }
         warningSection.Visibility=warnings.Children.Count>0?Visibility.Visible:Visibility.Collapsed;
         warningSection.Header=$"확인할 항목 {notices.Count}개";
-        warningSection.Tag=notices.Count==1?warningItems.OfType<Button>().Single().Content:null;
-        if(vm.LastEditedCell is not null)warningSection.IsExpanded=true;
+        // Keep the user's expanded/collapsed choice. The first warning for this
+        // edit stays visible in the header without resizing the month and exposing
+        // a new set of rows to UI Automation on every edit.
+        int required=violations.Count(v=>v.Severity==Severity.Required);
+        var leadNotice=ordered.FirstOrDefault();
+        var summary=notices.Count==1||required>0||vm.LastEdit is not null
+            ? warningItems.OfType<Button>().FirstOrDefault()?.Content as string : null;
+        if(required>0 && summary is not null)
+            summary=$"필수 위반 {required}건 · "+(leadNotice?.Recent==true?"최근 수정 · ":"")+summary;
+        warningSection.Tag=summary;
+        AutomationProperties.SetName(warningSection,summary is null?(string)warningSection.Header:$"{warningSection.Header} · {summary}");
     }
     private static TextBlock SharedName(string name)=>new()
     {

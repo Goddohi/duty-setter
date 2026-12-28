@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using DutySetter.Domain.Calendar;
 namespace DutySetter.App.Simple;
@@ -40,7 +41,25 @@ public static class AppModal
         var overlay=CreateOverlay();
         var body=new StackPanel();body.Children.Add(Heading(title));
         var text=FlowUiId(SimpleUi.Copy(message),"ModalMessage");text.Foreground=SimpleUi.Tone("TextSecondary");text.Margin=new(0,8,0,0);
-        body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=360});
+        int heading=message.IndexOf("\n"+RegenerationPreview.TurnHeading+"\n",StringComparison.Ordinal);
+        if(heading>=0)
+        {
+            int start=heading+RegenerationPreview.TurnHeading.Length+1;
+            text.Inlines.Clear();
+            text.Inlines.Add(new Run(message[..start]));
+            foreach(var line in message[(start+1)..].Split('\n'))
+            {
+                bool same=line.EndsWith(RegenerationPreview.Unchanged,StringComparison.Ordinal);
+                text.Inlines.Add(new Run("\n"+line)
+                {
+                    Foreground=SimpleUi.Tone(same?"MutedText":"TextPrimary"),
+                    FontWeight=same?FontWeights.Normal:FontWeights.Bold
+                });
+            }
+        }
+        // Keep confirmation and cancel in view even for long lists in a short window.
+        double maxHeight=owner.ActualHeight>0?Math.Clamp(owner.ActualHeight-230,130,360):360;
+        body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=maxHeight});
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         void Finish(ModalChoice choice)=>TonalMotion.CloseModal(overlay,()=>{host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(choice);});
         void Action(string id,string caption,ModalChoice choice,bool primary=false)=>actions.Children.Add(ActionButton(id,caption,()=>Finish(choice),primary));

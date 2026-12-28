@@ -42,7 +42,7 @@ public class MonthlyRosterActionsTests
         UiThread.Click(w, "ToastClose");
         await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         w.UpdateLayout();
-        var folder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../artifacts/2.1.1"));
+        var folder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../artifacts/2.2.0"));
         Directory.CreateDirectory(folder);
         var bitmap = new RenderTargetBitmap(1280, 820, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render((Grid)w.Content);

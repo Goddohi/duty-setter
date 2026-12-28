@@ -15,7 +15,7 @@ internal static class UiThread
     {
         var ready=new TaskCompletionSource<Dispatcher>();
         var thread=new Thread(()=>{
-            var app=new DutySetter.App.App();app.InitializeComponent();app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            var app=new DutySetter.App.App { CreateStartupWindow=false };app.InitializeComponent();app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
             ready.SetResult(Dispatcher.CurrentDispatcher);Dispatcher.Run();
         }) { IsBackground=true };thread.SetApartmentState(ApartmentState.STA);thread.Start();return ready.Task;
     }
@@ -28,12 +28,14 @@ internal static class UiThread
     public static string Root()=>Path.Combine(Path.GetTempPath(),"한글-근무표-UI시험",Guid.NewGuid().ToString("N"));
     public static T Find<T>(DependencyObject parent,string id) where T:DependencyObject
     {
-        if(parent is T value&&AutomationProperties.GetAutomationId(parent)==id)return value;
-        foreach(var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        return Search(parent) ?? throw new KeyNotFoundException(id);
+        T? Search(DependencyObject node)
         {
-            try{return Find<T>(child,id);}catch(KeyNotFoundException){}
+            if(node is T value&&AutomationProperties.GetAutomationId(node)==id)return value;
+            foreach(var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+                if(Search(child) is { } match)return match;
+            return null;
         }
-        throw new KeyNotFoundException(id);
     }
     public static void SelectRadio(DependencyObject root,string id)
     {

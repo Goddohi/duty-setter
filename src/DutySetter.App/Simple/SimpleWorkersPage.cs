@@ -29,6 +29,7 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
             grid.ColumnDefinitions[i].Width=double.IsNaN(widths[i])?new(1,GridUnitType.Star):new(widths[i]);
     }
     private StackPanel editor=new();
+    private readonly TextBlock emptyWorkers=FlowUi.Id(SimpleUi.Copy("아직 등록한 근무자가 없습니다. ‘사람 추가’를 눌러 이름을 입력하세요."),"EmptyWorkersHint");
     private ScrollViewer? rowScroll;
     private WorkerDropBehavior? dropBehavior;
     private Row? selectedRow;
@@ -65,6 +66,9 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
         table.MinWidth=0;
         dropBehavior=new WorkerDropBehavior(rowScroll,()=>rows.Where(r=>r.View.Visibility==Visibility.Visible).Select(r=>(r.Worker.Id,(FrameworkElement)r.View)).ToArray(),CanMoveWorker,ShowDropIndicator,MoveWorker);
         var tableLayout=new Grid();tableLayout.RowDefinitions.Add(new(){Height=GridLength.Auto});tableLayout.RowDefinitions.Add(new(){Height=new(1,GridUnitType.Star)});tableLayout.RowDefinitions.Add(new(){Height=GridLength.Auto});tableLayout.Children.Add(SimpleUi.TableHeading(headings));Grid.SetRow(rowScroll,1);tableLayout.Children.Add(rowScroll);
+        emptyWorkers.HorizontalAlignment=HorizontalAlignment.Center;emptyWorkers.VerticalAlignment=VerticalAlignment.Center;
+        emptyWorkers.IsHitTestVisible=false;emptyWorkers.Foreground=SimpleUi.Tone("TextSecondary");
+        Grid.SetRow(emptyWorkers,1);tableLayout.Children.Add(emptyWorkers);
         var corners=(CornerRadius)FindResource("CardRadius");
         var total=new Border{Child=rosterSize,MinHeight=48,Padding=new(20,12,20,12),Background=SimpleUi.Tone("TableFooter"),CornerRadius=new(0,0,corners.BottomRight,corners.BottomLeft)};
         rosterSize.Foreground=SimpleUi.Tone("TextSecondary");rosterSize.Text=$"총 {rows.Count}명";Grid.SetRow(total,2);tableLayout.Children.Add(total);
@@ -111,10 +115,27 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
         var delete=SimpleUi.Button("DeleteWorker_"+worker.Id,"삭제",()=>{rows.Remove(row);table.Children.Remove(view);rowActions.Remove(worker.Id);revealedErrors.Remove(worker.Id);if(selectedRow==row)selectedRow=null;RefreshVisibility();if(Session.Current.Workers.Any(w=>w.Id==worker.Id))archived.Add(worker with {Archived=true});relations.RemoveAll(r=>r.Params is WorkRelationParams p&&(p.WorkerA==worker.Id||p.WorkerB==worker.Id));fixedDays.RemoveAll(r=>r.Params is FixedWeekdayParams p&&p.WorkerId==worker.Id);Dirty();RefreshBadges();});
         SimpleUi.Decorate(delete,"Delete",true,"DeleteButton");delete.Width=36;delete.Height=36;delete.VerticalAlignment=VerticalAlignment.Center;delete.Margin=new(0);
         void DescribeDelete(){var label=string.IsNullOrWhiteSpace(name.Text)?"삭제":name.Text+" 삭제";delete.ToolTip=label;System.Windows.Automation.AutomationProperties.SetName(delete,label);}
-        name.TextChanged+=(_,_)=>DescribeDelete();DescribeDelete();name.FontWeight=FontWeights.Bold;name.BorderBrush=System.Windows.Media.Brushes.Transparent;name.Background=System.Windows.Media.Brushes.Transparent;
+        var hint=FlowUi.Id(SimpleUi.Copy("이름 입력",14),"WorkerNameHint_"+worker.Id);
+        hint.Foreground=SimpleUi.Tone("Placeholder");hint.Margin=new(14,0,0,0);
+        hint.VerticalAlignment=VerticalAlignment.Center;hint.IsHitTestVisible=false;
+        void DescribeFields()
+        {
+            DescribeDelete();
+            bool blank=string.IsNullOrWhiteSpace(name.Text);
+            var person=blank?"새 근무자":name.Text.Trim();
+            System.Windows.Automation.AutomationProperties.SetName(name,person+" 이름");
+            start.Describe(person+" 입사일");
+            end.Describe(person+" 퇴사일");
+            hint.Visibility=blank?Visibility.Visible:Visibility.Collapsed;
+            name.BorderBrush=blank?SimpleUi.Tone("BorderInput"):System.Windows.Media.Brushes.Transparent;
+            name.Background=blank?SimpleUi.Tone("FieldSurface"):System.Windows.Media.Brushes.Transparent;
+        }
+        name.TextChanged+=(_,_)=>DescribeFields();DescribeFields();
+        name.FontWeight=FontWeights.Bold;name.BorderThickness=new(1);
 
         var nameError=InputFeedback.Attach(name);nameError.Margin=new(4,0,0,0);Grid.SetRow(nameError,1);Grid.SetColumn(nameError,1);view.Children.Add(nameError);
         foreach(var (control,i) in new UIElement[]{name,start,end,badges}.Select((v,i)=>(v,i))){Grid.SetColumn(control,i+1);view.Children.Add(control);}
+        Grid.SetColumn(hint,1);view.Children.Add(hint);
         Grid.SetColumn(shiftBadgeSlot,1);view.Children.Add(shiftBadgeSlot);
         Grid.SetColumn(delete,6);view.Children.Add(delete);
         var grip=SimpleUi.Decorate(SimpleUi.Button("DragWorker_"+worker.Id,"순서 이동",()=>{}),"Move",true,"GhostButton");grip.Cursor=Cursors.SizeAll;grip.MinHeight=32;grip.Margin=new(0);grip.Width=24;grip.ToolTip="끌어서 순서 변경 · Alt+위/아래";
@@ -188,6 +209,7 @@ public sealed partial class SimpleWorkersPage : SimpleEditor
 
     private void RefreshVisibility()
     {
+        emptyWorkers.Visibility=rows.Count==0?Visibility.Visible:Visibility.Collapsed;
         int hidden=0;
         foreach(var row in rows)
         {
