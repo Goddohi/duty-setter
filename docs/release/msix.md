@@ -1,4 +1,6 @@
-# 근무표 2.1.0 Windows 패키징
+# 근무표 2.2.0 Windows 패키징
+
+> 첫 Store 제출은 **2.2.0**입니다. 2.1.0은 미제출 준비 기록입니다. [입력 안내서](../store-submission/2.2.0/처음부터-따라하기.html)와 [공개 주소 점검 결과](../store-submission/2.2.0/링크-및-상태.txt)를 확인하세요. 빌드는 앱 버전이 2.2.0인 develop 기준입니다.
 
 ## Release 게시와 패키징
 
@@ -8,7 +10,7 @@
 
 ```powershell
 $env:DOTNET_PROCESSOR_COUNT = '1'
-$release = Join-Path $PWD 'artifacts/release-2.1.0'
+$release = Join-Path $PWD 'artifacts/release-2.2.0'
 $publish = Join-Path $release ('build/publish-' + [Guid]::NewGuid().ToString('N') + '/win-x64')
 $inno = "$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe"
 
@@ -36,7 +38,7 @@ function Invoke-ReleaseStep($name, [scriptblock]$command) {
 
 명령 블록은 실패한 단계에서 중단하며, 실행할 때마다 새 게시 폴더를 사용합니다. `$publish`를 직접 지정하는 경우에도 기존 파일이 없는 새 경로를 사용합니다. 각 패키저는 게시 폴더의 하위 파일을 포함합니다.
 
-Inno가 시스템 범위에 설치된 경우 `$inno`를 실제 `ISCC.exe` 경로로 지정합니다. 기본 MSIX 빌드는 Partner Center 식별값을 사용해 `DutySetter-2.1.0-x64.msix`를 생성합니다. 패키지는 x64 자체 포함 앱을 사용합니다. 매니페스트는 `Windows.Desktop`, 최소 빌드 `10.0.17763.0`, `ko-KR`, `runFullTrust`를 지정합니다. StoreLogo와 정사각형·가로 타일은 체크인된 Design 앱 아이콘의 256px 프레임에서 생성합니다. [Microsoft의 데스크톱 MSIX 구성 안내](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)
+Inno가 시스템 범위에 설치된 경우 `$inno`를 실제 `ISCC.exe` 경로로 지정합니다. 기본 MSIX 빌드는 Partner Center 식별값을 사용해 `DutySetter-2.2.0-x64.msix`를 생성합니다. 패키지는 x64 자체 포함 앱을 사용합니다. 매니페스트는 `Windows.Desktop`, 최소 빌드 `10.0.17763.0`, `ko-KR`, `runFullTrust`를 지정합니다. StoreLogo와 정사각형·가로 타일은 체크인된 Design 앱 아이콘의 256px 프레임에서 생성합니다. [Microsoft의 데스크톱 MSIX 구성 안내](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)
 
 정사각형 아이콘에는 200%·400% 리소스가 있고, 앱 목록 아이콘에는 16~256px `targetsize`와 테마별 경로를 제공합니다. MakePri가 이 변형들을 단일 패키지의 `resources.pri`에 등록합니다. [Windows 앱 아이콘 구성](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction), [MakePri 리소스 인덱스](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion#generate-a-package-resource-index-pri-file-using-makepri)
 
@@ -58,11 +60,17 @@ Partner Center의 **Product identity**에서 아래 세 값을 확인합니다. 
 powershell -NoProfile -ExecutionPolicy RemoteSigned -File installer/msix/build-msix.ps1 -ForStore -PublishDirectory $publish -OutputDirectory $release
 ```
 
-제출의 **Packages** 페이지에는 `artifacts/release-2.1.0/DutySetter-2.1.0-x64.msix`를 올립니다. 버전은 `2.1.0.0`이며 Microsoft Store가 서명합니다. `runFullTrust`가 필요한 이유를 작성하고 Partner Center의 검증과 인증 결과를 확인합니다. [Store 제출 준비 체크리스트](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist), [MSIX 업로드](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages)
+제출의 **Packages** 페이지에는 `artifacts/release-2.2.0/final/DutySetter-2.2.0-x64.msix`를 올립니다. 버전은 `2.2.0.0`이며 Microsoft Store가 서명합니다. `runFullTrust`가 필요한 이유를 작성하고 Partner Center의 검증과 인증 결과를 확인합니다. [Store 제출 준비 체크리스트](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist), [MSIX 업로드](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages)
 
-상점 설명·기능·스크린샷은 market 작업트리의 `docs/store-submission/2.1.0/` 자료를 기준으로 입력합니다. 지원 이메일은 공개 지원 페이지의 문의 주소를 사용합니다. WPF 작업트리의 `artifacts/release-2.1.0/DutySetter-2.1.0-x64.msix`를 아래 SHA-256과 대조한 뒤 업로드합니다.
+상점 설명·기능·스크린샷은 market 작업트리의 `docs/store-submission/2.2.0/` 자료를 기준으로 입력합니다. 지원 이메일은 공개 지원 페이지의 문의 주소를 사용합니다. WPF 작업트리의 `artifacts/release-2.2.0/final/DutySetter-2.2.0-x64.msix`를 다음 값과 대조한 뒤 업로드합니다.
 
-Git 세션에서 `Goddohi/duty-setter`의 `site/` 안에 있는 파일만 `gh-pages` 브랜치 루트에 같은 디렉터리 구조로 게시합니다. GitHub Pages의 게시 원본은 `gh-pages`의 `/(root)`입니다. 공개 후 아래 세 주소에서 HTTP 200 응답과 본문·그림·문의 링크를 확인한 뒤 제출합니다. [GitHub Pages 게시 원본 설정](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+|첫 제출용 파일|크기(바이트)|SHA-256|
+|---|---:|---|
+|`DutySetter-2.2.0-x64.msix`|68,783,065|`178ed6d545fa84be13ef30e5c34144230b905093cc181a569f3083661894bb95`|
+
+최종 제출용 MSIX의 SHA-256을 관제에서 전달한 값과 대조했습니다. 첫 제출이므로 ‘이 버전의 새 기능’은 비워 둡니다.
+
+공개 원본은 `site/`의 내용을 게시한 `gh-pages` 브랜치 루트입니다. 2026-12-29에 세 주소와 공용 이미지의 HTTP 200 응답을 확인했습니다. 공개 개인정보 안내의 적용 대상은 아직 2.1.0입니다. 제출 전 2.2.0 적용 범위와 삭제 백업 안내를 갱신하고 공개본을 다시 확인합니다. [GitHub Pages 게시 원본 설정](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 |용도|게시 파일|Partner Center 입력값|
 |---|---|---|
@@ -78,11 +86,11 @@ Git 세션에서 `Goddohi/duty-setter`의 `site/` 안에 있는 파일만 `gh-pa
 powershell -NoProfile -ExecutionPolicy RemoteSigned -File installer/msix/build-msix.ps1 -PublishDirectory $publish -OutputDirectory $release -SignForLocalTest
 ```
 
-이 옵션은 별도 시험 식별자 `DutySetter.LocalTest`를 사용해 `artifacts/release-2.1.0/local-test/`에 서명본과 공개 인증서 `DutySetter-local-test.cer`를 생성합니다. 개인 키를 담은 임시 PFX는 서명 후 삭제합니다. 설치 검증용 PC에서 이 공개 인증서를 로컬 컴퓨터의 **Trusted People**에 추가하는 단계에는 관리자 권한이 필요합니다. 관리자가 승인한 시험 PC에서는 서명본을 `Add-AppxPackage -Path <서명본 경로>`로 설치하고 시작 메뉴에서 **근무표**를 실행합니다. 설정을 저장한 뒤 다시 열어 확인하고, 해당 시험 패키지를 `Get-AppxPackage -Name DutySetter.LocalTest | Remove-AppxPackage`로 제거합니다. [Microsoft의 시험용 인증서 안내](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing)
+이 옵션은 별도 시험 식별자 `DutySetter.LocalTest`를 사용해 `artifacts/release-2.2.0/local-test/`에 서명본과 공개 인증서 `DutySetter-local-test.cer`를 생성합니다. 개인 키를 담은 임시 PFX는 서명 후 삭제합니다. 설치 검증용 PC에서 이 공개 인증서를 로컬 컴퓨터의 **Trusted People**에 추가하는 단계에는 관리자 권한이 필요합니다. 관리자가 승인한 시험 PC에서는 서명본을 `Add-AppxPackage -Path <서명본 경로>`로 설치하고 시작 메뉴에서 **근무표**를 실행합니다. 설정을 저장한 뒤 다시 열어 확인하고, 해당 시험 패키지를 `Get-AppxPackage -Name DutySetter.LocalTest | Remove-AppxPackage`로 제거합니다. [Microsoft의 시험용 인증서 안내](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing)
 
 앱은 설정과 월별 자료의 기본 경로를 Windows `LocalApplicationData` 아래의 `DutySetter`로 지정합니다. MSIX에서는 Windows가 이 경로의 새 파일을 패키지별 위치로 리디렉션할 수 있으며 패키지 제거 시 리디렉션된 자료가 제거될 수 있습니다. 설치 시험은 가상 명단을 사용합니다. 설치 위치의 파일은 Windows가 읽기 전용으로 관리합니다. [패키지 저장 동작](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)
 
-## 2026-12-25 Store 제출용 재빌드
+## 2026-12-25 Store 제출용 재빌드 이력 · 2.1.0 미제출
 
 `WPF`와 `develop`의 `05254e9`에서 앱 소스와 버전에 변경이 없어 12월 24일 QA를 통과한 x64 게시본으로 MSIX를 다시 만들었습니다. Inno 설치 파일은 기존 QA 산출물을 유지했습니다.
 
