@@ -62,10 +62,83 @@ public static class RosterNoticeFormatter
         string unit=hours?"시간":"회";
         return $"{caption} 차이 {Number(Value(high)-Value(low))}{unit}: {Name(high.WorkerId)} {Number(Value(high))}{unit} · {Name(low.WorkerId)} {Number(Value(low))}{unit}";
     }
-    public static string Confirmation(DraftRoster draft,IReadOnlyList<Violation> violations, IReadOnlyList<string>? impact = null)
+    // Re-evaluation recreates each violation and its lists, including when the
+    // user opens the confirmation dialog. Compare the actual people and cells.
+    internal sealed class Edit
     {
-        var shortages=RosterGuidance.Missing(draft);var messages=shortages.Select(s=>s.Message).Concat(violations.Where(v=>!(shortages.Count>0&&v.Kind==RuleKind.DailyStaffing&&v.Cells.Any(c=>c.WorkerId is null))).Select(v=>Message(draft,v))).Distinct(StringComparer.Ordinal).ToArray();
-        var following = impact is { Count: > 0 } ? string.Join("\n\n",impact) + "\n\n" : "";
-        return following+$"확정 전 확인할 항목 {messages.Length}개입니다.\n"+string.Join("\n",messages.Take(10))+(messages.Length>10?"\n나머지 항목은 확인할 목록에서 볼 수 있습니다.":"")+"\n이 내용으로 확정할까요?";
+        private static readonly IEqualityComparer<Violation> SameIssue=EqualityComparer<Violation>.Create(
+            (a,b)=>a is not null && b is not null && a.RuleId==b.RuleId && a.Severity==b.Severity &&
+                a.MessageKo==b.MessageKo && a.WorkerIds.SequenceEqual(b.WorkerIds) &&
+                a.Dates.SequenceEqual(b.Dates) && a.Cells.SequenceEqual(b.Cells),
+            v=>HashCode.Combine(v.RuleId,v.MessageKo,v.Dates.FirstOrDefault(),v.WorkerIds.FirstOrDefault()));
+        private readonly HashSet<Violation> introduced;
+        internal RosterCell Cell { get; }
+        internal Edit(RosterCell cell,IReadOnlyList<Violation> before,IReadOnlyList<Violation> after)
+        {
+            Cell=cell;
+            introduced=new HashSet<Violation>(after,SameIssue);
+            introduced.ExceptWith(before);
+        }
+        internal bool Added(Violation issue)=>introduced.Contains(issue);
+    }
+
+    internal sealed record Notice(Violation? Issue,RosterGuidance.Shortage? Gap,bool Required,bool Recent)
+    {
+        public string Text(DraftRoster draft)=>Issue is not null?Message(draft,Issue):
+            Recent?$"{DisplayNames.Date(Gap!.Date)} · {Gap.Message}":Gap!.Message;
+    }
+
+    internal static Notice[] Notices(DraftRoster draft,IReadOnlyList<Violation> violations,Edit? edit,bool confirmation=false)
+    {
+        var rows=new List<Notice>();
+        var missing=RosterGuidance.Missing(draft);
+        // The sheet groups blanks by shift. The confirmation retains every
+        // evaluated staffing failure with its own date and head count.
+        var gaps=violations.Where(v=>v.Kind==RuleKind.DailyStaffing && v.Cells.Any(c=>c.WorkerId is null)).ToArray();
+        var grouped=new HashSet<Violation>();
+        foreach(var gap in missing)
+        {
+            var covered=gaps.Where(v=>v.Cells.Any(c=>gap.Locations.Any(l=>l.Date==c.Date && l.Shift==c.ShiftTypeId))).ToArray();
+            if(confirmation && covered.Length>0)continue;
+            grouped.UnionWith(covered);
+            var target=gap;
+            bool recent=false;
+            if(edit?.Cell is { } cell && gap.Locations.Contains((cell.Date,cell.TrackId??"",cell.ShiftTypeId??"")) &&
+                (cell.State==CellState.Unfilled || !draft.Cells.Contains(cell)))
+            {
+                recent=true;
+                target=gap with {Date=cell.Date,TrackId=cell.TrackId,ShiftId=cell.ShiftTypeId!};
+            }
+            rows.Add(new(null,target,covered.Any(v=>v.Severity==Severity.Required),recent));
+        }
+        foreach(var v in violations)
+        {
+            if(grouped.Contains(v))continue;
+            rows.Add(new(v,null,v.Severity==Severity.Required,edit?.Added(v)==true));
+        }
+        // A new blank must also surface when the staffing rule is disabled.
+        return rows.OrderByDescending(n=>n.Recent && (n.Required || n.Gap is not null))
+            .ThenByDescending(n=>n.Required).ThenByDescending(n=>n.Recent)
+            .ThenByDescending(n=>n.Issue is { } issue && edit is not null && issue.Dates.Contains(edit.Cell.Date) &&
+                (edit.Cell.WorkerId is null || issue.WorkerIds.Contains(edit.Cell.WorkerId)))
+            .ToArray();
+    }
+
+    public static string Confirmation(DraftRoster draft,IReadOnlyList<Violation> violations,IReadOnlyList<string>? impact=null)
+        =>Confirmation(draft,violations,impact,null);
+
+    internal static string Confirmation(DraftRoster draft,IReadOnlyList<Violation> violations,IReadOnlyList<string>? impact,Edit? edit)
+    {
+        var rows=Notices(draft,violations,edit,confirmation:true);
+        var lines=new List<string>();
+        if(impact is {Count:>0})lines.Add(string.Join("\n\n",impact)+"\n");
+        lines.Add($"확정 전 확인할 항목 {rows.Length}개입니다.");
+        foreach(var group in rows.GroupBy(n=>n.Required).OrderByDescending(g=>g.Key))
+        {
+            lines.Add(group.Key?$"필수 위반 {group.Count()}건":$"그 밖의 확인 항목 {group.Count()}건");
+            foreach(var row in group)lines.Add("• "+row.Text(draft));
+        }
+        lines.Add("이 내용으로 확정할까요?");
+        return string.Join("\n",lines);
     }
 }
