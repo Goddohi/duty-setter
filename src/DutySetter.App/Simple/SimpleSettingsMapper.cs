@@ -1,4 +1,5 @@
 using System.Globalization;
+using DutySetter.Domain.Holidays;
 using DutySetter.Domain.Model;
 using DutySetter.Domain.Rules;
 using DutySetter.Domain.Validation;
@@ -323,13 +324,26 @@ public static class SimpleSettingsMapper
         foreach(var id in added){var phases=map.GetValueOrDefault(id)?.ToDictionary(p=>p.Key,p=>p.Value)??new();foreach(var track in tracks.Where(t=>t.Form==TrackForm.Pattern&&t.PatternWorkerIds.Contains(id)))phases[track.Id]=new(0,1);if(phases.Count>0)map[id]=phases;}
         return positions with {Map=map};
     }
+    public static Settings AddUserHoliday(Settings settings,DateOnly date,string name,bool work)
+    {
+        var automatic=settings.Holidays.FirstOrDefault(h=>h.Date==date&&h.Source==HolidaySource.Statutory);
+        if(automatic is null)return Holiday(settings,date,name,work);
+
+        // Resolve a manual workday using its normal weekday/weekend tracks, just as before auto-fill.
+        // Keep the automatic names as aliases on the single user-owned date.
+        var withoutAutomatic=settings with {Holidays=settings.Holidays.Where(h=>h.Date!=date).ToArray()};
+        var updated=Holiday(withoutAutomatic,date,name,work);
+        return updated with {Holidays=HolidayCatalog.Merge([automatic],updated.Holidays)};
+    }
+
     public static Settings Holiday(Settings s,DateOnly date,string name,bool work,bool weekdayOverride=false)
     {
         if(string.IsNullOrWhiteSpace(name))throw new ArgumentException("날짜 이름을 입력하세요.");
         var old=s.Holidays.FirstOrDefault(h=>h.Date==date);
         if(old?.Source==HolidaySource.Statutory&&!weekdayOverride)
             throw new ArgumentException($"{date:M월 d일}에는 법정 공휴일 ‘{old.Name}’이 이미 있습니다. ‘{name.Trim()}’을 추가하려면 다른 날짜를 선택하세요.");
-        var entry=old is null?new HolidayEntry(date,name.Trim(),HolidaySource.User,[],true,work):old with {Name=name.Trim(),UserModified=true,UserDeleted=work};
+        var entry=old is null?new HolidayEntry(date,name.Trim(),HolidaySource.User,[],true,work):
+            weekdayOverride?old.WithUsage(!work):old with {Name=name.Trim(),UserModified=true,UserDeleted=work};
         var existing=s.DateExceptions.FirstOrDefault(e=>e.Date==date);
         if(old?.Source==HolidaySource.Statutory&&existing is not null&&!DutySetter.Domain.Calendar.DayResolver.IsStatutoryCheckboxException(s,existing))
             return s with {Holidays=s.Holidays.Select(h=>h.Date==date?entry:h).ToArray()};
@@ -340,16 +354,20 @@ public static class SimpleSettingsMapper
             .Concat(work?[new DateException(date,DateExceptionKind.Work,tracks,[]){FromHolidayCheckbox=old?.Source==HolidaySource.Statutory&&weekdayOverride}]:[]).OrderBy(e=>e.Date).ToArray()};
     }
 
-    public static Settings SetStatutoryHolidays(Settings settings,int year,bool useAsHoliday)
+    public static Settings SetStatutoryHolidays(Settings settings,int year,bool useAsHoliday,IReadOnlySet<int> confirmedMonths)
     {
-        var statutory=settings.Holidays.Where(h=>h.Date.Year==year&&h.Source==HolidaySource.Statutory).ToDictionary(h=>h.Date);
-        return settings with
+        var filled=KoreanHolidayCalculator.FillYear(settings,year,confirmedMonths);
+        var statutory=filled.Holidays.Where(h=>h.Date.Year==year&&h.Source==HolidaySource.Statutory&&
+            !confirmedMonths.Contains(h.Date.Month)).Select(h=>h.Date).ToHashSet();
+        // Clear individual weekday overrides only for dates included in this bulk change.
+        var exceptions=filled.DateExceptions.Where(e=>!statutory.Contains(e.Date)||
+            !DutySetter.Domain.Calendar.DayResolver.IsStatutoryCheckboxException(filled,e)).ToArray();
+        bool Change(HolidayEntry h)=>statutory.Contains(h.Date)&&h.UserDeleted==useAsHoliday;
+        if(exceptions.Length==filled.DateExceptions.Count&&!filled.Holidays.Any(Change))return filled;
+        return filled with
         {
-            Holidays=settings.Holidays.Select(h=>statutory.ContainsKey(h.Date)&&h.UserDeleted==useAsHoliday
-                ?h with {UserDeleted=!useAsHoliday,UserModified=true}:h).ToArray(),
-            // The individual toggle used an empty weekday override. Drop that override only.
-            DateExceptions=settings.DateExceptions.Where(e=>!statutory.ContainsKey(e.Date)||
-                !DutySetter.Domain.Calendar.DayResolver.IsStatutoryCheckboxException(settings,e)).ToArray()
+            Holidays=filled.Holidays.Select(h=>Change(h)?h.WithUsage(useAsHoliday):h).ToArray(),
+            DateExceptions=exceptions
         };
     }
 }

@@ -291,7 +291,7 @@ public sealed partial class SimpleRosterPage : UserControl
         var savedOpening=vm.Positions!;
         var savedBasis=vm.TurnSourceMonth is null?session.Positions:savedOpening;
         var turnDifferences=vm.Recovery?.QueueTurnDifferences;
-        var source=session.Current;
+        var source=vm.GenerationSettings;
         var generationMonth=vm.YearMonth;
         var dateLocks=vm.Draft?.Cells.Where(c=>c.IsDateLocked).ToArray()??[];
         bool checkWeekdays=dateLocks.Length>0||source.Workers.Any(w=>w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null)||
@@ -311,17 +311,17 @@ public sealed partial class SimpleRosterPage : UserControl
         if(editContinuation)
         {
             var opening=vm.NeedsStartBasisReview?RecommendedStart():savedOpening;
-            thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),session.Current,opening,vm.YearMonth,savedBasis,dateLocks,
+            thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),source,opening,vm.YearMonth,savedBasis,dateLocks,
                 turnDifferences,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null);
             if(thisRun is null)return;
         }
         else if(vm.NeedsStartBasisReview||vm.Draft is null&&!vm.History.Any())
         {
             var opening=vm.NeedsStartBasisReview?RecommendedStart():savedOpening;
-            var effective=new MonthlyQueueBasis(session.Current,vm.YearMonth,dateLocks).Resolve(opening,
-                preserveLeaveTurns:session.Current.Workers.Any(w=>w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null));
+            var effective=new MonthlyQueueBasis(source,vm.YearMonth,dateLocks).Resolve(opening,
+                preserveLeaveTurns:source.Workers.Any(w=>w.HasAvailabilityLimit||w.AvailableShiftTypeIds is not null));
             var selected=vm.SelectInitialPositions is { } choose?await choose(effective):await InitialPositionsDialog.OpenAsync(
-                Window.GetWindow(this),session.Current,opening,vm.YearMonth,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null,savedBasis,dateLocks,turnDifferences);
+                Window.GetWindow(this),source,opening,vm.YearMonth,vm.NeedsStartBasisReview?vm.ReviewQueueIds:null,savedBasis,dateLocks,turnDifferences);
             if(selected is null)return;
             var savedNext=selected.QueueNext.ToDictionary(pair=>pair.Key,pair=>pair.Value);
             foreach(var pair in effective.QueueNext)
@@ -340,9 +340,9 @@ public sealed partial class SimpleRosterPage : UserControl
         {
             var previous=DayResolver.MonthStart(vm.YearMonth).AddMonths(-1).ToString("yyyy-MM",CultureInfo.InvariantCulture);
             bool previousConfirmed=vm.History.Any(h=>h.YearMonth==previous);
-            if(!vm.PositionsConfirmed&&previousConfirmed&&session.Current.Tracks.Any(t=>t.Form==TrackForm.Queue))
+            if(!vm.PositionsConfirmed&&previousConfirmed&&source.Tracks.Any(t=>t.Form==TrackForm.Queue))
             {
-                thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),session.Current,savedOpening,vm.YearMonth,
+                thisRun=await InitialPositionsDialog.ContinueAsync(Window.GetWindow(this),source,savedOpening,vm.YearMonth,
                     dateLocks:dateLocks,turnDifferences:turnDifferences);
                 if(thisRun is null)return;
             }
@@ -355,7 +355,7 @@ public sealed partial class SimpleRosterPage : UserControl
         async Task Finish()
         {
             HidePreflight();
-            if(vm.YearMonth!=generationMonth||!ReferenceEquals(source,session.Current))return;
+            if(vm.YearMonth!=generationMonth||!ReferenceEquals(source,vm.GenerationSettings))return;
             StartPositions? saveOpening=null;
             if(initialSelection is not null&&initialSavedNext is not null)
             {
@@ -423,7 +423,7 @@ public sealed partial class SimpleRosterPage : UserControl
             ClearEditor();
         }
     }
-    private StartPositions RecommendedStart()=>SimpleStartPolicy.Recommend(session.Current,vm.YearMonth,vm.Positions!,vm.ReviewQueueIds,
+    private StartPositions RecommendedStart()=>SimpleStartPolicy.Recommend(vm.GenerationSettings,vm.YearMonth,vm.Positions!,vm.ReviewQueueIds,
         vm.Draft?.Cells.Where(c=>c.IsDateLocked).ToArray());
     private string WorkerName(string id)=>currentNames.GetValueOrDefault(id)??"미정";
     private string? ExplainStart(DraftRoster draft, string track, string selected, string actual, MonthlyQueueBasis basis)
@@ -482,7 +482,7 @@ public sealed partial class SimpleRosterPage : UserControl
     private void UpdateRecoveryCard()
     {
         var opening=vm.Positions;
-        var settings=session.Current;
+        var settings=vm.GenerationSettings;
         recovery.IsEnabled=!working&&!vm.Busy;
         var unavailable=vm.ReadOnly||session.ReadOnly?"읽기 전용입니다. 저장 파일을 확인하고 다시 열어 주세요.":
             vm.RecalculationRequired?"저장 복구 재시도를 눌러 차례를 다시 불러오세요.":
@@ -1031,7 +1031,7 @@ public sealed partial class SimpleRosterPage : UserControl
             var grid=FlowUi.Id(new UniformGrid{Columns=7},"SimpleCalendar");
             Border VoidCell()=>new(){Background=SimpleUi.Tone("CalendarHeader"),BorderBrush=SimpleUi.Tone("BorderDefault"),BorderThickness=new(0,1,1,0)};
             for(int i=0;i<(int)first.DayOfWeek;i++)grid.Children.Add(VoidCell());
-            var holidayNames=s.Holidays.Where(h=>!h.UserDeleted||s.IgnoreStatutoryHolidays&&h.Source==HolidaySource.Statutory).ToDictionary(h=>h.Date,h=>h.Name);
+            var holidayNames=s.Holidays.Where(h=>!h.UserDeleted||s.IgnoreStatutoryHolidays&&h.Source==HolidaySource.Statutory).ToDictionary(h=>h.Date,h=>h.DisplayName());
             foreach(var day in days)
             {
                 var panel=new StackPanel();var card=AppliedCard(day,s);
@@ -1086,7 +1086,7 @@ public sealed partial class SimpleRosterPage : UserControl
             {var text=SimpleUi.Copy(t,13,true);text.Margin=new(16,0,0,0);text.VerticalAlignment=VerticalAlignment.Center;text.Foreground=SimpleUi.Tone("TextSecondary");Grid.SetColumn(text,i);header.Children.Add(text);}
             var heading=SimpleUi.TableHeading(header);DockPanel.SetDock(heading,Dock.Top);list.Children.Add(heading);
             var holidayNames=s.Holidays.Where(h=>!h.UserDeleted||s.IgnoreStatutoryHolidays&&h.Source==HolidaySource.Statutory)
-                .ToDictionary(h=>h.Date,h=>h.Name);
+                .ToDictionary(h=>h.Date,h=>h.DisplayName());
             foreach(var day in days)
             {
                 var suffix=day.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);

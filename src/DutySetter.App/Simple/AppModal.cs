@@ -34,7 +34,7 @@ public static class AppModal
         host.Children.Add(overlay);TonalMotion.ShowModal(overlay);cancel.Focus();return done.Task;
     }
     private static T FlowUiId<T>(T value,string id) where T:DependencyObject {AutomationProperties.SetAutomationId(value,id);return value;}
-    public static Task<ModalChoice> OpenAsync(Window owner,string title,string message,bool unsaved=false,string confirmText="확인",string? confirmIcon=null,bool destructive=false)
+    public static Task<ModalChoice> OpenAsync(Window owner,string title,string message,bool unsaved=false,string confirmText="확인",string? confirmIcon=null,bool destructive=false,string? alternativeText=null)
     {
         if(owner.Content is not Grid host)throw new InvalidOperationException("앱의 모달 영역을 찾을 수 없습니다.");
         var done=new TaskCompletionSource<ModalChoice>();var prior=Keyboard.FocusedElement;
@@ -64,7 +64,10 @@ public static class AppModal
         void Finish(ModalChoice choice)=>TonalMotion.CloseModal(overlay,()=>{host.Children.Remove(overlay);prior?.Focus();done.TrySetResult(choice);});
         void Action(string id,string caption,ModalChoice choice,bool primary=false)=>actions.Children.Add(ActionButton(id,caption,()=>Finish(choice),primary));
         if(unsaved){Action("ModalSave","저장하고 이동",ModalChoice.Save,true);Action("ModalDiscard","저장 안 하고 이동",ModalChoice.Discard);}
-        var cancel=ActionButton("ModalCancel","취소",()=>Finish(ModalChoice.Cancel));actions.Children.Add(cancel);
+        var cancel=alternativeText is null
+            ?ActionButton("ModalCancel","취소",()=>Finish(ModalChoice.Cancel))
+            :ActionButton("ModalDiscard",alternativeText,()=>Finish(ModalChoice.Discard));
+        actions.Children.Add(cancel);
         if(!unsaved)
         {
             var primary=ActionButton("ModalConfirm",confirmText,()=>Finish(ModalChoice.Confirm),true);
