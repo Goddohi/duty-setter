@@ -46,13 +46,16 @@ Inno가 시스템 범위에 설치된 경우 `$inno`를 실제 `ISCC.exe` 경로
 
 ## Partner Center 제출
 
-Partner Center의 **Product identity**에서 아래 세 값을 확인합니다. `build-msix.ps1`의 기본값과 `AppxManifest.xml`에 반영했습니다. `-ForStore`는 입력값과 템플릿의 식별값이 다르면 빌드를 중단합니다.
+Partner Center에서 **Product identity**의 세 값과 앱의 예약 이름을 확인합니다. `-ForStore`는 아래 네 값이 `AppxManifest.xml`과 다르면 빌드를 중단합니다. 예약 이름은 대소문자, 공백, 밑줄까지 일치해야 합니다.
 
 |Partner Center 항목|스크립트 매개변수|기본값|
 |---|---|---|
 |Package/Identity/Name|`-IdentityName`|`Dohi.DutySetterDohi`|
 |Package/Identity/Publisher|`-Publisher`|`CN=E48A1617-7247-4DD8-BB45-93E40961D6D4`|
 |Package/Properties/PublisherDisplayName|`-PublisherDisplayName`|`Dohi`|
+|Package/Properties/DisplayName (예약 이름)|`-DisplayName`|`Duty Setter_Dohi`|
+
+`-DisplayName`은 패키지 표시 이름만 지정합니다. 시작 메뉴의 `uap:VisualElements/@DisplayName`은 `근무표`로 유지됩니다.
 
 검증을 마친 게시 폴더로 MSIX만 다시 만들 때는 위 절차의 `$publish`와 `$release`를 지정하고 다음을 실행합니다.
 
