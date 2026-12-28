@@ -5,7 +5,7 @@
          IgnorableNamespaces="uap rescap">
   <Identity Name="Dohi.DutySetterDohi" Publisher="CN=E48A1617-7247-4DD8-BB45-93E40961D6D4" Version="0.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>근무표</DisplayName>
+    <DisplayName>Duty Setter_Dohi</DisplayName>
     <PublisherDisplayName>Dohi</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>

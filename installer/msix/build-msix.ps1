@@ -11,7 +11,9 @@ param(
     [string]$PublisherDisplayName = 'Dohi',
     [string]$SdkBin,
     [switch]$ForStore,
-    [switch]$SignForLocalTest
+    [switch]$SignForLocalTest,
+    [ValidateNotNullOrEmpty()]
+    [string]$DisplayName = 'Duty Setter_Dohi'
 )
 
 Set-StrictMode -Version Latest
@@ -26,8 +28,9 @@ $manifest = New-Object System.Xml.XmlDocument
 $manifest.Load((Join-Path $PSScriptRoot 'AppxManifest.xml'))
 if ($ForStore -and ($IdentityName -cne $manifest.Package.Identity.Name -or
         $Publisher -cne $manifest.Package.Identity.Publisher -or
-        $PublisherDisplayName -cne $manifest.Package.Properties.PublisherDisplayName)) {
-    throw 'The Store identity must match the Partner Center values in AppxManifest.xml.'
+        $PublisherDisplayName -cne $manifest.Package.Properties.PublisherDisplayName -or
+        -not [string]::Equals($DisplayName, $manifest.Package.Properties.DisplayName, [StringComparison]::Ordinal))) {
+    throw 'The Store identity and display name must match the Partner Center values in AppxManifest.xml.'
 }
 if ($SignForLocalTest) {
     if ($ForStore -or $PSBoundParameters.ContainsKey('IdentityName') -or
@@ -95,6 +98,7 @@ $logos = Join-Path $resourceRoot 'Assets'
 $manifest.Package.Identity.SetAttribute('Name', $IdentityName)
 $manifest.Package.Identity.SetAttribute('Publisher', $Publisher)
 $manifest.Package.Identity.SetAttribute('Version', $msixVersion)
+$manifest.Package.Properties.DisplayName = $DisplayName
 $manifest.Package.Properties.PublisherDisplayName = $PublisherDisplayName
 $manifestPath = Join-Path $work 'AppxManifest.xml'
 $manifest.Save($manifestPath)
