@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using DutySetter.Domain.Calendar;
 using DutySetter.Domain.Determinism;
+using DutySetter.Domain.Holidays;
 using DutySetter.Domain.Model;
 using DutySetter.Domain.Rules;
 using DutySetter.Domain.Validation;
@@ -23,6 +24,25 @@ public sealed class RosterViewModel
     private string? recalculationFrom;
     private string? requestedMonth;
     private Settings? recoverySettings;
+    private (Settings Source, string Month, Settings Filled)? previewCalendar;
+
+    // Share the same in-memory calendar from queue recovery through preflight and generation.
+    // Only a successfully saved new draft may persist the extra dates.
+    internal Settings GenerationSettings
+    {
+        get
+        {
+            var source = settings.Current;
+            if (Draft is not null || Confirmed is not null) return source;
+            if (previewCalendar is { } cached && cached.Month == YearMonth && ReferenceEquals(cached.Source, source))
+                return cached.Filled;
+            var month = DayResolver.MonthStart(YearMonth);
+            var filled = KoreanHolidayCalculator.FillMonth(source, month.Year, month.Month);
+            previewCalendar = (source, YearMonth, filled);
+            return filled;
+        }
+    }
+
     // The on-disk draft can differ from the evaluated view or sit behind a confirmation.
     private DraftRoster? storedDraft;
     private (string Month, IReadOnlyDictionary<string,object?> Files, ConfirmedRoster[]? RemainingHistory)? lastDeletion;
@@ -159,7 +179,8 @@ public sealed class RosterViewModel
             Draft = evaluated?.Draft;
             Evaluation = evaluated?.Evaluation;
             Report = null; Status = null;
-            var current = settings.Current;
+            var original = settings.Current;
+            var current = GenerationSettings;
             var configured = settings.Positions;
             Recovery = await Task.Run(() => QueueStateRecovery.Recover(month, current, Prior()));
             Positions = Recovery.Suggested; PositionsConfirmed = !Recovery.NeedsConfirmation;
@@ -177,7 +198,7 @@ public sealed class RosterViewModel
             else {var next=Positions.QueueNext.ToDictionary(p=>p.Key,p=>p.Value);foreach(var track in current.Tracks.Where(t=>t.Form==TrackForm.Queue))
                 if((ReviewQueueIds.Contains(track.Id)&&Draft is not null&&Simple.SimpleStartPolicy.Corresponds(Draft.Snapshot.Settings,current,track)||!source.Snapshot.Settings.Tracks.Any(t=>t.Id==track.Id&&t.Form==TrackForm.Queue&&t.QueueWorkerIds.Count>0))&&configured.QueueNext.TryGetValue(track.Id,out var savedNext)&&track.QueueWorkerIds.Contains(savedNext))next[track.Id]=savedNext;
                 Positions=Positions with {QueueNext=next};}
-            recoverySettings = current;
+            recoverySettings = original;
             Message = confirmed is not null ? "확정됨 · 보관한 입력과 위반을 표시합니다." : Draft is not null ? "저장한 초안입니다." : "시작 차례를 확인한 뒤 만들어 주세요.";
             if (invalidMonths.Count > 0)
                 Message += $" {string.Join(", ", invalidMonths)} 확정본을 이력에서 제외하고 원본을 보존합니다.";
@@ -202,7 +223,7 @@ public sealed class RosterViewModel
     public bool AcceptPositions(StartPositions positions)
     {
         if (Busy || ReadOnly) return false;
-        var issues = SettingsValidator.ValidatePositions(settings.Current, positions, YearMonth);
+        var issues = SettingsValidator.ValidatePositions(GenerationSettings, positions, YearMonth);
         if (issues.Count > 0) { Inform(string.Join("\n", issues.Select(i => i.MessageKo))); return false; }
         Positions = positions; PositionsConfirmed = true; Inform("다음 차례·지난달 빠진 차례·패턴 위치를 확인했습니다."); return true;
     }
@@ -239,8 +260,10 @@ public sealed class RosterViewModel
         if (settings.Dirty && !await settings.SaveAsync()) { Inform(settings.Message); return false; }
         if (Recovery is null) { if (!await OpenMonthAsync(YearMonth)) return false; }
         if (!PositionsConfirmed && thisRun is null) { Inform("다음 차례와 지난달 빠진 차례 또는 패턴 시작 위치를 확인해 주세요."); return false; }
-        var pending = saveOpening is null ? null : settings.PrepareSnapshot(settings.SaveTransform(settings.Current), saveOpening);
-        var generationSettings = pending?.Settings ?? settings.Current;
+        var calendar = GenerationSettings;
+        var pending = saveOpening is not null ? settings.PrepareSnapshot(settings.SaveTransform(calendar), saveOpening)
+            : ReferenceEquals(calendar, settings.Current) ? null : settings.PrepareSnapshot(calendar, settings.Positions);
+        var generationSettings = pending?.Settings ?? calendar;
         var dateLocks=Draft?.Cells.Where(c=>c.IsDateLocked).ToArray()??[];
         var start = new Simple.MonthlyQueueBasis(generationSettings, YearMonth,dateLocks).Resolve(thisRun ?? Positions!,preserveLeaveTurns:true);
         if (thisRun is not null)
@@ -327,7 +350,7 @@ public sealed class RosterViewModel
             {
                 settings.ApplySnapshot(pending);
                 recoverySettings = settings.Current;
-                Positions = thisRun ?? pending.OpeningPositions;
+                if (saveOpening is not null) Positions = thisRun ?? pending.OpeningPositions;
                 PositionsConfirmed = true;
             }
             history.RemoveAll(h => h.YearMonth == YearMonth);

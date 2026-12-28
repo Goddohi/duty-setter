@@ -46,7 +46,7 @@ public sealed record OutputModel(string YearMonth, string Title, bool Confirmed,
         var legend = s.ShiftTypes.Where(t => !t.Archived || roster.Cells.Any(c => c.ShiftTypeId == t.Id))
             .Select(t => new OutputLegend(t.Id, t.Name, string.IsNullOrEmpty(t.ShortLabel) ? FirstElements(t.Name, 2) : t.ShortLabel, o.ColorOverrides.GetValueOrDefault(t.Id) ?? t.Color,t.Start,t.End)).ToArray();
         var days = DayResolver.ResolveMonth(roster.YearMonth, s).Select(day => new OutputDay(day.Date, day.Working,
-            string.Join(" · ", s.Holidays.Where(h => h.Date == day.Date && (!h.UserDeleted || s.IgnoreStatutoryHolidays && h.Source == HolidaySource.Statutory)).Select(h => h.Name)),
+            string.Join(" · ", s.Holidays.Where(h => h.Date == day.Date && (!h.UserDeleted || s.IgnoreStatutoryHolidays && h.Source == HolidaySource.Statutory)).Select(h => h.DisplayName())),
             SharedSeats.Group(roster.Cells.Where(c => c.Date == day.Date && c.State != CellState.PatternOff)
                 .OrderBy(c => c.WorkerId is null ? -1 : order.GetValueOrDefault(c.WorkerId,int.MaxValue))
                 .ThenBy(c => Array.FindIndex(legend, t => t.Id == c.ShiftTypeId)),s)

@@ -89,7 +89,11 @@ public static class Generator
             if (settings.Mode == ScheduleMode.Fairness && report is null && evaluation.Violations.Any(v => v.Kind is RuleKind.Fairness or RuleKind.DayBalance))
                 notes.Add(new("BUDGET", "탐색 한도 안에서 공평 목표를 달성하지 못했습니다. 불가능이 증명된 것은 아닙니다.", null));
             notes.AddRange((expansion.Blocked ?? []).Select(v => new EvaluationNote(v.RuleId, v.MessageKo, v.Dates.FirstOrDefault())));
-            if (!DutySetter.Domain.Holidays.HolidayCatalog.Covers(DayResolver.MonthStart(input.YearMonth).Year)) notes.Add(new("HOLIDAY_DATA_MISSING", "휴일 정보 미포함: 직접 입력할 공휴일을 확인해 주세요.", null));
+            var year = DayResolver.MonthStart(input.YearMonth).Year;
+            if (!DutySetter.Domain.Holidays.HolidayCatalog.Covers(year))
+                notes.Add(new("HOLIDAY_DATA_MISSING", DutySetter.Domain.Holidays.KoreanHolidayCalculator.Supports(year)
+                    ? "선거일과 임시공휴일은 휴일 관리에서 직접 추가하세요."
+                    : "공휴일 자동 계산 범위 밖입니다. 휴일 관리에서 직접 추가하세요.", null));
             if (settings.Carry == CarryMode.Equalize && (input.History ?? []).Any() && (!openingLedger.Any(l => groups.Any(g => g.GroupId == l.GroupId)) || openingLedger.Any(l => l.LedgerStartMonth == input.YearMonth && groups.Any(g => g.GroupId == l.GroupId)))) notes.Add(new("LEDGER_RESTART", "새 공평 집단 장부를 시작합니다. 이전 장부는 과거 확정본에 보존됩니다.", null));
             evaluation = evaluation with { Notes = notes };
             var baselineDemand = settings.Mode == ScheduleMode.Sequential ? new Demand(view.Shifts.Select((c, i) => new DemandSlot(c.Date, c.TrackId, c.ShiftTypeId!, i)).ToArray()) : demand;

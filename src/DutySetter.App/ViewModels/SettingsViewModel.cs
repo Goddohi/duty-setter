@@ -68,6 +68,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         finally { Busy = false; Notify(); }
     }
 
+    // Saving and reopening must agree on built-in dates, suppressed dates and aliases.
+    private static Settings WithBuiltInHolidays(Settings settings)
+    {
+        var defaults = HolidayCatalog.BuiltIn().Where(h => settings.RemovedHolidayDates?.Contains(h.Date) != true).ToArray();
+        return settings with { Holidays = HolidayCatalog.Merge(defaults, settings.Holidays) };
+    }
+
     private async Task LoadSettingsAsync()
     {
         var read = await store.LoadAfterRecoveryAsync<RosterSnapshot>("configuration.json");
@@ -81,7 +88,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             try
             {
-                Current = snapshot.Settings with { Holidays = HolidayCatalog.Merge(HolidayCatalog.BuiltIn(), snapshot.Settings.Holidays) };
+                Current = WithBuiltInHolidays(snapshot.Settings);
                 savedTracks=Current.Tracks;
                 Positions = snapshot.OpeningPositions; IsFirstRun = false;changed=false;
             }
@@ -148,7 +155,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     }
     internal RosterSnapshot PrepareSnapshot(Settings saving, StartPositions positions)
     {
-        var next = saving with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
+        var next = WithBuiltInHolidays(saving) with { SchemaVersion = 1, SettingsVersion = Current.SettingsVersion + 1 };
         var changedToLose = next.Tracks.Where(t => t.LeaveTurnPolicy == LeaveTurnPolicy.LoseTurn &&
             savedTracks.Any(old => old.Id == t.Id && old.LeaveTurnPolicy == LeaveTurnPolicy.ReturnFirst)).Select(t => t.Id).ToHashSet();
         var committed = CleanPositions(next.Tracks, positions, previousTracks: Current.Tracks, clearLeaveOnTracks: changedToLose);
