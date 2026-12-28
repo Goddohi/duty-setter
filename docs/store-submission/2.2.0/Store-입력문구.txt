@@ -1,9 +1,12 @@
-근무표 2.2.0 · Microsoft Store 입력 자료 · ko-KR
+Duty Setter_Dohi 2.2.0 · Microsoft Store 입력 자료 · ko-KR
 2026-12-29 | develop fea1384 | 첫 제출 · 앱 2.2.0 · MSIX 2.2.0.0 x64
 대괄호 안의 제목과 안내는 제외하고 각 칸의 본문만 복사합니다.
 
-[앱 이름 / Product name — 예약 이름과 대조]
-근무표
+[앱 이름 / Product name — Partner Center에서 확인한 예약 이름]
+Duty Setter_Dohi
+
+[선택 안내 — 상점 목록의 제품 이름은 예약한 이름 중에서만 선택합니다.]
+현재 예약 이름은 Duty Setter_Dohi입니다. 설치된 앱의 표시 이름인 ‘근무표’를 Store 제품 이름으로 쓰려면 먼저 이 제품에 ‘근무표’를 추가로 예약한 뒤 선택하세요.
 
 [설명 / Description]
 팀원별로 일할 수 있는 요일과 교대를 정하고, 한 달의 당직표나 교대 근무표를 만드세요. 평일·토요일·휴일에 필요한 인원을 정하면 한 달 일정이 자동으로 배정됩니다.
@@ -105,7 +108,7 @@ Don't publish this submission until I select Publish now
 
 [제출 옵션 / Notes for certification — 심사 메모와 제한된 기능 설명은 아래 지침에 따라 구분]
 [심사 메모 본문]
-Duty Setter (근무표) 2.2.0 is the first Microsoft Store submission of this Korean-language Windows desktop app for monthly shift scheduling. No account, sign-in, network connection or test credentials are required.
+Duty Setter_Dohi (근무표) 2.2.0 is the first Microsoft Store submission of this Korean-language Windows desktop app for monthly shift scheduling. No account, sign-in, network connection or test credentials are required.
 
 1. In 명단 (Workers), use 사람 추가 (Add person) to enter four fictional names such as Demo A, Demo B, Demo C and Demo D. Leave the employment dates blank. Select 변경 내용 저장 (Save changes).
 2. In 근무 설정 (Shift settings), select 모두 같이 (same schedule for all day types), choose 당직 (duty), set the required headcount to 1 and save.
@@ -114,10 +117,12 @@ Duty Setter (근무표) 2.2.0 is the first Microsoft Store submission of this Ko
 5. Select 엑셀 (Excel) to save an XLSX file, or 인쇄 (Print) to preview the schedule. Under 출력 방식 (Output), choose PDF 파일로 저장 (Save as PDF) to save without a physical printer.
 
 [제한된 기능 / Restricted capabilities → runFullTrust — 별도 입력란이 있으면 여기에 입력, 없으면 심사 메모 끝에 추가]
-Duty Setter (근무표) is a packaged x64 WPF desktop application. Its entry point is Windows.FullTrustApplication. The runFullTrust capability lets DutySetter.App.exe run as a standard desktop process under the signed-in Windows user. It reads and writes local roster settings, drafts and confirmed schedules, saves XLSX and PDF files to destinations chosen by the user, and uses Windows print dialogs and printing services. The app does not request administrator privileges.
+Duty Setter_Dohi (근무표) is a packaged x64 WPF desktop application. Its entry point is Windows.FullTrustApplication. The runFullTrust capability lets DutySetter.App.exe run as a standard desktop process under the signed-in Windows user. It reads and writes local roster settings, drafts and confirmed schedules, saves XLSX and PDF files to destinations chosen by the user, and uses Windows print dialogs and printing services. The app does not request administrator privileges.
 
 [제품 식별 정보 — 복사 전 Product identity와 대조, 고객용 설명에는 넣지 않음]
 Store ID = 9P7GSZW5NV80
+Store 예약 이름 = Duty Setter_Dohi
+패키지 표시 이름(DisplayName) = 근무표
 Package/Identity/Name = Dohi.DutySetterDohi
 Package/Identity/Publisher = CN=E48A1617-7247-4DD8-BB45-93E40961D6D4
 Package/Properties/PublisherDisplayName = Dohi
