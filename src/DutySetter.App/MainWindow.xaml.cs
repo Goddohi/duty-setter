@@ -94,7 +94,7 @@ public partial class MainWindow : Window
         Session.DetachEditor();
         currentPage=key;
         WorkspaceHintText.Text=key switch {"Workers"=>"손잡이를 끌거나 Alt+위/아래로 순서를 바꿉니다. 현재 다음 차례 사람은 유지됩니다.",
-            "Holidays"=>"휴일 체크를 끄면 해당 날짜를 근무일로 처리합니다. 직접 추가한 날짜만 삭제할 수 있습니다.","Shifts"=>"변경한 설정은 근무표를 새로 만들 때 적용됩니다.",_=>""};
+            "Holidays"=>"휴일 체크를 끄면 근무일로 처리합니다. 삭제한 공휴일은 다시 자동으로 추가되지 않습니다.","Shifts"=>"변경한 설정은 근무표를 새로 만들 때 적용됩니다.",_=>""};
         WorkspaceHint.Visibility=key=="Roster"?Visibility.Collapsed:Visibility.Visible;
         PageScroll.VerticalScrollBarVisibility=key=="Shifts"?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
         PageScroll.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
